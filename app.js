@@ -41,7 +41,7 @@ export function mount(root, storage, opts = {}) {
   root.style.setProperty('--sa-wave-img', `url("data:image/svg+xml;base64,${btoa("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='16' viewBox='0 0 20 16'><path d='M0 8 Q5 2 10 8 T20 8' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'/></svg>")}")`);
   const todayFn = opts.today ? () => opts.today : () => L.ymd(new Date());
   let state;
-  try { const raw = storage.load(); state = raw ? L.migrate(JSON.parse(raw)) : L.blankState(); } catch (e) { state = L.blankState(); }
+  try { const raw = storage.load(); state = raw ? L.migrate(JSON.parse(raw)) : L.newUserState(); } catch (e) { state = L.newUserState(); }
   const ui = { tab: opts.tab || 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, splash: !opts.noSplash };
   const photos = opts.photos || memPhotos(); const pcache = {}; const loadPhoto = d => { if (d in pcache) return; pcache[d] = null; photos.get(d).then(u => { if (u) { pcache[d] = u; render(); } }).catch(() => {}); };
   const tomorrow = () => L.addDays(todayFn(), 1);
@@ -427,7 +427,7 @@ export function mount(root, storage, opts = {}) {
       case 'qrDownload': { const svg = root.querySelector('.sa-qr'); if (svg) download('smartattend-qr.svg', new XMLSerializer().serializeToString(svg).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" '), 'image/svg+xml'); break; }
       case 'closeSheet': ui.sheet = null; render(); break;
       case 'sample': sample(); ui.tab = 'today'; ui.confirm = null; toast('Sample data loaded'); done(); break;
-      case 'wipe': if (ui.confirm === 'wipe') { state = L.blankState(); ui.confirm = null; ui.tab = 'today'; toast('All data erased'); done(); } else { ui.confirm = 'wipe'; render(); } break;
+      case 'wipe': if (ui.confirm === 'wipe') { state = L.newUserState(); ui.confirm = null; ui.tab = 'today'; toast('All data erased'); done(); } else { ui.confirm = 'wipe'; render(); } break;
       case 'addCourse': state.gpa.courses.push(blankCourse()); done(); break;
       case 'delCourse': state.gpa.courses = state.gpa.courses.filter(c => c.id !== el.dataset.id); done(); break;
       case 'importCourses': state.gpa.courses = subjects().map(s => ({ ...blankCourse(), name: s.name, credits: +s.credits || 3 })); done(); break;
@@ -475,4 +475,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-}
+      }
