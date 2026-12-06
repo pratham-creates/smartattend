@@ -180,6 +180,13 @@ export function blankState() {
   const sem = { id: uid(), name: 'Semester 1' };
   return { v: 1, theme: 'auto', semesters: [sem], sem: sem.id, semEnd: '', target: 75, grades: JSON.parse(JSON.stringify(DEFAULT_GRADES)), rule: JSON.parse(JSON.stringify(DEFAULT_RULE)), subjects: [], slots: [], days: {}, records: {}, gpa: { courses: [], scenarios: [], prev: [] } };
 }
+export const SEM4_SUBJECTS = [['IT Business Communication - II', '401', 2], ['Fundamentals of Embedded Systems and IoT', '402', 4], ['C#.NET', '403', 4], ['RDBMS and NoSQL Databases', '404', 4], ['Practical - 4', '405', 4], ['Web Development using JavaScript (SEC-4)', '406', 2], ['Value Added Course - 4', '407', 2]];
+/* what a brand new user starts with; existing saved data is never touched */
+export function newUserState() {
+  const b = blankState(); b.semesters[0].name = 'Semester 4';
+  b.subjects = SEM4_SUBJECTS.map(([name, code, credits]) => ({ id: uid(), name, code, faculty: '', credits, sem: b.sem }));
+  return b;
+}
 export function migrate(raw) {
   const b = blankState();
   const s = { ...b, ...raw };
