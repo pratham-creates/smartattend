@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SmartAttend AI</title>
+<meta name="theme-color" content="#4A2F23">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import { mount } from './app.js';
+const storage = { load: () => { try { return localStorage.getItem('smartattend.v1'); } catch (e) { return null; } }, save: s => localStorage.setItem('smartattend.v1', s) };
+// Day photos live in IndexedDB (too big for localStorage).
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open('smartattend-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const tx = (mode, fn) => idb().then(db => new Promise((res, rej) => { const t = db.transaction('p', mode); const out = fn(t.objectStore('p')); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }));
+const photos = { get: d => tx('readonly', s => s.get(d)).then(v => v || null), put: (d, u) => tx('readwrite', s => s.put(u, d)), del: d => tx('readwrite', s => s.delete(d)) };
+const q = new URLSearchParams(location.search);
+let sharedFile;
+if (q.has('shared') && 'caches' in window) { try { const r = await (await caches.open('smartattend-share')).match('shared-photo'); if (r) { sharedFile = await r.blob(); await caches.delete('smartattend-share'); } } catch (e) {} history.replaceState(null, '', location.pathname); }
+mount(document.getElementById('root'), storage, { today: q.get('today') || undefined, sample: q.has('sample'), tab: q.get('tab') || undefined, noSplash: q.has('nosplash') || !!sharedFile, photos, sharedFile });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
