@@ -539,7 +539,7 @@ export function mount(root, storage, opts = {}) {
     return n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already there';
   }
   function startOcr(file, sh) {
-    const key = file.name + '|' + file.size + '|' + file.lastModified; if (sh.ocrKey === key) return; sh.ocrKey = key; const run = sh.ocrRun = (sh.ocrRun || 0) + 1;
+    const key = file.name + '|' + file.size + '|' + file.lastModified; if (sh.ocrKey === key && sh.ocr && sh.ocr.state === 'reading') return; sh.ocrKey = key; const run = sh.ocrRun = (sh.ocrRun || 0) + 1;
     sh.ocr = { state: 'reading', pct: 0 }; render();
     readPhoto(file, subjects(), state.codeMap || {}, (st, p) => { if (ui.sheet === sh && sh.ocr && sh.ocr.state === 'reading') { const pct = Math.round(p * 100); if (pct !== sh.ocr.pct) { sh.ocr.pct = pct; render(); } } }).then(r => {
       if (ui.sheet !== sh || sh.ocrRun !== run) return;
@@ -589,4 +589,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-                                                                 }
+}
