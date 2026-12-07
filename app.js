@@ -58,10 +58,10 @@ export function mount(root, storage, opts = {}) {
     const how = isIOS ? 'On iPhone, open the link in Safari, tap Share, then Add to Home Screen.' : 'On Android, open the link in Chrome, tap the three dots, then Install app (or Add to Home screen).';
     return `<section class="sa-card sa-install" id="install"><div class="micro">Install</div><h2 style="font-size:24px;margin:4px 0 8px">${done ? 'Installed' : 'Put it on your phone'}</h2>
       <p class="muted">${done ? 'SmartAttend is installed on this phone. Share the QR below with classmates.' : 'Scan, open, tap Install. It then works offline like any app.'}</p>
-      ${done ? '' : `<div class="sa-wrapchips" style="margin:16px 0"><button type="button" class="sa-btn primary" data-act="install">${ic('download', 18)}Install app</button></div>${deferred ? '' : `<p class="small muted" id="install-how">${how}</p>`}`}
       <div class="sa-qr-wrap">${link ? qrSvg(link) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'}</div>
       ${link ? `<button type="button" class="sa-linkrow" data-act="copyLink" aria-label="Copy link"><span class="sa-linkval">${esc(link).replace(/([/.-])(?=\w)/g, '$1<wbr>')}</span><span class="sa-copy">${ic('copy', 16)}<span class="sa-copy-t">Copy</span></span></button>` : ''}
-      ${link ? `<div class="sa-wrapchips sa-qr-save"><button type="button" class="sa-btn sm" data-act="qrDownload">${ic('download', 18)}Save QR image</button></div>` : ''}</section>`;
+      ${link || !done ? `<div class="sa-actrow">${link ? `<button type="button" class="sa-btn" data-act="qrDownload">${ic('download', 18)}Save QR image</button>` : ''}${done ? '' : `<button type="button" class="sa-btn primary" data-act="install">${ic('download', 18)}Install app</button>`}</div>` : ''}
+      ${done || deferred ? '' : `<p class="small muted" id="install-how">${how}</p>`}</section>`;
   };
   const prevPill = {};
   let lastTab = null;
@@ -517,4 +517,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-                                                                                                                                                                                                                                      }
+        }
