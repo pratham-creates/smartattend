@@ -197,11 +197,11 @@ export function mount(root, storage, opts = {}) {
   function slotCard(sl) {
     const s = subj(sl.subjectId); const cf = ui.confirm === 'slot' + sl.id;
     return `<div class="sa-slot"><div class="t">${t12(sl.start)}<small>to ${t12(sl.end)}</small></div><div><div class="sa-row-title">${esc(s ? s.name : '')}</div><div class="sa-row-sub">${[sl.room, sl.faculty || (s && s.faculty)].filter(Boolean).map(esc).join(' \u00b7 ') || 'No room set'}</div>
-      <div class="sa-slot-actions"><button class="sa-btn sm ghost" data-act="sheet" data-t="slot" data-id="${sl.id}" aria-label="Edit lecture">${ic('edit', 18)}</button><button class="sa-btn sm ghost" data-act="sheet" data-t="dup" data-id="${sl.id}" aria-label="Duplicate lecture">${ic('copy', 18)}</button><button class="sa-btn sm ghost" data-act="delSlot" data-id="${sl.id}" aria-label="Delete lecture" style="${cf ? 'color:var(--red)' : ''}">${ic('trash', 18)}${cf ? 'Delete?' : ''}</button></div></div></div>`;
+      <div class="sa-slot-actions"><button class="sa-btn sm ghost" data-act="sheet" data-t="slot" data-id="${sl.id}" aria-label="Edit lecture">${ic('edit', 18)}</button><button class="sa-btn sm ghost" data-act="sheet" data-t="dup" data-id="${sl.id}" aria-label="Duplicate lecture">${ic('copy', 18)}</button><button class="sa-btn sm ghost sa-del" data-act="delSlot" data-id="${sl.id}" aria-label="Delete lecture" style="${cf ? 'color:var(--red)' : ''}">${ic('trash', 18)}${cf ? 'Delete?' : ''}</button></div></div></div>`;
   }
   function dayPlansSection() {
     const ds = Object.keys(state.days).filter(d => state.days[d].slots || state.days[d].photo).sort().reverse().slice(0, 12);
-    return `<section class="sa-section" id="day-plans"><div class="sa-h"><h2>Day plans</h2><button class="sa-btn primary sm" data-act="sheet" data-t="day" data-d="${tomorrow()}">${ic('plus', 18)}Plan a day</button></div>
+    return `<section class="sa-section" id="day-plans"><div class="sa-h"><h2>Day plans</h2></div>
       <p class="muted" style="margin-bottom:16px">Change one date only. Weekly lectures and past marks stay unchanged.</p>
       <div class="sa-rows">${ds.length ? ds.map(d => { const x = state.days[d]; const n = x.slots ? x.slots.length : 0; return `<div class="sa-row"><button type="button" class="sa-tap" data-act="sheet" data-t="day" data-d="${d}"><div class="sa-row-top"><div class="sa-row-title">${shortDate(d)}<div class="sa-row-sub">${n ? n + ' lecture' + (n > 1 ? 's' : '') + ' planned' : 'Photo only'}${x.photo && n ? ' \u00b7 photo attached' : ''}</div></div><span class="sa-chip ${n ? 'ok' : ''}">${n ? 'Day plan' : 'Photo'}</span></div></button></div>`; }).join('') : '<div class="sa-row"><p class="muted">No day plans yet.</p></div>'}</div></section>`;
   }
@@ -210,9 +210,8 @@ export function mount(root, storage, opts = {}) {
     const subs = subjects(); const today = todayFn();
     if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', 'A timetable assigns your subjects to weekly time slots.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
     const active = d => state.slots.filter(s => s.dow === d && (s.to == null || s.to >= today) && subs.some(x => x.id === s.subjectId)).sort((a, b) => a.start.localeCompare(b.start));
-    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Timetable</h2><button class="sa-btn primary sm" data-act="sheet" data-t="slot" data-dow="${ui.ttDay}">${ic('plus', 18)}Add lecture</button></div>
-      <div class="sa-wrapchips" style="margin-bottom:12px"><label class="sa-btn sm">${ic('image', 18)}Add timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>
-      <p class="small muted" style="margin-bottom:16px">Take a screenshot to share your timetable on WhatsApp.</p>
+    return `<div class="sa-view"><div class="sa-h" style="gap:8px"><h2 style="font-size:28px">Timetable</h2><div class="sa-tt-acts"><button class="sa-btn sm" data-act="sheet" data-t="slot" data-dow="${ui.ttDay}">Add lecture</button><button class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${tomorrow()}">Plan a day</button></div></div>
+      <label class="sa-card sa-photo-card"><span class="ico">${ic('image', 28)}</span><span><b>Add timetable photo</b><span class="small muted">Subjects will be added as per your timetable</span></span><input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label>
       <div class="sa-hide-desktop" style="margin-bottom:16px">${seg('ttDay', DAYS.map((d, i) => [i, d]), ui.ttDay, 'current', 'full')}</div>
       <div class="sa-days">${DAYS.map((d, i) => `<div class="sa-daycol ${ui.ttDay === i ? 'sel' : ''}"><div class="sa-h"><h3>${DAYS_LONG[i]}</h3><span class="small muted">${active(i).length}</span></div>${active(i).length ? active(i).map(slotCard).join('') : '<p class="small faint" style="padding:12px 0">Free day</p>'}</div>`).join('')}</div>
       ${dayPlansSection()}
@@ -511,4 +510,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-      }
+    }
