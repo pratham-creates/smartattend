@@ -362,7 +362,7 @@ export function mount(root, storage, opts = {}) {
   function view() { return { today: vToday, calendar: vCalendar, subjects: vSubjects, timetable: vTimetable, tools: vTools, settings: vSettings }[ui.tab](); }
   function render() {
     const keepScroll = window.scrollY; const th = theme();
-    const fab = ui.tab === 'settings' ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-menu"><button data-act="sheet" data-t="subject">Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">Add lecture record</button><button data-act="sheet" data-t="holiday">Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
+    const fab = ui.tab === 'settings' ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">Add lecture record</button><button data-act="sheet" data-t="holiday">Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     root.innerHTML = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell"><nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>
       <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${ic('logo', 18)}</span>SmartAttend AI</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button><button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button></div></header>${view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${sheetHtml()}${ui.splash ? `<div class="sa-splash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M3 9h18M8 2v4M16 2v4"/><path class="draw" d="M8 15l3 3 5-6"/></svg></div>` : ''}</div></div>`;
     ui.splash = false;
@@ -392,6 +392,8 @@ export function mount(root, storage, opts = {}) {
     };
     dlg.addEventListener('touchend', end); dlg.addEventListener('touchcancel', end);
   }
+  // Speed dial: toggle the open class in place so the CSS transitions run (a full re-render would skip them).
+  function setFab(on) { ui.fab = on; const w = root.querySelector('.sa-fab-wrap'); if (!w) return; w.classList.toggle('open', on); const b = w.querySelector('.sa-fab'); if (b) b.setAttribute('aria-expanded', String(on)); w.querySelector('.sa-fab-menu').inert = !on; if (on) document.documentElement.classList.add('sa-locked'); else if (!ui.sheet) document.documentElement.classList.remove('sa-locked'); }
   function placePills() {
     root.querySelectorAll('[data-pill]').forEach(box => {
       const id = box.dataset.pill; const pill = box.querySelector('.pill'); const cur = box.querySelector('[aria-current="page"],[aria-current="true"],[aria-pressed="true"]'); if (!pill || !cur) { if (pill) pill.style.display = 'none'; return; }
@@ -427,13 +429,13 @@ export function mount(root, storage, opts = {}) {
 
   function onClick(e) {
     const sb = e.target.closest('button[type=submit]'); if (sb && sb.form && sb.form.matches('[data-form]')) { e.preventDefault(); const f = sb.form; if (!f.checkValidity()) { f.reportValidity(); return; } onSubmit({ target: f, preventDefault() {} }); return; }
-    const el = e.target.closest('[data-act]'); if (!el) { if (ui.fab && !e.target.closest('.sa-fab-wrap')) { ui.fab = false; render(); } return; }
+    const el = e.target.closest('[data-act]'); if (!el) { if (ui.fab && !e.target.closest('.sa-fab-wrap')) setFab(false); return; }
     const a = el.dataset.act, v = el.dataset.v;
     const done = () => { save(); render(); };
     switch (a) {
       case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; render(); break;
       case 'theme': state.theme = theme() === 'night' ? 'paper' : 'night'; done(); break;
-      case 'fab': ui.fab = !ui.fab; render(); break;
+      case 'fab': setFab(!ui.fab); break;
       case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; done(); break; }
       case 'more': ui.more = ui.more === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'dayStep': ui.day = v === '0' ? todayFn() : L.addDays(ui.day, +v); render(); break;
@@ -510,4 +512,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-        }
+}
