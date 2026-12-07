@@ -210,7 +210,7 @@ export function mount(root, storage, opts = {}) {
     const subs = subjects(); const today = todayFn();
     if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', 'A timetable assigns your subjects to weekly time slots.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
     const active = d => state.slots.filter(s => s.dow === d && (s.to == null || s.to >= today) && subs.some(x => x.id === s.subjectId)).sort((a, b) => a.start.localeCompare(b.start));
-    return `<div class="sa-view"><div class="sa-h" style="gap:8px"><h2 style="font-size:28px">Timetable</h2><div class="sa-tt-acts"><button class="sa-btn sm" data-act="sheet" data-t="slot" data-dow="${ui.ttDay}">Add lecture</button><button class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${tomorrow()}">Plan a day</button></div></div>
+    return `<div class="sa-view"><div class="sa-h" style="gap:8px"><h2 style="font-size:28px">Timetable</h2><div class="sa-tt-acts"><button class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${tomorrow()}">Plan a day</button></div></div>
       <label class="sa-card sa-photo-card"><span class="ico">${ic('image', 28)}</span><span><b>Add timetable photo</b><span class="small muted">Subjects will be added as per your timetable</span></span><input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label>
       <div class="sa-hide-desktop" style="margin-bottom:16px">${seg('ttDay', DAYS.map((d, i) => [i, d]), ui.ttDay, 'current', 'full')}</div>
       <div class="sa-days">${DAYS.map((d, i) => `<div class="sa-daycol ${ui.ttDay === i ? 'sel' : ''}"><div class="sa-h"><h3>${DAYS_LONG[i]}</h3><span class="small muted">${active(i).length}</span></div>${active(i).length ? active(i).map(slotCard).join('') : '<p class="small faint" style="padding:12px 0">Free day</p>'}</div>`).join('')}</div>
@@ -510,4 +510,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-    }
+        }
