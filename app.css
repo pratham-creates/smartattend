@@ -5,8 +5,8 @@
   --t-press: 120ms; --t-state: 220ms; --t-move: 360ms;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --r-card: 24px; --r-inner: 12px; --r-chip: 999px;
-  --f-ui: "GT America", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --f-num: "Season Mix", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --f-ui: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-num: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
   --fs-12: 12px; --fs-14: 14px; --fs-16: 16px; --fs-20: 20px; --fs-28: 28px; --fs-40: 40px;
   --canvas: #F4EFE6; --surface: #FBF8F2; --surface-2: #EFE8DB; --ink: #2B1D14; --ink-2: rgb(43 29 20 / .68); --ink-3: rgb(43 29 20 / .46);
   --line: rgb(43 29 20 / .12); --line-strong: rgb(43 29 20 / .24);
