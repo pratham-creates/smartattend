@@ -65,7 +65,25 @@ export function mount(root, storage, opts = {}) {
       ${done || deferred ? '' : `<p class="small muted" id="install-how">${how}</p>`}</section>`;
   };
   const prevPill = {};
-  let lastTab = null;
+  let lastTab = null; let lastSig = null;
+  // Update the page in place: only the parts that changed are touched, so nothing flashes or replays its entrance animation on a tap.
+  function morphKids(from, to) {
+    const a = Array.from(from.childNodes), b = Array.from(to.childNodes);
+    for (let i = 0; i < b.length; i++) { if (i >= a.length) from.appendChild(b[i].cloneNode(true)); else morphNode(a[i], b[i]); }
+    for (let i = a.length - 1; i >= b.length; i--) a[i].remove();
+  }
+  function morphNode(f, t) {
+    if (f.nodeType !== t.nodeType || f.nodeName !== t.nodeName) { f.replaceWith(t.cloneNode(true)); return; }
+    if (f.nodeType !== 1) { if (f.nodeValue !== t.nodeValue) f.nodeValue = t.nodeValue; return; }
+    const keep = f.nodeName === 'DIALOG' ? new Set(['open', 'style']) : f.classList.contains('pill') ? new Set(['style']) : null;
+    for (const at of Array.from(f.attributes)) if (!t.hasAttribute(at.name) && !(keep && keep.has(at.name))) f.removeAttribute(at.name);
+    for (const at of Array.from(t.attributes)) if (!(keep && keep.has(at.name)) && f.getAttribute(at.name) !== at.value) f.setAttribute(at.name, at.value);
+    const n = f.nodeName;
+    if (n === 'INPUT') { if (f.type === 'checkbox' || f.type === 'radio') f.checked = t.checked; else if (f.type !== 'file' && f.value !== t.getAttribute('value') && document.activeElement !== f) f.value = t.getAttribute('value') || ''; return; }
+    if (n === 'TEXTAREA') { if (document.activeElement !== f && f.value !== t.value) f.value = t.value; return; }
+    if (n === 'SELECT') { morphKids(f, t); const o = t.options[t.selectedIndex]; if (o) f.value = o.value; return; }
+    morphKids(f, t);
+  }
 
   const save = () => { try { storage.save(JSON.stringify(state)); } catch (e) { toast('Could not save in this browser'); } };
   const toast = msg => { ui.toast = msg; paintToast(); clearTimeout(toast.t); toast.t = setTimeout(() => { ui.toast = ''; paintToast(); }, 2600); };
@@ -368,16 +386,23 @@ export function mount(root, storage, opts = {}) {
   function render() {
     const keepScroll = window.scrollY; const th = theme();
     const fab = ui.tab === 'settings' ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">Add lecture record</button><button data-act="sheet" data-t="holiday">Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
-    root.innerHTML = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell"><nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>
+    const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell"><nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>
       <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${ic('logo', 18)}</span>SmartAttend AI</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button><button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button></div></header>${view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${sheetHtml()}${ui.splash ? `<div class="sa-splash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M3 9h18M8 2v4M16 2v4"/><path class="draw" d="M8 15l3 3 5-6"/></svg></div>` : ''}</div></div>`;
+    const sig = [ui.tab, ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0].join('|');
+    let morphed = false;
+    if (root.firstElementChild && !ui.splash && sig === lastSig) {
+      morphed = true;
+      const tpl = document.createElement('template'); tpl.innerHTML = nextHtml; morphKids(root, tpl.content);
+    } else root.innerHTML = nextHtml;
+    lastSig = sig;
     ui.splash = false;
-    root.style.setProperty('--wphase', ((document.timeline.currentTime / 1000) % 1.6).toFixed(3) + 's');
+    if (!morphed) root.style.setProperty('--wphase', ((document.timeline.currentTime / 1000) % 1.6).toFixed(3) + 's');
     window.scrollTo(0, ui.tab !== lastTab ? 0 : keepScroll); lastTab = ui.tab;
     placePills(); if (ui.toast) paintToast();
     const dlg = root.querySelector('dialog.sa-sheet');
     document.documentElement.classList.toggle('sa-locked', !!dlg);
-    if (dlg) enableSheetDrag(dlg);
-    if (dlg) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } dlg.addEventListener('cancel', ev => { ev.preventDefault(); ui.sheet = null; render(); }); dlg.addEventListener('click', ev => { if (ev.target === dlg) { ui.sheet = null; render(); } }); const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
+    if (dlg && !morphed) enableSheetDrag(dlg);
+    if (dlg && !morphed) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } dlg.addEventListener('cancel', ev => { ev.preventDefault(); ui.sheet = null; render(); }); dlg.addEventListener('click', ev => { if (ev.target === dlg) { ui.sheet = null; render(); } }); const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
   }
   // Pull a bottom sheet down to close it (phones only). Starts from the top of the sheet; never fights with scrolling inside it.
   function enableSheetDrag(dlg) {
@@ -524,4 +549,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-        }
+                                                                                                                                                                                           }
