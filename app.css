@@ -321,3 +321,15 @@ dialog.sa-sheet .grab::after { content: ""; position: absolute; inset: -14px -40
 dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 
 .sa-label .sa-step { color: var(--teal-ink); font-weight: 600; }
+
+/* timetable header + lecture cards */
+.sa-tt-acts { display: flex; gap: 6px; } .sa-tt-acts .sa-btn { padding: 0 11px; white-space: nowrap; gap: 5px; }
+.sa-photo-card { display: grid; grid-template-columns: 56px 1fr; gap: 14px; align-items: center; padding: 14px 16px; margin: 4px 0 16px; border: 1.5px dashed var(--teal); background: var(--teal-soft); cursor: pointer; }
+.sa-photo-card .ico { width: 56px; height: 56px; border-radius: 16px; background: var(--teal); color: #fff; display: grid; place-items: center; }
+.sa-photo-card b { font-size: 17px; display: block; }
+.sa-slot-actions { margin-left: 0; margin-top: 2px; gap: 4px; align-items: center; flex-wrap: nowrap; }
+.sa-del { margin-left: auto; color: #B8695B; background: rgb(184 105 91 / .10); border-radius: 999px; }
+.sa-slot { position: relative; padding: 12px 14px 8px 18px; margin-bottom: 10px; border-radius: 16px; background: var(--surface); box-shadow: 0 1px 0 var(--line), 0 6px 16px -10px rgb(43 29 20 / .25); border-bottom: 0; }
+.sa-slot::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 0 4px 4px 0; background: var(--teal); }
+.sa-slot-actions .sa-btn { min-height: 34px; min-width: 38px; }
+.sa-tt-acts .sa-btn { padding: 0 12px; font-size: 14px; } .sa-photo-card .small { display: block; line-height: 1.3; margin-top: 3px; }
