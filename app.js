@@ -1,5 +1,6 @@
 import * as L from './logic.js';
 import { qrcode } from './qr.js';
+import { normCode, readPhoto } from './ocr.js';
 import { SITE_URL } from './config.js';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -235,7 +236,7 @@ export function mount(root, storage, opts = {}) {
     if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', 'A timetable assigns your subjects to weekly time slots.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
     const active = d => state.slots.filter(s => s.dow === d && (s.to == null || s.to >= today) && subs.some(x => x.id === s.subjectId)).sort((a, b) => a.start.localeCompare(b.start));
     return `<div class="sa-view"><div class="sa-h" style="gap:8px"><h2 style="font-size:28px">Timetable</h2><div class="sa-tt-acts"><button class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${tomorrow()}">Plan a day</button></div></div>
-      <label class="sa-card sa-photo-card"><span class="ico">${ic('image', 28)}</span><span><b>Add timetable photo</b><span class="small muted">Subjects will be added as per your timetable</span></span><input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label>
+      <label class="sa-card sa-photo-card"><span class="ico">${ic('image', 28)}</span><span><b>Add timetable photo</b><span class="small muted">Lectures are read from it. You check them before saving</span></span><input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label>
       <div class="sa-hide-desktop" style="margin-bottom:16px">${seg('ttDay', DAYS.map((d, i) => [i, d]), ui.ttDay, 'current', 'full')}</div>
       <div class="sa-days">${DAYS.map((d, i) => `<div class="sa-daycol ${ui.ttDay === i ? 'sel' : ''}"><div class="sa-h"><h3>${DAYS_LONG[i]}</h3><span class="small muted">${active(i).length}</span></div>${active(i).length ? active(i).map(slotCard).join('') : '<p class="small faint" style="padding:12px 0">Free day</p>'}</div>`).join('')}</div>
       ${dayPlansSection()}</div>`;
@@ -370,11 +371,12 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-label"><span class="sa-step">1 of 3</span> \u00b7 Timetable photo (optional)</div>
         ${pic ? `<img class="sa-photo" src="${pic}" alt="Timetable photo to copy from">` : ''}
         <div class="sa-wrapchips"><label class="sa-btn sm">${ic('image', 18)}${pic ? 'Replace photo' : 'Add photo'}<input class="sa-file" type="file" accept="image/*" data-in="dayPhoto"></label>${pic ? `<button type="button" class="sa-btn sm ghost" data-act="ddPhotoDel">Remove photo</button>` : ''}</div>
+        ${sh.ocr ? `<p class="small muted" role="status">${sh.ocr.state === 'reading' ? 'Reading the photo' + (sh.ocr.pct ? ' ' + sh.ocr.pct + '%' : '...') : esc(sh.ocr.msg)}</p>` : ''}
         <div class="sa-label"><span class="sa-step">2 of 3</span> \u00b7 Lectures that day</div>
         <div class="sa-wrapchips"><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -7)}">${ic('copy', 18)}Same as last ${wd}</button><button type="button" class="sa-btn sm" data-act="ddWeekly">Use weekly timetable</button></div>
         <div class="sa-label"><span class="sa-step">3 of 3</span> \u00b7 Tap subjects in order</div>
         <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(pickName(x))}</button>`).join('')}</div>
-        <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input" data-in="dd:${i}:subjectId" aria-label="Subject">${subjectOptions(e.subjectId)}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
+        <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input${e.subjectId ? '' : ' sa-unset'}" data-in="dd:${i}:subjectId" aria-label="Subject">${e.subjectId ? '' : `<option value="" selected disabled>Choose subject${e.code ? ' for ' + esc(e.code) : ''}</option>`}${subjectOptions(e.subjectId)}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
         <div class="sa-pa"><button class="sa-btn primary" type="submit">Save day</button>${close}</div>${had ? '<button type="button" class="sa-link" data-act="ddReset">Go back to the weekly timetable for this date</button>' : ''}</form>`; }
     return `<dialog class="sa-sheet" aria-label="Form"><div class="grab"></div>${inner}</dialog>`;
   }
@@ -510,20 +512,34 @@ export function mount(root, storage, opts = {}) {
     const el = e.target; const k = el.dataset && el.dataset.in; if (!k) return;
     if (k === 'siteUrl') { state.siteUrl = el.value.trim(); save(); const w = root.querySelector('.sa-qr-wrap'); const l = siteLink(); if (w) w.innerHTML = l ? qrSvg(l) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'; const ll = root.querySelector('.sa-linkline'); if (ll) ll.textContent = l; return; }
     if (k === 'dayDate') { if (!el.value || !ui.sheet || ui.sheet.d === el.value) return; ui.sheet = { t: 'day', d: el.value, draft: dayEntries(el.value) }; render(); return; }
-    if (k.startsWith('dd:')) { const [, i, key] = k.split(':'); if (ui.sheet && ui.sheet.draft[+i]) ui.sheet.draft[+i][key] = el.value; return; }
-    if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); }).catch(() => toast('Could not read that photo')); return; }
-    if (k === 'dayPhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; render(); } }).catch(() => toast('Could not read that photo')); return; }
+    if (k.startsWith('dd:')) { const [, i, key] = k.split(':'); const e = ui.sheet && ui.sheet.draft[+i]; if (!e) return;
+      if (key === 'subjectId' && el.value) { e.subjectId = el.value; render(); return; }
+      e[key] = el.value; return; }
+    if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); startOcr(f, ui.sheet); }).catch(() => toast('Could not read that photo')); return; }
+    if (k === 'dayPhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; render(); startOcr(f, ui.sheet); } }).catch(() => toast('Could not read that photo')); return; }
     if (k === 'target') { state.target = Math.max(1, Math.min(100, +el.value)); save(); const sl = el.closest('.sa-slider'); sl.style.setProperty('--p', (state.target - 50) / 50); const tv = root.querySelector('.tgv'); if (tv) tv.innerHTML = `${state.target}<small>%</small>`; const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
     if (k.startsWith('calc.')) { const key = k.slice(5); ui.calc[key] = el.value; if (key === 'subj') { render(); return; } const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
     if (k === 'marksSubj') { ui.marksSubj = el.value; render(); return; }
     if (k.startsWith('course:')) { const [, id, key] = k.split(':'); const c = state.gpa.courses.find(x => x.id === id); if (!c) return; c[key] = key === 'name' ? el.value : (el.value === '' ? '' : +el.value); save(); const o = root.querySelector('#gpa-out'); if (o) o.innerHTML = gpaResults(); if (ui.gpaMode === 1) { const row = el.closest('.sa-row'); const pv = row && row.querySelector('.gpa-prev'); if (pv) { const tot = (+c.expInternal || 0) + (+c.expExternal || 0); const gr = L.gradeFor(state.grades, L.coursePercent(c, tot)); pv.innerHTML = `<span class="sa-chip">${tot} / ${(+c.maxInternal || 0) + (+c.maxExternal || 0)} \u00b7 ${gr.label} \u00b7 ${gr.point}</span>`; } } return; }
     if (k === 'restoreFile') { const f = el.files && el.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { state = L.migrate(JSON.parse(rd.result)); toast('Backup restored'); save(); render(); } catch (err) { toast('That file is not a valid backup'); } }; rd.readAsText(f); }
   }
+  function startOcr(file, sh) {
+    sh.ocr = { state: 'reading', pct: 0 }; render();
+    readPhoto(file, subjects(), state.codeMap || {}, (st, p) => { if (ui.sheet === sh && sh.ocr && sh.ocr.state === 'reading') { const pct = Math.round(p * 100); if (pct !== sh.ocr.pct) { sh.ocr.pct = pct; render(); } } }).then(r => {
+      if (ui.sheet !== sh) return;
+      if (!r.rows.length) { sh.ocr = { state: 'done', msg: 'No lectures found in this photo. Add them by hand.' }; render(); return; }
+      if (r.date) sh.d = r.date;
+      sh.draft = r.rows.map(x => ({ subjectId: x.subjectId, start: x.start, end: x.end, code: x.code }));
+      const un = r.rows.filter(x => !x.subjectId).length;
+      sh.ocr = { state: 'done', msg: `Read ${r.rows.length} lecture${r.rows.length === 1 ? '' : 's'}${r.date ? ' for ' + shortDate(r.date) : ', no date found'}.${un ? ' Choose the subject for ' + un + ' marked below.' : ''}${r.unreadable ? ' ' + r.unreadable + ' could not be read.' : ''} Check everything, then save.` };
+      render();
+    }).catch(() => { if (ui.sheet === sh) { sh.ocr = { state: 'done', msg: 'Could not read this photo. Reading needs internet the first time. Add lectures by hand.' }; render(); } });
+  }
   function onSubmit(e) {
     const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault();
     const fd = new FormData(f); const g = k => (fd.get(k) ?? '').toString().trim(); const kind = f.dataset.form; const today = todayFn();
-    if (kind === 'day') { const sh = ui.sheet; const d = sh.d; const bad = sh.draft.find(e => !e.subjectId || !e.start || !e.end || e.end <= e.start); if (bad) { toast('Each lecture needs an end time after its start'); return; }
-      if (sh.draft.length) L.setDayPlan(state, d, sh.draft); else L.clearDayPlan(state, d);
+    if (kind === 'day') { const sh = ui.sheet; const d = sh.d; const unset = sh.draft.find(e => !e.subjectId); if (unset) { toast('Choose a subject for ' + (unset.code || 'each lecture')); return; } const bad = sh.draft.find(e => !e.subjectId || !e.start || !e.end || e.end <= e.start); if (bad) { toast('Each lecture needs an end time after its start'); return; }
+      if (sh.draft.length) L.setDayPlan(state, d, sh.draft.map(({ subjectId, start, end, room }) => room ? { subjectId, start, end, room } : { subjectId, start, end })); else L.clearDayPlan(state, d);
       if (typeof sh.photo === 'string') { pcache[d] = sh.photo; photos.put(d, sh.photo).catch(() => {}); L.setDayPhoto(state, d, true); } else if (sh.photo === null) { pcache[d] = null; photos.del(d).catch(() => {}); L.setDayPhoto(state, d, false); }
       ui.sheet = null; ui.day = d; ui.tab = 'today'; toast(`Saved ${shortDate(d)}`); }
     if (kind === 'subject') { const o = { name: g('name'), shortName: g('shortName'), code: g('code'), faculty: g('faculty'), credits: +g('credits') || 0, sem: g('sem') || state.sem }; const formErr = m => { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = m; }; if (!o.name) { const ni = f.querySelector('[name=name]'); if (ni) { ni.value = ''; ni.focus(); } formErr('Enter a subject name. Spaces alone are not a name.'); return; } const same = state.subjects.filter(x => x.sem === o.sem && x.id !== f.dataset.id); if (same.some(x => (x.name || '').trim().toLowerCase() === o.name.toLowerCase())) { formErr('A subject named "' + o.name + '" already exists in this semester.'); return; } if (o.code && same.some(x => (x.code || '').trim().toLowerCase() === o.code.toLowerCase())) { formErr('The code "' + o.code + '" is already used by another subject in this semester.'); return; } if (f.dataset.id) Object.assign(subj(f.dataset.id), o); else state.subjects.push({ id: L.uid(), ...o }); ui.sheet = null; }
@@ -545,8 +561,8 @@ export function mount(root, storage, opts = {}) {
   })();
   root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', e => { if (e.target.matches('select[data-in], input[type=file][data-in]')) onInput(e); }); root.addEventListener('submit', onSubmit);
   window.addEventListener('resize', () => placePills());
-  if (opts.sharedFile) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); }).catch(() => toast('Could not read the shared photo'));
+  if (opts.sharedFile) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(() => toast('Could not read the shared photo'));
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-                                                                                                                                                                                           }
+      }
