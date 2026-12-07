@@ -451,3 +451,8 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-fab-wrap { pointer-events: none; }
 .sa-fab-wrap .sa-fab { pointer-events: auto; }
 .sa-fab-wrap.open .sa-fab-scrim, .sa-fab-wrap.open .sa-fab-menu, .sa-fab-wrap.open .sa-fab-menu button { pointer-events: auto; }
+
+.sa-datebox { position: relative; }
+.sa-datebox > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.sa-datetxt { display: flex; align-items: center; }
+.sa-datebox:focus-within .sa-datetxt { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
