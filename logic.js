@@ -108,7 +108,7 @@ export function lecturesOn(state, date) {
   const out = []; const seen = new Set();
   const subjOk = id => state.subjects.some(s => s.id === id);
   const day = state.days && state.days[date];
-  const slotsFor = day && day.slots ? day.slots.map(x => ({ ...x, dow: dow(date) })) : state.slots.filter(sl => slotActive(sl, date));
+  const slotsFor = day && day.slots ? day.slots.map(x => ({ ...x, dow: dow(date) })) : (state.useWeekly ? state.slots.filter(sl => slotActive(sl, date)) : []);
   for (const slot of slotsFor) {
     if (!subjOk(slot.subjectId)) continue;
     const rec = state.records[recKey(date, slot.id)];
@@ -178,7 +178,7 @@ export function remainingLectures(state, subjectId, fromDate, toDate) {
 export const DEFAULT_RULE = { max: 5, minElig: 75, slabs: [{ from: 75, marks: 1 }, { from: 80, marks: 2 }, { from: 85, marks: 3 }, { from: 90, marks: 4 }, { from: 95, marks: 5 }] };
 export function blankState() {
   const sem = { id: uid(), name: 'Semester 1' };
-  return { v: 1, theme: 'auto', semesters: [sem], sem: sem.id, semEnd: '', target: 75, grades: JSON.parse(JSON.stringify(DEFAULT_GRADES)), rule: JSON.parse(JSON.stringify(DEFAULT_RULE)), subjects: [], slots: [], days: {}, records: {}, gpa: { courses: [], scenarios: [], prev: [] } };
+  return { v: 1, theme: 'auto', semesters: [sem], sem: sem.id, semEnd: '', target: 75, grades: JSON.parse(JSON.stringify(DEFAULT_GRADES)), rule: JSON.parse(JSON.stringify(DEFAULT_RULE)), subjects: [], slots: [], days: {}, records: {}, useWeekly: false, gpa: { courses: [], scenarios: [], prev: [] } };
 }
 export const SEM4_SUBJECTS = [['IT Business Communication - II', '401', 2], ['Fundamentals of Embedded Systems and IoT', '402', 4], ['C#.NET', '403', 4], ['RDBMS and NoSQL Databases', '404', 4], ['Practical - 4', '405', 4], ['Web Development using JavaScript (SEC-4)', '406', 2], ['Value Added Course - 4', '407', 2]];
 /* what a brand new user starts with; existing saved data is never touched */
@@ -192,6 +192,7 @@ export function migrate(raw) {
   const s = { ...b, ...raw };
   s.gpa = { ...b.gpa, ...(raw.gpa || {}) };
   if (Array.isArray(raw.grades) && raw.grades.length === OLD_DEFAULT_GRADES.length && raw.grades.every((g, k) => g.label === OLD_DEFAULT_GRADES[k][0] && +g.point === OLD_DEFAULT_GRADES[k][1] && +g.min === OLD_DEFAULT_GRADES[k][2])) s.grades = JSON.parse(JSON.stringify(DEFAULT_GRADES));
+  if (typeof raw.useWeekly !== 'boolean') s.useWeekly = (raw.slots || []).length > 0; // installs that already have a weekly timetable keep using it
   s.days = raw.days || {}; s.records = raw.records || {}; s.subjects = raw.subjects || []; s.slots = raw.slots || [];
   return s;
 }
