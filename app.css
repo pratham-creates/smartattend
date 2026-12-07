@@ -299,6 +299,7 @@ dialog.sa-sheet { scrollbar-width: none; } dialog.sa-sheet::-webkit-scrollbar { 
 .sa-banner .sa-wrapchips { flex: none; flex-wrap: nowrap; align-items: center; }
 
 .sa-qr-save { margin: var(--s4) 0 var(--s5); }
+
 /* phone: Today list sits right under the overall card, subjects below */
 @media (max-width: 899px) {
   .sa-today-cols { display: flex; flex-direction: column; }
@@ -307,6 +308,14 @@ dialog.sa-sheet { scrollbar-width: none; } dialog.sa-sheet::-webkit-scrollbar { 
   .sa-today-cols > .sa-tr { order: 2; }
   .sa-today-cols .sa-tl > .sa-section { order: 3; }
 }
+
 /* theme toggle: centre the sun/moon icon in its button */
 .sa-swap { display: grid; place-items: center; line-height: 0; }
 .sa-swap svg { display: block; }
+
+/* Sheets: lock the page behind, keep scroll inside, allow pull-down to close */
+html.sa-locked, html.sa-locked body { overflow: hidden; overscroll-behavior: none; }
+dialog.sa-sheet { overscroll-behavior: contain; }
+dialog.sa-sheet .grab { position: relative; }
+dialog.sa-sheet .grab::after { content: ""; position: absolute; inset: -14px -40px -10px; }
+dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
