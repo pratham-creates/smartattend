@@ -12,7 +12,7 @@ const ICON = {
   book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
   calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h.01M8 16h2M12 16h2M16 16h.01"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>', moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', chevL: '<path d="M15 5l-7 7 7 7"/>', chevR: '<path d="M9 5l7 7-7 7"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  note: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 12.5l2 2 4-4"/>', plus: '<path d="M12 5v14M5 12h14"/>', chevL: '<path d="M15 5l-7 7 7 7"/>', chevR: '<path d="M9 5l7 7-7 7"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M6 12v7h12v-7"/>',
@@ -329,6 +329,7 @@ export function mount(root, storage, opts = {}) {
   function vSettings() {
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Settings</h2></div>
       ${installCard()}<div style="height:24px"></div>
+      <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Use weekly timetable</b><span class="small muted">${state.useWeekly ? 'On. Every day fills from your weekly timetable. A day you plan yourself still wins.' : 'Off. Days stay empty until you plan them.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${!!state.useWeekly}" aria-label="Use weekly timetable" data-act="tglWeekly"><i></i></button></div><div style="height:16px"></div>
       <div class="sa-card"><form class="sa-form" data-form="settings">
         <div class="sa-two">${field('Minimum attendance %', input('target', state.target, 'type="number" min="1" max="100" inputmode="numeric"'))}${field('Semester ends', input('semEnd', state.semEnd, 'type="date"'))}</div>
         ${field('Current semester', `<select class="sa-input" name="sem">${state.semesters.map(s => `<option value="${s.id}" ${s.id === state.sem ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`)}
@@ -367,14 +368,14 @@ export function mount(root, storage, opts = {}) {
     if (sh.t === 'day') { const d = sh.d; const had = !!(state.days[d] && state.days[d].slots); const pic = sh.photo === undefined ? pcache[d] : sh.photo; if (sh.photo === undefined && state.days[d] && state.days[d].photo) loadPhoto(d);
       const wd = DAYS_LONG[L.dow(d)];
       inner = `<h2>Plan a day</h2><form class="sa-form" data-form="day">${field('Date', input('date', d, 'type="date" required data-in="dayDate"'))}
-        <p class="small muted">${had ? 'This date has its own plan. Saving replaces it.' : 'Weekly ' + wd + ' timetable applies now. Saving makes this date different.'}</p>
-        <div class="sa-label"><span class="sa-step">1 of 3</span> \u00b7 Timetable photo (optional)</div>
+        <p class="small muted">${had ? 'This date has its own plan. Saving replaces it.' : state.useWeekly ? 'Weekly ' + wd + ' timetable applies now. Saving makes this date different.' : 'Nothing is planned for this date yet.'}</p><p class="sa-choose">Choose 1 of 3</p>
+        <div class="sa-label"><span class="sa-step">Option 1</span> \u00b7 Timetable photo</div>
         ${pic ? `<img class="sa-photo" src="${pic}" alt="Timetable photo to copy from">` : ''}
         <div class="sa-wrapchips"><label class="sa-btn sm">${ic('image', 18)}${pic ? 'Replace photo' : 'Add photo'}<input class="sa-file" type="file" accept="image/*" data-in="dayPhoto"></label>${pic ? `<button type="button" class="sa-btn sm ghost" data-act="ddPhotoDel">Remove photo</button>` : ''}</div>
         ${sh.ocr ? `<p class="small muted" role="status">${sh.ocr.state === 'reading' ? 'Reading the photo' + (sh.ocr.pct ? ' ' + sh.ocr.pct + '%' : '...') : esc(sh.ocr.msg)}</p>` : ''}
-        <div class="sa-label"><span class="sa-step">2 of 3</span> \u00b7 Lectures that day</div>
-        <div class="sa-wrapchips"><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -7)}">${ic('copy', 18)}Same as last ${wd}</button><button type="button" class="sa-btn sm" data-act="ddWeekly">Use weekly timetable</button></div>
-        <div class="sa-label"><span class="sa-step">3 of 3</span> \u00b7 Tap subjects in order</div>
+        <div class="sa-label"><span class="sa-step">Option 2</span> \u00b7 Lectures that day</div>
+        <div class="sa-wrapchips"><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -1)}">${ic('copy', 18)}Same as yesterday</button><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -7)}">${ic('copy', 18)}Same as last ${wd}</button></div>
+        <div class="sa-label"><span class="sa-step">Option 3</span> \u00b7 Tap subjects in order</div>
         <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(pickName(x))}</button>`).join('')}</div>
         <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input${e.subjectId ? '' : ' sa-unset'}" data-in="dd:${i}:subjectId" aria-label="Subject">${e.subjectId ? '' : `<option value="" selected disabled>Choose subject${e.code ? ' for ' + esc(e.code) : ''}</option>`}${subjectOptions(e.subjectId)}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
         <div class="sa-pa"><button class="sa-btn primary" type="submit">Save day</button>${close}</div>${had ? '<button type="button" class="sa-link" data-act="ddReset">Go back to the weekly timetable for this date</button>' : ''}</form>`; }
@@ -387,7 +388,7 @@ export function mount(root, storage, opts = {}) {
   function view() { return { today: vToday, calendar: vCalendar, subjects: vSubjects, timetable: vTimetable, tools: vTools, settings: vSettings }[ui.tab](); }
   function render() {
     const keepScroll = window.scrollY; const th = theme();
-    const fab = ui.tab === 'settings' ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">Add lecture record</button><button data-act="sheet" data-t="holiday">Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
+    const fab = ui.tab === 'settings' ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell"><nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>
       <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${ic('logo', 18)}</span>SmartAttend AI</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button><button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button></div></header>${view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${sheetHtml()}${ui.splash ? `<div class="sa-splash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M3 9h18M8 2v4M16 2v4"/><path class="draw" d="M8 15l3 3 5-6"/></svg></div>` : ''}</div></div>`;
     const sig = [ui.tab, ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0].join('|');
@@ -448,6 +449,7 @@ export function mount(root, storage, opts = {}) {
     b.subjects = [ds, la, dl, ec, os]; b.sem = sem.id;
     const start = L.addDays(today, -49);
     const plan = [[0, ds, '09:00', '10:00', 'A-204'], [0, la, '10:15', '11:15', 'A-204'], [0, dl, '11:30', '12:30', 'B-110'], [1, os, '09:00', '10:00', 'A-210'], [1, ds, '10:15', '11:15', 'A-204'], [1, ec, '12:00', '13:00', 'C-001'], [2, la, '09:00', '10:00', 'A-204'], [2, dl, '10:15', '11:15', 'B-110'], [2, os, '11:30', '12:30', 'A-210'], [3, ds, '09:00', '10:00', 'A-204'], [3, ec, '10:15', '11:15', 'C-001'], [3, la, '11:30', '12:30', 'A-204'], [4, os, '09:00', '10:00', 'A-210'], [4, dl, '10:15', '11:15', 'B-110'], [4, ds, '11:30', '12:30', 'Lab 3'], [5, la, '10:00', '11:00', 'A-204']];
+    b.useWeekly = true;
     plan.forEach(([d, s, st, en, room]) => b.slots.push({ id: L.uid(), subjectId: s.id, dow: d, start: st, end: en, room, faculty: '', from: start, to: null }));
     const prob = { [ds.id]: .94, [la.id]: .8, [dl.id]: .68, [ec.id]: .88, [os.id]: .72 };
     let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
@@ -466,6 +468,7 @@ export function mount(root, storage, opts = {}) {
     const done = () => { save(); render(); };
     switch (a) {
       case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; render(); break;
+      case 'tglWeekly': state.useWeekly = !state.useWeekly; done(); break;
       case 'theme': state.theme = theme() === 'night' ? 'paper' : 'night'; done(); break;
       case 'fab': setFab(!ui.fab); break;
       case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; done(); break; }
@@ -585,4 +588,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-}
+                                                                 }
