@@ -275,7 +275,7 @@ export function mount(root, storage, opts = {}) {
       <div class="sa-field"><label>Numbers</label>${seg('calManual', [[0, 'My data'], [1, 'Type']], c.manual ? 1 : 0)}</div></div>
       ${c.manual ? `<div class="sa-two"><div class="sa-field"><label for="ma">Attended</label><input id="ma" class="sa-input" type="number" min="0" inputmode="numeric" data-in="calc.a" value="${esc(c.a)}"></div><div class="sa-field"><label for="mc">Conducted</label><input id="mc" class="sa-input" type="number" min="0" inputmode="numeric" data-in="calc.c" value="${esc(c.c)}"></div></div>` : ''}
       <div class="sa-field"><label for="tg">Target attendance</label><div class="sa-big-input"><span class="sa-big num tgv">${state.target}<small>%</small></span></div>
-        <div class="sa-slider" style="--p:${(state.target - 50) / 50}"><i></i><b></b><input id="tg" type="range" min="50" max="100" step="1" value="${state.target}" data-in="target" aria-label="Target attendance percent"></div></div>
+        <div class="sa-slider" style="--p:${(state.target - 50) / 50}"><i></i><b></b><input id="tg" type="range" min="50" max="100" step="5" value="${state.target}" data-in="target" aria-label="Target attendance percent"></div></div>
       <div id="calc-out">${calcOut()}</div></div></div>`;
   }
   function tMarks() {
@@ -588,4 +588,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-                                                                 }
+        }
