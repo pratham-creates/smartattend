@@ -429,3 +429,11 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-pick ul.n li .sa-ci { color: var(--ink-3); }
 .sa button, .sa summary { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .sa input, .sa textarea, .sa select { -webkit-user-select: text; user-select: text; }
+
+.sa-fab-menu button { display: inline-flex; align-items: center; gap: 8px; } .sa-fab-menu button svg { color: var(--teal-ink); flex: none; }
+.sa-choose { font-size: var(--fs-20); font-weight: 700; letter-spacing: -.01em; color: var(--teal-ink); margin: var(--s3) 0 0; }
+.sa-toggle-card { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
+.sa-toggle-txt { display: grid; gap: 4px; } .sa-toggle-txt b { font-size: var(--fs-16, 16px); font-weight: 600; }
+.sa-switch { flex: none; position: relative; width: 52px; height: 32px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line-strong); transition: background var(--t-state) var(--ease); }
+.sa-switch i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-2); transition: transform var(--t-state) var(--ease), background var(--t-state) var(--ease); }
+.sa-switch[aria-checked="true"] { background: var(--teal); border-color: transparent; } .sa-switch[aria-checked="true"] i { transform: translateX(20px); background: #06231F; }
