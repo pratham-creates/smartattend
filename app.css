@@ -427,3 +427,5 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-pick ul.n { margin: 0; }
 .sa-pick ul.n li { color: var(--ink-2); font-size: var(--fs-14); }
 .sa-pick ul.n li .sa-ci { color: var(--ink-3); }
+.sa button, .sa summary { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.sa input, .sa textarea, .sa select { -webkit-user-select: text; user-select: text; }
