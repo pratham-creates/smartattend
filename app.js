@@ -505,7 +505,7 @@ export function mount(root, storage, opts = {}) {
       case 'exportJson': download('smartattend-backup.json', JSON.stringify(state, null, 2), 'application/json'); break;
       case 'exportCsv': download('smartattend-attendance.csv', L.toCSV(state), 'text/csv'); break;
       case 'showBackup': ui.backupText = !ui.backupText; render(); break;
-      case 'restoreText': { const ta = root.querySelector('#restore-text'); const txt = ta ? ta.value.trim() : ''; if (ui.confirm !== 'restore') { if (!txt) { toast('Paste backup text first'); break; } ui.confirm = 'restore'; ui._rt = txt; render(); const t2 = root.querySelector('#restore-text'); if (t2) t2.value = txt; break; } try { state = L.migrate(JSON.parse(ui._rt || txt)); ui.confirm = null; toast('Backup restored'); done(); } catch (err) { ui.confirm = null; toast('That is not a valid backup'); render(); } break; }
+      case 'restoreText': { const ta = root.querySelector('#restore-text'); const txt = ta ? ta.value.trim() : ''; if (ui.confirm !== 'restore') { if (!txt) { toast('Paste backup text first'); break; } ui.confirm = 'restore'; ui._rt = txt; render(); const t2 = root.querySelector('#restore-text'); if (t2) t2.value = txt; break; } try { const o = JSON.parse(ui._rt || txt); if (o && o.addSubjectsOnly === true) { ui.confirm = null; toast(addSubjectsFrom(o)); done(); break; } state = L.migrate(o); ui.confirm = null; toast('Backup restored'); done(); } catch (err) { ui.confirm = null; toast('That is not a valid backup'); render(); } break; }
     }
   }
   function onInput(e) {
@@ -521,7 +521,19 @@ export function mount(root, storage, opts = {}) {
     if (k.startsWith('calc.')) { const key = k.slice(5); ui.calc[key] = el.value; if (key === 'subj') { render(); return; } const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
     if (k === 'marksSubj') { ui.marksSubj = el.value; render(); return; }
     if (k.startsWith('course:')) { const [, id, key] = k.split(':'); const c = state.gpa.courses.find(x => x.id === id); if (!c) return; c[key] = key === 'name' ? el.value : (el.value === '' ? '' : +el.value); save(); const o = root.querySelector('#gpa-out'); if (o) o.innerHTML = gpaResults(); if (ui.gpaMode === 1) { const row = el.closest('.sa-row'); const pv = row && row.querySelector('.gpa-prev'); if (pv) { const tot = (+c.expInternal || 0) + (+c.expExternal || 0); const gr = L.gradeFor(state.grades, L.coursePercent(c, tot)); pv.innerHTML = `<span class="sa-chip">${tot} / ${(+c.maxInternal || 0) + (+c.maxExternal || 0)} \u00b7 ${gr.label} \u00b7 ${gr.point}</span>`; } } return; }
-    if (k === 'restoreFile') { const f = el.files && el.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { state = L.migrate(JSON.parse(rd.result)); toast('Backup restored'); save(); render(); } catch (err) { toast('That file is not a valid backup'); } }; rd.readAsText(f); }
+    if (k === 'restoreFile') { const f = el.files && el.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { const o = JSON.parse(rd.result); if (o && o.addSubjectsOnly === true) { toast(addSubjectsFrom(o)); save(); render(); return; } state = L.migrate(o); toast('Backup restored'); save(); render(); } catch (err) { toast('That file is not a valid backup'); } }; rd.readAsText(f); }
+  }
+  // A file marked addSubjectsOnly only adds the subjects it lists. Nothing that is already saved is changed or removed.
+  function addSubjectsFrom(o) {
+    const have = state.subjects.filter(s => s.sem === state.sem); let n = 0;
+    (Array.isArray(o.subjects) ? o.subjects : []).forEach(x => {
+      const name = String(x && x.name || '').trim(); if (!name) return;
+      const dup = have.some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(name));
+      if (dup) return;
+      const sb = { id: L.uid(), name, shortName: String(x.shortName || ''), code: String(x.code || ''), faculty: '', credits: +x.credits || 0, sem: state.sem };
+      state.subjects.push(sb); have.push(sb); n++;
+    });
+    return n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already there';
   }
   function startOcr(file, sh) {
     sh.ocr = { state: 'reading', pct: 0 }; render();
@@ -565,4 +577,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-      }
+}
