@@ -5,8 +5,8 @@
   --t-press: 120ms; --t-state: 220ms; --t-move: 360ms;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --r-card: 24px; --r-inner: 12px; --r-chip: 999px;
-  --f-ui: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --f-num: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-ui: "Instrument Sans", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-num: "Source Serif 4", "Iowan Old Style", Georgia, serif;
   --fs-12: 12px; --fs-14: 14px; --fs-16: 16px; --fs-20: 20px; --fs-28: 28px; --fs-40: 40px;
   --canvas: #F4EFE6; --surface: #FBF8F2; --surface-2: #EFE8DB; --ink: #2B1D14; --ink-2: rgb(43 29 20 / .68); --ink-3: rgb(43 29 20 / .46);
   --line: rgb(43 29 20 / .12); --line-strong: rgb(43 29 20 / .24);
@@ -367,8 +367,8 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-linkrow { position: relative; display: grid; justify-items: center; gap: 6px; width: 100%; padding: 4px 8px; margin: 0 0 var(--s2); text-align: center; border-radius: 12px; cursor: default; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .sa-linkrow .sa-linkval { margin: 0; user-select: none; }
 .sa-linkrow.copied .sa-linkrow:active { background: var(--surface-2); }
-.sa-copied { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); padding: 6px 14px; border-radius: 999px; background: var(--ink); color: var(--canvas); font-size: var(--fs-12); font-weight: 600; pointer-events: none; animation: sa-pop 160ms ease-out; }
-@keyframes sa-pop { from { opacity: 0; transform: translate(-50%,-40%); } to { opacity: 1; transform: translate(-50%,-50%); } }
+.sa-copied { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); padding: 6px 14px; border-radius: 999px; background: var(--ink); color: var(--canvas); font-size: var(--fs-12); font-weight: 600; pointer-events: none; animation: sa-copied-in 160ms ease-out; }
+@keyframes sa-copied-in { from { opacity: 0; transform: translate(-50%,-40%); } to { opacity: 1; transform: translate(-50%,-50%); } }
 .sa-qr-save { margin-top: var(--s2); }
 .sa-linkrow .sa-linkval { word-break: normal; overflow-wrap: normal; }
 .sa-actrow { display: flex; gap: 10px; margin-top: var(--s2); } .sa-actrow .sa-btn { flex: 1 1 0; min-width: 0; padding: 0 10px; white-space: nowrap; font-size: 14px; } #install-how { margin-top: 12px; }
