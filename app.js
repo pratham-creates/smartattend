@@ -59,7 +59,7 @@ export function mount(root, storage, opts = {}) {
     return `<section class="sa-card sa-install" id="install"><div class="micro">Install</div><h2 style="font-size:24px;margin:4px 0 8px">${done ? 'Installed' : 'Put it on your phone'}</h2>
       <p class="muted">${done ? 'SmartAttend is installed on this phone. Share the QR below with classmates.' : 'Scan, open, tap Install. It then works offline like any app.'}</p>
       <div class="sa-qr-wrap">${link ? qrSvg(link) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'}</div>
-      ${link ? `<button type="button" class="sa-linkrow" data-act="copyLink" aria-label="Copy link"><span class="sa-linkval">${esc(link).replace(/([/.-])(?=\w)/g, '$1<wbr>')}</span><span class="sa-copy">${ic('copy', 16)}<span class="sa-copy-t">Copy</span></span></button>` : ''}
+      ${link ? `<div class="sa-linkrow" data-hold="copyLink" aria-label="Press and hold to copy link"><span class="sa-linkval">${esc(link).replace(/([/.-])(?=\w)/g, '$1<wbr>')}</span></div>` : ''}
       ${link || !done ? `<div class="sa-actrow">${link ? `<button type="button" class="sa-btn" data-act="qrDownload">${ic('download', 18)}Save QR image</button>` : ''}${done ? '' : `<button type="button" class="sa-btn primary" data-act="install">${ic('download', 18)}Install app</button>`}</div>` : ''}
       ${done || deferred ? '' : `<p class="small muted" id="install-how">${how}</p>`}</section>`;
   };
@@ -464,7 +464,6 @@ export function mount(root, storage, opts = {}) {
       case 'ddReset': { const d = ui.sheet.d; L.clearDayPlan(state, d); ui.sheet = null; ui.day = d; toast('Back to the weekly timetable'); done(); break; }
       case 'install': if (deferred) { const d = deferred; deferred = null; d.prompt(); d.userChoice.then(c => { toast(c.outcome === 'accepted' ? 'Installing...' : 'No problem. Install any time from Settings.'); render(); }).catch(() => {}); } else { ui.tab = 'settings'; render(); setTimeout(() => { const h = root.querySelector('#install-how'); if (h) { h.scrollIntoView({ block: 'center' }); h.classList.add('flash'); } }, 50); } break;
       case 'installHide': state.installHide = true; done(); break;
-      case 'copyLink': { const l = siteLink(); const done = () => { const t = el.querySelector('.sa-copy-t'); if (!t) return; t.textContent = 'Copied'; el.classList.add('copied'); clearTimeout(el._t); el._t = setTimeout(() => { t.textContent = 'Copy'; el.classList.remove('copied'); }, 1600); }; const fallback = () => { const ta = document.createElement('textarea'); ta.value = l; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0;top:0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (_) { toast('Press and hold the link to copy'); } ta.remove(); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(done, fallback); else fallback(); break; }
       case 'qrDownload': { const svg = root.querySelector('.sa-qr'); if (svg) download('smartattend-qr.svg', new XMLSerializer().serializeToString(svg).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" '), 'image/svg+xml'); break; }
       case 'closeSheet': ui.sheet = null; render(); break;
       case 'sample': sample(); ui.tab = 'today'; ui.confirm = null; toast('Sample data loaded'); done(); break;
@@ -511,10 +510,17 @@ export function mount(root, storage, opts = {}) {
     if (kind === 'settings') { state.target = Math.max(1, Math.min(100, +g('target') || 75)); state.semEnd = g('semEnd'); state.grades = state.grades.map((x, i) => ({ label: g('gl' + i) || x.label, point: +g('gp' + i), min: +g('gm' + i) })); const ns = g('newSem'); if (ns) { const s = { id: L.uid(), name: ns }; state.semesters.push(s); state.sem = s.id; } else state.sem = g('sem') || state.sem; toast('Settings saved'); }
     save(); render();
   }
+  (function () { let tm = null, sx = 0, sy = 0; const clear = () => { clearTimeout(tm); tm = null; };
+    const copy = (el) => { const l = siteLink(); const done = () => { clearTimeout(el._t); let p = el.querySelector('.sa-copied'); if (!p) { p = document.createElement('span'); p.className = 'sa-copied'; p.textContent = 'Copied'; el.appendChild(p); } el._t = setTimeout(() => p.remove(), 1400); if (navigator.vibrate) try { navigator.vibrate(12); } catch (_) {} }; const fb = () => { const ta = document.createElement('textarea'); ta.value = l; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0;top:0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (_) {} ta.remove(); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(done, fb); else fb(); };
+    root.addEventListener('pointerdown', e => { const el = e.target.closest('[data-hold="copyLink"]'); if (!el) return; sx = e.clientX; sy = e.clientY; clear(); tm = setTimeout(() => { tm = null; copy(el); }, 500); });
+    root.addEventListener('pointermove', e => { if (tm && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) clear(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => root.addEventListener(t, clear));
+    root.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold="copyLink"]')) e.preventDefault(); });
+  })();
   root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', e => { if (e.target.matches('select[data-in], input[type=file][data-in]')) onInput(e); }); root.addEventListener('submit', onSubmit);
   window.addEventListener('resize', () => placePills());
   if (opts.sharedFile) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); }).catch(() => toast('Could not read the shared photo'));
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-        }
+                                              }
