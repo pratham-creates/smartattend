@@ -220,7 +220,7 @@ export function mount(root, storage, opts = {}) {
       <div class="sa-hide-desktop" style="margin-bottom:16px">${seg('ttDay', DAYS.map((d, i) => [i, d]), ui.ttDay, 'current', 'full')}</div>
       <div class="sa-days">${DAYS.map((d, i) => `<div class="sa-daycol ${ui.ttDay === i ? 'sel' : ''}"><div class="sa-h"><h3>${DAYS_LONG[i]}</h3><span class="small muted">${active(i).length}</span></div>${active(i).length ? active(i).map(slotCard).join('') : '<p class="small faint" style="padding:12px 0">Free day</p>'}</div>`).join('')}</div>
       ${dayPlansSection()}
-      <p class="sa-note" style="margin-top:24px">Edits apply from today onward. Marks you already saved for earlier dates never change.</p></div>`;
+      <p class="sa-foot">Edits apply from today onward. Marks you already saved for earlier dates never change.</p></div>`;
   }
 
   /* tools */
@@ -524,4 +524,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-      }
+    }
