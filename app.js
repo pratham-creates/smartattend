@@ -60,8 +60,8 @@ export function mount(root, storage, opts = {}) {
       <p class="muted">${done ? 'SmartAttend is installed on this phone. Share the QR below with classmates.' : 'Scan, open, tap Install. It then works offline like any app.'}</p>
       ${done ? '' : `<div class="sa-wrapchips" style="margin:16px 0"><button type="button" class="sa-btn primary" data-act="install">${ic('download', 18)}Install app</button></div>${deferred ? '' : `<p class="small muted" id="install-how">${how}</p>`}`}
       <div class="sa-qr-wrap">${link ? qrSvg(link) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'}</div>
-      ${link ? `<div class="sa-wrapchips sa-qr-save"><button type="button" class="sa-btn sm" data-act="qrDownload">${ic('download', 18)}Save QR image</button></div>` : ''}
-      ${link ? `<div class="sa-linkbox"><div class="sa-label">Link for the QR code</div><p class="sa-linkval">${esc(link)}</p></div>` : ''}</section>`;
+      ${link ? `<button type="button" class="sa-linkrow" data-act="copyLink" aria-label="Copy link"><span class="sa-linkval">${esc(link).replace(/([/.-])(?=\w)/g, '$1<wbr>')}</span><span class="sa-copy">${ic('copy', 16)}<span class="sa-copy-t">Copy</span></span></button>` : ''}
+      ${link ? `<div class="sa-wrapchips sa-qr-save"><button type="button" class="sa-btn sm" data-act="qrDownload">${ic('download', 18)}Save QR image</button></div>` : ''}</section>`;
   };
   const prevPill = {};
   let lastTab = null;
@@ -464,6 +464,7 @@ export function mount(root, storage, opts = {}) {
       case 'ddReset': { const d = ui.sheet.d; L.clearDayPlan(state, d); ui.sheet = null; ui.day = d; toast('Back to the weekly timetable'); done(); break; }
       case 'install': if (deferred) { const d = deferred; deferred = null; d.prompt(); d.userChoice.then(c => { toast(c.outcome === 'accepted' ? 'Installing...' : 'No problem. Install any time from Settings.'); render(); }).catch(() => {}); } else { ui.tab = 'settings'; render(); setTimeout(() => { const h = root.querySelector('#install-how'); if (h) { h.scrollIntoView({ block: 'center' }); h.classList.add('flash'); } }, 50); } break;
       case 'installHide': state.installHide = true; done(); break;
+      case 'copyLink': { const l = siteLink(); const done = () => { const t = el.querySelector('.sa-copy-t'); if (!t) return; t.textContent = 'Copied'; el.classList.add('copied'); clearTimeout(el._t); el._t = setTimeout(() => { t.textContent = 'Copy'; el.classList.remove('copied'); }, 1600); }; const fallback = () => { const ta = document.createElement('textarea'); ta.value = l; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0;top:0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (_) { toast('Press and hold the link to copy'); } ta.remove(); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(done, fallback); else fallback(); break; }
       case 'qrDownload': { const svg = root.querySelector('.sa-qr'); if (svg) download('smartattend-qr.svg', new XMLSerializer().serializeToString(svg).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" '), 'image/svg+xml'); break; }
       case 'closeSheet': ui.sheet = null; render(); break;
       case 'sample': sample(); ui.tab = 'today'; ui.confirm = null; toast('Sample data loaded'); done(); break;
@@ -516,4 +517,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-                         }
+                                                                                                                                                                                                                                      }
