@@ -437,3 +437,17 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-switch { flex: none; position: relative; width: 52px; height: 32px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line-strong); transition: background var(--t-state) var(--ease); }
 .sa-switch i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-2); transition: transform var(--t-state) var(--ease), background var(--t-state) var(--ease); }
 .sa-switch[aria-checked="true"] { background: var(--teal); border-color: transparent; } .sa-switch[aria-checked="true"] i { transform: translateX(20px); background: #06231F; }
+
+/* Invisible hit areas: small targets grow to about 44px tall without changing how they look.
+   Each side is capped below half the gap to its neighbour, so two hit areas never overlap. */
+.sa-seg button::after, .sa-filter::after, .sa-slot-actions .sa-btn::after, .sa-switch::after { content: ''; position: absolute; }
+.sa-seg button::after { inset: -2px 0; }
+.sa-filter { position: relative; } .sa-filter::after { inset: -2px 0; }
+.sa-slot-actions .sa-btn { position: relative; } .sa-slot-actions .sa-btn::after { inset: -6px -2px; }
+.sa-switch::after { inset: -7px -5px; }
+.sa-link[data-act="sheet"] { position: relative; } .sa-link[data-act="sheet"]::after { content: ''; position: absolute; inset: 0 -10px; }
+
+/* The + wrapper is only a layout box. It must not catch taps, so the dates under the closed menu stay tappable. */
+.sa-fab-wrap { pointer-events: none; }
+.sa-fab-wrap .sa-fab { pointer-events: auto; }
+.sa-fab-wrap.open .sa-fab-scrim, .sa-fab-wrap.open .sa-fab-menu, .sa-fab-wrap.open .sa-fab-menu button { pointer-events: auto; }
