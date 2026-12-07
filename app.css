@@ -371,3 +371,4 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-linkrow:active { background: var(--surface-2); }
 .sa-qr-save { margin-top: var(--s2); }
 .sa-linkrow .sa-linkval { word-break: normal; overflow-wrap: normal; }
+.sa-actrow { display: flex; gap: 10px; margin-top: var(--s2); } .sa-actrow .sa-btn { flex: 1 1 0; min-width: 0; padding: 0 10px; white-space: nowrap; font-size: 14px; } #install-how { margin-top: 12px; }
