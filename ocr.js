@@ -95,11 +95,22 @@ export function parseTimetable(text, subjects = [], codeMap = {}) {
 
 // Clean a picture for reading: enlarge it, make it black on white, and wipe the table lines.
 export async function prepare(file) {
-  const bmp = await createImageBitmap(file);
-  const s = Math.max(1, Math.min(5, Math.round(1400 / bmp.width)));
-  const W = bmp.width * s, H = bmp.height * s, pad = 40;
+  const full = await createImageBitmap(file);
+  // Photos and screenshots often have dark bars around the table. Find the light area and keep only that, or the bars count as table lines.
+  let sx = 0, sy = 0, sw = full.width, sh = full.height;
+  { const q = Math.min(1, 400 / Math.max(full.width, full.height)), qw = Math.max(1, Math.round(full.width * q)), qh = Math.max(1, Math.round(full.height * q));
+    const qc = document.createElement('canvas'); qc.width = qw; qc.height = qh; const qx = qc.getContext('2d', { willReadFrequently: true }); qx.drawImage(full, 0, 0, qw, qh);
+    const qd = qx.getImageData(0, 0, qw, qh).data, rb = new Uint32Array(qh), cb = new Uint32Array(qw); let any = 0;
+    for (let y = 0; y < qh; y++) for (let xx = 0; xx < qw; xx++) { const i = 4 * (y * qw + xx); if ((qd[i] * 299 + qd[i + 1] * 587 + qd[i + 2] * 114) / 1000 > 140) { rb[y]++; cb[xx]++; any++; } }
+    if (any > qw * qh * 0.02) {
+      const ry = [...rb.keys()].filter(y => rb[y] > qw * 0.15), rx = [...cb.keys()].filter(xx => cb[xx] > qh * 0.03);
+      if (ry.length && rx.length) { const m = 2, y0 = Math.max(0, ry[0] - m), y1 = Math.min(qh, ry[ry.length - 1] + 1 + m), x0 = Math.max(0, rx[0] - m), x1 = Math.min(qw, rx[rx.length - 1] + 1 + m);
+        sx = Math.floor(x0 / q); sy = Math.floor(y0 / q); sw = Math.min(full.width - sx, Math.ceil((x1 - x0) / q)); sh = Math.min(full.height - sy, Math.ceil((y1 - y0) / q)); }
+    } }
+  const s = Math.max(1, Math.min(5, Math.round(1400 / sw)));
+  const W = sw * s, H = sh * s, pad = 40;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(bmp, 0, 0, W, H);
+  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(full, sx, sy, sw, sh, 0, 0, W, H);
   const d = x.getImageData(0, 0, W, H).data, g = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) g[i] = (d[4 * i] * 299 + d[4 * i + 1] * 587 + d[4 * i + 2] * 114) / 1000;
   const rowInk = new Uint32Array(H), colInk = new Uint32Array(W);
