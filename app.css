@@ -307,3 +307,6 @@ dialog.sa-sheet { scrollbar-width: none; } dialog.sa-sheet::-webkit-scrollbar { 
   .sa-today-cols > .sa-tr { order: 2; }
   .sa-today-cols .sa-tl > .sa-section { order: 3; }
 }
+/* theme toggle: centre the sun/moon icon in its button */
+.sa-swap { display: grid; place-items: center; line-height: 0; }
+.sa-swap svg { display: block; }
