@@ -1,0 +1,142 @@
+// Reads a timetable photo on the device. The photo never leaves the phone.
+// Tesseract.js (Apache-2.0): the small library files live in ./ocr/. Everything loads only when a photo is read.
+
+const CONF = { '(': '0', ')': '0', O: '0', o: '0', D: '0', l: '1', I: '1', '|': '1', '%': '5', S: '5', s: '5', B: '8' };
+const fixDigits = s => s.split('').map(c => CONF[c] ?? c).join('');
+
+export const normCode = c => (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// 12-hour times without am or pm: 8 to 11 are morning, 12 and 1 to 7 are afternoon.
+function to24(h, m) {
+  h = +h; m = +m;
+  if (!(h >= 1 && h <= 12) || !(m >= 0 && m < 60)) return null;
+  if (h >= 1 && h <= 7) h += 12;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+}
+
+const RANGE = /(\d{1,2})\s*[:.;]\s*([0-9OoDlI(%|SsB]{2})\s*(?:to|t0|[-\u2013\u2014])?\s*0?\s*(\d{1,2})\s*[:.;]\s*([0-9OoDlI(%|SsB]{2})\s*(.*)$/i;
+const DATE = /(\d{1,2})\s*[^\d\s]{0,2}\s*[/\-.]\s*[^\d\s]{0,2}(\d{1,2})\s*[/\-.]\s*(20\d\d)/;
+
+// Clean up the letters read for a code. O and 0 get mixed up a lot.
+export function cleanCode(raw) {
+  let c = (raw || '').replace(/[|\[\]{}_~`"'\u201c\u201d]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/^[-\u2013\u2014.\s]*$/.test(c)) return '-';
+  const letters = (c.match(/[A-Za-z]/g) || []).length;
+  if (letters >= 2) c = c.replace(/0(?=[A-Za-z])|(?<=[A-Za-z])0(?![0-9])/g, 'O');
+  return c.toUpperCase();
+}
+
+// Ways a subject name can be shortened: IT Business Communication - II can be ITBC, Value Added Course can be VAC.
+const WORDS = /^(and|of|the|for|to|in|using|with)$/i;
+function acronyms(name) {
+  const w = (name || '').replace(/\(.*?\)/g, ' ').split(/[^A-Za-z0-9#.]+/).filter(x => x && !WORDS.test(x) && !/^[0-9IVX]+$/i.test(x) && !/^SEC/i.test(x));
+  const first = w.map(x => x[0]).join('').toUpperCase();
+  const keepCaps = w.map(x => (x.length <= 3 && x === x.toUpperCase() ? x : x[0])).join('').toUpperCase();
+  return [...new Set([first, keepCaps])].map(normCode).filter(Boolean);
+}
+const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+
+// The user's own short names for his subject codes, as he gave them (301 ITBC ... 307 Practical).
+// Photos that show only "LAB 1" to "LAB 5" mean 307.
+const SUBJECT_CODE = { ITBC: '301', FE: '302', DS: '303', OOPS: '304', OOP: '304', CN: '305', VAC: '306', PRACTICAL: '307' };
+export const subjectCodeFor = code => { const n = normCode(code); if (SUBJECT_CODE[n]) return SUBJECT_CODE[n]; if (/^LAB\s*[-\s]?\d?\b/i.test((code || '').trim()) ) return '307'; return ''; };
+
+// Find the subject from the letters only: saved match, short name, initials, or a close spelling.
+// Returns '' when it is not clear which subject, never a guess between two.
+export function matchSubject(code, subjects, codeMap = {}) {
+  const n = normCode(code); if (!n) return '';
+  if (codeMap[n] && subjects.some(s => s.id === codeMap[n])) return codeMap[n];
+  const sc = subjectCodeFor(code); if (sc) { const hit = subjects.filter(s => normCode(s.code) === sc); if (hit.length === 1) return hit[0].id; }
+  const base = normCode(code.replace(/\(.*?\)/g, ''));
+  const score = s => {
+    let best = 0;
+    for (const k of [s.shortName, s.code].map(normCode).filter(Boolean)) { if (k === n || k === base) best = 5; else if (k.length >= 3 && lev(k, n) <= 1) best = Math.max(best, 3); }
+    for (const a of acronyms(s.name)) { if (a === n || a === base) best = Math.max(best, 4); else if (n.length >= 2 && a.length > n.length && a.startsWith(n)) best = Math.max(best, 2); }
+    const nm = normCode(s.name); if (n.length >= 3 && nm.startsWith(n)) best = Math.max(best, 3);
+    return best;
+  };
+  const ranked = subjects.map(s => [score(s), s.id]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]);
+  if (!ranked.length || (ranked.length > 1 && ranked[0][0] === ranked[1][0])) return '';
+  return ranked[0][1];
+}
+
+// Find the subject from the weekly timetable: same weekday, same start and end time.
+export function matchSlot(row, weekly) {
+  const mins = t => +t.slice(0, 2) * 60 + +t.slice(3);
+  const hit = weekly.filter(sl => Math.abs(mins(sl.start) - mins(row.start)) <= 5 && Math.abs(mins(sl.end) - mins(row.end)) <= 5);
+  const ids = [...new Set(hit.map(h => h.subjectId))];
+  return ids.length === 1 ? ids[0] : '';
+}
+
+// Turn the text into a date and lecture rows.
+export function parseTimetable(text, subjects = [], codeMap = {}) {
+  let date = null; const rows = [];
+  for (const line0 of (text || '').split(/\n/)) {
+    const line = line0.replace(/[\u00a2\u00a3\u20ac]/g, '').replace(/[\\$&*^~]/g, ' ').replace(/(\d)\s*[:.;]\s*(\S{1,2})\s*\/\s*(?=to|t0)/gi, '$1:$2 ');
+    const m = line.match(RANGE);
+    if (m) {
+      const code = cleanCode(m[5]);
+      rows.push({ start: to24(m[1], fixDigits(m[2])), end: to24(m[3], fixDigits(m[4])), code, free: code === '-' });
+      continue;
+    }
+    if (!date) { const d = line.match(DATE); if (d) { const dd = +d[1], mm = +d[2], yy = +d[3]; const t = new Date(Date.UTC(yy, mm - 1, dd)); if (mm >= 1 && mm <= 12 && t.getUTCDate() === dd) date = `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`; } }
+  }
+  // A start time that could not be read: the lecture usually starts when the one before it ended.
+  rows.forEach((r, i) => { if (!r.start && i > 0 && rows[i - 1].end) { r.start = rows[i - 1].end; r.guess = true; } });
+  const ok = r => !r.free && r.code && r.start && r.end && r.end > r.start;
+  const out = rows.filter(ok).map(r => ({ start: r.start, end: r.end, code: r.code, guess: !!r.guess, subjectId: '', how: '' }));
+  out.forEach(r => { const id = matchSubject(r.code, subjects, codeMap); if (id) { r.subjectId = id; r.how = 'code'; } });
+  return {
+    date, rows: out,
+    free: rows.filter(r => r.free).length,
+    unreadable: rows.filter(r => !r.free && !ok(r)).length,
+  };
+}
+
+// Clean a picture for reading: enlarge it, make it black on white, and wipe the table lines.
+export async function prepare(file) {
+  const bmp = await createImageBitmap(file);
+  const s = Math.max(1, Math.min(5, Math.round(1400 / bmp.width)));
+  const W = bmp.width * s, H = bmp.height * s, pad = 40;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(bmp, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H).data, g = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) g[i] = (d[4 * i] * 299 + d[4 * i + 1] * 587 + d[4 * i + 2] * 114) / 1000;
+  const rowInk = new Uint32Array(H), colInk = new Uint32Array(W);
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) if (g[y * W + xx] < 150) { rowInk[y]++; colInk[xx]++; }
+  const k = Math.max(1, Math.floor(1.5 * s)), rowLine = new Uint8Array(H), colLine = new Uint8Array(W);
+  for (let y = 0; y < H; y++) if (rowInk[y] > 0.5 * W) for (let j = -k; j <= k; j++) if (y + j >= 0 && y + j < H) rowLine[y + j] = 1;
+  for (let xx = 0; xx < W; xx++) if (colInk[xx] > 0.5 * H) for (let j = -k; j <= k; j++) if (xx + j >= 0 && xx + j < W) colLine[xx + j] = 1;
+  const o = document.createElement('canvas'); o.width = W + pad * 2; o.height = H + pad * 2;
+  const ox = o.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, o.width, o.height);
+  const out = ox.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) { const v = (rowLine[y] || colLine[xx]) ? 255 : g[y * W + xx]; const p = 4 * (y * W + xx); out.data[p] = out.data[p + 1] = out.data[p + 2] = v; out.data[p + 3] = 255; }
+  ox.putImageData(out, pad, pad);
+  return o;
+}
+
+// The engine (about 4 MB) and the English data (about 5 MB) come from the jsDelivr CDN the first time a photo is read. The browser keeps them after that.
+const CORE = 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-simd-lstm.wasm.js';
+let workerP = null;
+const loadScript = src => new Promise((res, rej) => { if (window.Tesseract) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('library')); document.head.appendChild(s); });
+const abs = p => new URL(p, document.baseURI || location.href).href;
+
+async function getWorker(onProgress) {
+  if (!workerP) workerP = (async () => {
+    await loadScript(abs('ocr/tesseract.min.js'));
+    const w = await window.Tesseract.createWorker('eng', 1, {
+      workerPath: abs('ocr/worker.min.js'), corePath: CORE,
+      logger: m => { if (onProgress && m && typeof m.progress === 'number') onProgress(m.status, m.progress); },
+    });
+    await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+    return w;
+  })().catch(e => { workerP = null; throw e; });
+  return workerP;
+}
+
+export async function readPhoto(file, subjects, codeMap, onProgress) {
+  const canvas = await prepare(file);
+  const w = await getWorker(onProgress);
+  const { data } = await w.recognize(canvas);
+  return { text: data.text, ...parseTimetable(data.text, subjects, codeMap) };
+}
