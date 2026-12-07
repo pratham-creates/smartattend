@@ -80,6 +80,9 @@ export function mount(root, storage, opts = {}) {
     return short ? short + (tag && !short.toLowerCase().includes(tag.toLowerCase()) ? ' ' + tag : '') : name;
   }
 
+  // Short labels for the Plan a day picker: the filter-chip names plus Practical-N and VAC-N.
+  function pickName(s) { const n = (s.name || '').trim(); let m = n.match(/^practical\s*-?\s*(\d+)$/i); if (m && s.shortName === undefined) return 'Practical-' + m[1]; m = n.match(/^value added course\s*-?\s*(\d+)$/i); if (m && s.shortName === undefined) return 'VAC-' + m[1]; return filterName(s); }
+
   const subj = id => state.subjects.find(s => s.id === id);
   const subjName = id => (subj(id) || { name: 'Deleted subject' }).name;
   const statsOf = s => L.tally(L.subjectRecords(state, s.id));
@@ -348,7 +351,7 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-label">Lectures that day</div>
         <div class="sa-wrapchips"><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -7)}">${ic('copy', 18)}Same as last ${wd}</button><button type="button" class="sa-btn sm" data-act="ddWeekly">Use weekly timetable</button></div>
         <div class="sa-label">Tap subjects in order</div>
-        <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+        <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(pickName(x))}</button>`).join('')}</div>
         <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input" data-in="dd:${i}:subjectId" aria-label="Subject">${subjectOptions(e.subjectId)}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
         <div class="sa-pa"><button class="sa-btn primary" type="submit">Save day</button>${close}</div>${had ? '<button type="button" class="sa-link" data-act="ddReset">Go back to the weekly timetable for this date</button>' : ''}</form>`; }
     return `<dialog class="sa-sheet" aria-label="Form"><div class="grab"></div>${inner}</dialog>`;
@@ -368,7 +371,27 @@ export function mount(root, storage, opts = {}) {
     window.scrollTo(0, ui.tab !== lastTab ? 0 : keepScroll); lastTab = ui.tab;
     placePills(); if (ui.toast) paintToast();
     const dlg = root.querySelector('dialog.sa-sheet');
+    document.documentElement.classList.toggle('sa-locked', !!dlg);
+    if (dlg) enableSheetDrag(dlg);
     if (dlg) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } dlg.addEventListener('cancel', ev => { ev.preventDefault(); ui.sheet = null; render(); }); dlg.addEventListener('click', ev => { if (ev.target === dlg) { ui.sheet = null; render(); } }); const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
+  }
+  // Pull a bottom sheet down to close it (phones only). Starts from the top of the sheet; never fights with scrolling inside it.
+  function enableSheetDrag(dlg) {
+    let y0 = 0, dy = 0, t0 = 0, on = false, armed = false;
+    const mobile = () => matchMedia('(max-width: 899px)').matches;
+    const field = el => el.closest && el.closest('input,select,textarea');
+    dlg.addEventListener('touchstart', e => { if (!mobile() || e.touches.length !== 1 || field(e.target)) { armed = false; return; } armed = dlg.scrollTop <= 0; y0 = e.touches[0].clientY; dy = 0; on = false; t0 = Date.now(); }, { passive: true });
+    dlg.addEventListener('touchmove', e => {
+      if (!armed) return; dy = e.touches[0].clientY - y0;
+      if (!on) { if (dy > 10 && dlg.scrollTop <= 0) { on = true; dlg.style.animation = 'none'; dlg.style.transition = 'none'; } else return; }
+      e.preventDefault(); const d = Math.max(0, dy); dlg.style.transform = `translateY(${d}px)`; dlg.style.setProperty('--dim', String(Math.max(0, 1 - d / 400)));
+    }, { passive: false });
+    const end = () => {
+      if (!on) return; on = false; armed = false; const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+      if (dy > 110 || fast) { dlg.style.transition = 'transform 200ms ease-out'; dlg.style.transform = 'translateY(105%)'; setTimeout(() => { ui.sheet = null; render(); }, 190); }
+      else { dlg.style.transition = 'transform 220ms var(--ease)'; dlg.style.transform = ''; dlg.style.removeProperty('--dim'); }
+    };
+    dlg.addEventListener('touchend', end); dlg.addEventListener('touchcancel', end);
   }
   function placePills() {
     root.querySelectorAll('[data-pill]').forEach(box => {
@@ -488,4 +511,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-        }
+                            }
