@@ -319,3 +319,5 @@ dialog.sa-sheet { overscroll-behavior: contain; }
 dialog.sa-sheet .grab { position: relative; }
 dialog.sa-sheet .grab::after { content: ""; position: absolute; inset: -14px -40px -10px; }
 dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
+
+.sa-label .sa-step { color: var(--teal-ink); font-weight: 600; }
