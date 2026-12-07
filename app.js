@@ -373,10 +373,10 @@ export function mount(root, storage, opts = {}) {
         ${pic ? `<img class="sa-photo" src="${pic}" alt="Timetable photo to copy from">` : ''}
         <div class="sa-wrapchips"><label class="sa-btn sm">${ic('image', 18)}${pic ? 'Replace photo' : 'Add photo'}<input class="sa-file" type="file" accept="image/*" data-in="dayPhoto"></label>${pic ? `<button type="button" class="sa-btn sm ghost" data-act="ddPhotoDel">Remove photo</button>` : ''}</div>
         ${sh.ocr ? `<p class="small muted" role="status">${sh.ocr.state === 'reading' ? 'Reading the photo' + (sh.ocr.pct ? ' ' + sh.ocr.pct + '%' : '...') : esc(sh.ocr.msg)}</p>` : ''}
-        <div class="sa-label"><span class="sa-step">Option 2</span> \u00b7 Lectures that day</div>
+        ${pic ? '' : `        <div class="sa-label"><span class="sa-step">Option 2</span> \u00b7 Lectures that day</div>
         <div class="sa-wrapchips"><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -1)}">${ic('copy', 18)}Same as yesterday</button><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -7)}">${ic('copy', 18)}Same as last ${wd}</button></div>
         <div class="sa-label"><span class="sa-step">Option 3</span> \u00b7 Tap subjects in order</div>
-        <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(pickName(x))}</button>`).join('')}</div>
+        <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(pickName(x))}</button>`).join('')}</div>`}
         <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input${e.subjectId ? '' : ' sa-unset'}" data-in="dd:${i}:subjectId" aria-label="Subject">${e.subjectId ? '' : `<option value="" selected disabled>Choose subject${e.code ? ' for ' + esc(e.code) : ''}</option>`}${subjectOptions(e.subjectId)}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
         <div class="sa-pa"><button class="sa-btn primary" type="submit">Save day</button>${close}</div>${had ? '<button type="button" class="sa-link" data-act="ddReset">Go back to the weekly timetable for this date</button>' : ''}</form>`; }
     return `<dialog class="sa-sheet" aria-label="Form"><div class="grab"></div>${inner}</dialog>`;
@@ -491,7 +491,7 @@ export function mount(root, storage, opts = {}) {
       case 'ddDel': ui.sheet.draft.splice(+el.dataset.i, 1); render(); break;
       case 'ddCopy': { const e = L.entriesFrom(state, el.dataset.d); if (!e.length) { toast('No lectures on that day to copy'); break; } ui.sheet.draft = e; render(); break; }
       case 'ddWeekly': { const d = ui.sheet.d; ui.sheet.draft = state.slots.filter(sl => L.slotActive(sl, d)).sort((a, b) => a.start.localeCompare(b.start)).map(sl => ({ subjectId: sl.subjectId, start: sl.start, end: sl.end, room: sl.room })); if (!ui.sheet.draft.length) toast('Weekly timetable is empty for that day'); render(); break; }
-      case 'ddPhotoDel': ui.sheet.photo = null; render(); break;
+      case 'ddPhotoDel': ui.sheet.photo = null; ui.sheet.ocrKey = ''; ui.sheet.ocr = null; ui.sheet.ocrRun = (ui.sheet.ocrRun || 0) + 1; render(); break;
       case 'ddReset': { const d = ui.sheet.d; L.clearDayPlan(state, d); ui.sheet = null; ui.day = d; toast('Back to the weekly timetable'); done(); break; }
       case 'install': if (deferred) { const d = deferred; deferred = null; d.prompt(); d.userChoice.then(c => { toast(c.outcome === 'accepted' ? 'Installing...' : 'No problem. Install any time from Settings.'); render(); }).catch(() => {}); } else { ui.tab = 'settings'; render(); setTimeout(() => { const h = root.querySelector('#install-how'); if (h) { h.scrollIntoView({ block: 'center' }); h.classList.add('flash'); } }, 50); } break;
       case 'installHide': state.installHide = true; done(); break;
@@ -519,7 +519,7 @@ export function mount(root, storage, opts = {}) {
       if (key === 'subjectId' && el.value) { e.subjectId = el.value; render(); return; }
       e[key] = el.value; return; }
     if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); startOcr(f, ui.sheet); }).catch(() => toast('Could not read that photo')); return; }
-    if (k === 'dayPhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; render(); startOcr(f, ui.sheet); } }).catch(() => toast('Could not read that photo')); return; }
+    if (k === 'dayPhoto') { if (e.type === 'input') return; const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; render(); startOcr(f, ui.sheet); } }).catch(() => toast('Could not read that photo')); return; }
     if (k === 'target') { state.target = Math.max(1, Math.min(100, +el.value)); save(); const sl = el.closest('.sa-slider'); sl.style.setProperty('--p', (state.target - 50) / 50); const tv = root.querySelector('.tgv'); if (tv) tv.innerHTML = `${state.target}<small>%</small>`; const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
     if (k.startsWith('calc.')) { const key = k.slice(5); ui.calc[key] = el.value; if (key === 'subj') { render(); return; } const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
     if (k === 'marksSubj') { ui.marksSubj = el.value; render(); return; }
@@ -539,14 +539,15 @@ export function mount(root, storage, opts = {}) {
     return n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already there';
   }
   function startOcr(file, sh) {
+    const key = file.name + '|' + file.size + '|' + file.lastModified; if (sh.ocrKey === key) return; sh.ocrKey = key; const run = sh.ocrRun = (sh.ocrRun || 0) + 1;
     sh.ocr = { state: 'reading', pct: 0 }; render();
     readPhoto(file, subjects(), state.codeMap || {}, (st, p) => { if (ui.sheet === sh && sh.ocr && sh.ocr.state === 'reading') { const pct = Math.round(p * 100); if (pct !== sh.ocr.pct) { sh.ocr.pct = pct; render(); } } }).then(r => {
-      if (ui.sheet !== sh) return;
+      if (ui.sheet !== sh || sh.ocrRun !== run) return;
       if (!r.rows.length) { sh.ocr = { state: 'done', msg: 'No lectures found in this photo. Add them by hand.' }; render(); return; }
       if (r.date) sh.d = r.date;
       sh.draft = r.rows.map(x => ({ subjectId: x.subjectId, start: x.start, end: x.end, code: x.code }));
       const un = r.rows.filter(x => !x.subjectId).length;
-      sh.ocr = { state: 'done', msg: `Read ${r.rows.length} lecture${r.rows.length === 1 ? '' : 's'}${r.date ? ' for ' + shortDate(r.date) : ', no date found'}.${un ? ' Choose the subject for ' + un + ' marked below.' : ''}${r.unreadable ? ' ' + r.unreadable + ' could not be read.' : ''} Check everything, then save.` };
+      sh.ocr = { state: 'done', msg: `Read ${r.rows.length} lecture${r.rows.length === 1 ? '' : 's'}${r.date ? ' for ' + shortDate(r.date) : ', no date found'}.${un ? ' Pick the subject for ' + un + ' marked below.' : ''}${r.unreadable ? ' ' + r.unreadable + ' could not be read.' : ''} Check everything, then save.` };
       render();
     }).catch(() => { if (ui.sheet === sh) { sh.ocr = { state: 'done', msg: 'Could not read this photo. Reading needs internet the first time. Add lectures by hand.' }; render(); } });
   }
@@ -588,4 +589,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-        }
+                                                                 }
