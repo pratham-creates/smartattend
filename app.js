@@ -220,8 +220,7 @@ export function mount(root, storage, opts = {}) {
       <label class="sa-card sa-photo-card"><span class="ico">${ic('image', 28)}</span><span><b>Add timetable photo</b><span class="small muted">Subjects will be added as per your timetable</span></span><input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label>
       <div class="sa-hide-desktop" style="margin-bottom:16px">${seg('ttDay', DAYS.map((d, i) => [i, d]), ui.ttDay, 'current', 'full')}</div>
       <div class="sa-days">${DAYS.map((d, i) => `<div class="sa-daycol ${ui.ttDay === i ? 'sel' : ''}"><div class="sa-h"><h3>${DAYS_LONG[i]}</h3><span class="small muted">${active(i).length}</span></div>${active(i).length ? active(i).map(slotCard).join('') : '<p class="small faint" style="padding:12px 0">Free day</p>'}</div>`).join('')}</div>
-      ${dayPlansSection()}
-      <p class="sa-foot">Edits apply from today onward. Marks you already saved for earlier dates never change.</p></div>`;
+      ${dayPlansSection()}</div>`;
   }
 
   /* tools */
