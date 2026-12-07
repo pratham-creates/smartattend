@@ -378,6 +378,7 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-label"><span class="sa-step">Option 3</span> \u00b7 Tap subjects in order</div>
         <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(pickName(x))}</button>`).join('')}</div>`}
         <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input${e.subjectId ? '' : ' sa-unset'}" data-in="dd:${i}:subjectId" aria-label="Subject">${e.subjectId ? '' : `<option value="" selected disabled>Choose subject${e.code ? ' for ' + esc(e.code) : ''}</option>`}${subjectOptions(e.subjectId)}${e.code ? '<option value="__new">Add as a new subject</option>' : ''}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
+        ${(() => { const u = sh.draft.filter(e => !e.subjectId).length; return sh.err === 'unset' && u ? `<p class="sa-note bad" role="alert" data-err="1">Pick a subject for ${u === 1 ? '1 lecture' : u + ' lectures'} to save. They are marked above.</p>` : sh.err === 'time' ? '<p class="sa-note bad" role="alert" data-err="1">Each lecture needs an end time after its start.</p>' : ''; })()}
         <div class="sa-pa"><button class="sa-btn primary" type="submit">Save day</button>${close}</div>${had ? '<button type="button" class="sa-link" data-act="ddReset">Go back to the weekly timetable for this date</button>' : ''}</form>`; }
     return `<dialog class="sa-sheet" aria-label="Form"><div class="grab"></div>${inner}</dialog>`;
   }
@@ -520,8 +521,9 @@ export function mount(root, storage, opts = {}) {
         let sb = subjects().find(x => (x.name || '').trim().toLowerCase() === nm.toLowerCase());
         if (!sb) { sb = { id: L.uid(), name: nm, shortName: '', code: '', faculty: '', credits: 0, sem: state.sem }; state.subjects.push(sb); }
         e.subjectId = sb.id; (state.codeMap = state.codeMap || {})[normCode(e.code)] = sb.id; save(); toast('Added subject ' + sb.name); render(); return; }
+      if (key === 'subjectId' && el.value && ui.sheet.err === 'unset' && ui.sheet.draft.filter(x => x !== e && !x.subjectId).length === 0) ui.sheet.err = '';
       if (key === 'subjectId' && el.value) { e.subjectId = el.value; if (e.code) { (state.codeMap = state.codeMap || {})[normCode(e.code)] = el.value; save(); } render(); return; }
-      e[key] = el.value; return; }
+      e[key] = el.value; if (ui.sheet.err === 'time') { ui.sheet.err = ''; const m = root.querySelector('dialog [data-err]'); if (m) m.remove(); } return; }
     if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); startOcr(f, ui.sheet); }).catch(() => toast('Could not read that photo')); return; }
     if (k === 'dayPhoto') { if (e.type === 'input') return; const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; render(); startOcr(f, ui.sheet); } }).catch(() => toast('Could not read that photo')); return; }
     if (k === 'target') { state.target = Math.max(1, Math.min(100, +el.value)); save(); const sl = el.closest('.sa-slider'); sl.style.setProperty('--p', (state.target - 50) / 50); const tv = root.querySelector('.tgv'); if (tv) tv.innerHTML = `${state.target}<small>%</small>`; const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
@@ -542,6 +544,7 @@ export function mount(root, storage, opts = {}) {
     });
     return n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already there';
   }
+  function focusErr() { requestAnimationFrame(() => { const e = root.querySelector('dialog [data-err]'); if (e) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); }
   function startOcr(file, sh) {
     const key = file.name + '|' + file.size + '|' + file.lastModified; if (sh.ocrKey === key && sh.ocr && sh.ocr.state === 'reading') return; sh.ocrKey = key; const run = sh.ocrRun = (sh.ocrRun || 0) + 1;
     sh.ocr = { state: 'reading', pct: 0 }; render();
@@ -558,7 +561,7 @@ export function mount(root, storage, opts = {}) {
   function onSubmit(e) {
     const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault();
     const fd = new FormData(f); const g = k => (fd.get(k) ?? '').toString().trim(); const kind = f.dataset.form; const today = todayFn();
-    if (kind === 'day') { const sh = ui.sheet; const d = sh.d; const unset = sh.draft.find(e => !e.subjectId); if (unset) { toast('Choose a subject for ' + (unset.code || 'each lecture')); return; } const bad = sh.draft.find(e => !e.subjectId || !e.start || !e.end || e.end <= e.start); if (bad) { toast('Each lecture needs an end time after its start'); return; }
+    if (kind === 'day') { const sh = ui.sheet; const d = sh.d; const nUnset = sh.draft.filter(e => !e.subjectId).length; if (nUnset) { sh.err = 'unset'; render(); focusErr(); return; } const bad = sh.draft.find(e => !e.subjectId || !e.start || !e.end || e.end <= e.start); if (bad) { sh.err = 'time'; render(); focusErr(); return; } sh.err = '';
       if (sh.draft.length) L.setDayPlan(state, d, sh.draft.map(({ subjectId, start, end, room }) => room ? { subjectId, start, end, room } : { subjectId, start, end })); else L.clearDayPlan(state, d);
       if (typeof sh.photo === 'string') { pcache[d] = sh.photo; photos.put(d, sh.photo).catch(() => {}); L.setDayPhoto(state, d, true); } else if (sh.photo === null) { pcache[d] = null; photos.del(d).catch(() => {}); L.setDayPhoto(state, d, false); }
       ui.sheet = null; ui.day = d; ui.tab = 'today'; toast(`Saved ${shortDate(d)}`); }
@@ -593,4 +596,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-    }
+      }
