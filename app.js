@@ -59,10 +59,9 @@ export function mount(root, storage, opts = {}) {
     return `<section class="sa-card sa-install" id="install"><div class="micro">Install</div><h2 style="font-size:24px;margin:4px 0 8px">${done ? 'Installed' : 'Put it on your phone'}</h2>
       <p class="muted">${done ? 'SmartAttend is installed on this phone. Share the QR below with classmates.' : 'Scan, open, tap Install. It then works offline like any app.'}</p>
       ${done ? '' : `<div class="sa-wrapchips" style="margin:16px 0"><button type="button" class="sa-btn primary" data-act="install">${ic('download', 18)}Install app</button></div>${deferred ? '' : `<p class="small muted" id="install-how">${how}</p>`}`}
-      <div class="sa-qr-wrap">${link ? qrSvg(link) : '<div class="sa-qr-empty">Add the live link below to see the QR code.</div>'}</div>
+      <div class="sa-qr-wrap">${link ? qrSvg(link) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'}</div>
       ${link ? `<div class="sa-wrapchips sa-qr-save"><button type="button" class="sa-btn sm" data-act="qrDownload">${ic('download', 18)}Save QR image</button></div>` : ''}
-      ${field('Link for the QR code', input('siteUrl', state.siteUrl || '', `type="url" inputmode="url" placeholder="${esc(SITE_URL || 'https://yourname.github.io/smartattend/')}" data-in="siteUrl" autocomplete="off"`))}
-      <p class="small muted">The QR only works for people once the site is live on an https link.</p></section>`;
+      ${link ? `<div class="sa-linkbox"><div class="sa-label">Link for the QR code</div><p class="sa-linkval">${esc(link)}</p></div>` : ''}</section>`;
   };
   const prevPill = {};
   let lastTab = null;
@@ -205,6 +204,11 @@ export function mount(root, storage, opts = {}) {
       <p class="muted" style="margin-bottom:16px">Change one date only. Weekly lectures and past marks stay unchanged.</p>
       <div class="sa-rows">${ds.length ? ds.map(d => { const x = state.days[d]; const n = x.slots ? x.slots.length : 0; return `<div class="sa-row"><button type="button" class="sa-tap" data-act="sheet" data-t="day" data-d="${d}"><div class="sa-row-top"><div class="sa-row-title">${shortDate(d)}<div class="sa-row-sub">${n ? n + ' lecture' + (n > 1 ? 's' : '') + ' planned' : 'Photo only'}${x.photo && n ? ' \u00b7 photo attached' : ''}</div></div><span class="sa-chip ${n ? 'ok' : ''}">${n ? 'Day plan' : 'Photo'}</span></div></button></div>`; }).join('') : '<div class="sa-row"><p class="muted">No day plans yet.</p></div>'}</div></section>`;
   }
+  function nextSemName() {
+    const cur = state.semesters.find(x => x.id === state.sem); const names = new Set(state.semesters.map(x => x.name.trim().toLowerCase()));
+    const m = cur && cur.name.match(/^(.*?)(\d+)\s*$/); let n = m ? +m[2] + 1 : state.semesters.length + 1; const base = m ? m[1] : 'Semester ';
+    while (names.has((base + n).trim().toLowerCase())) n++; return base + n;
+  }
   function overlapSlot(dow, start, end, selfId, today) { return state.slots.find(x => x.id !== selfId && x.dow === dow && (x.to == null || x.to >= today) && x.start < end && start < x.end); }
   function vTimetable() {
     const subs = subjects(); const today = todayFn();
@@ -308,8 +312,8 @@ export function mount(root, storage, opts = {}) {
       <div class="sa-card"><form class="sa-form" data-form="settings">
         <div class="sa-two">${field('Minimum attendance %', input('target', state.target, 'type="number" min="1" max="100" inputmode="numeric"'))}${field('Semester ends', input('semEnd', state.semEnd, 'type="date"'))}</div>
         ${field('Current semester', `<select class="sa-input" name="sem">${state.semesters.map(s => `<option value="${s.id}" ${s.id === state.sem ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`)}
-        ${field('Add a semester', input('newSem', '', 'placeholder="Semester 2"'))}
-        <div><div class="sa-label" style="margin-bottom:8px">Grading system</div><div class="sa-rows"><div class="sa-three sa-thead" style="padding:0 0 8px;border-bottom:1px solid var(--line-strong)"><span class="micro">Grade</span><span class="micro">Points</span><span class="micro">Min marks (%)</span></div>${state.grades.map((g, i) => `<div class="sa-three" style="padding:8px 0;border-bottom:1px solid var(--line)"><input class="sa-input" name="gl${i}" value="${esc(g.label)}" aria-label="Grade"><input class="sa-input" name="gp${i}" value="${g.point}" type="number" step="0.5" inputmode="decimal" aria-label="Grade points"><input class="sa-input" name="gm${i}" value="${g.min}" type="number" inputmode="decimal" aria-label="Minimum percent"></div>`).join('')}</div><p class="small muted" style="margin-top:8px">Grade, points, minimum percent of total marks.</p></div>
+        ${field('Add a semester', input('newSem', '', `placeholder="${esc(nextSemName())}" autocomplete="off"`))}
+        <div><div class="sa-label" style="margin-bottom:8px">Grading system</div><div class="sa-rows sa-grades"><div class="sa-three sa-thead" style="padding:0 0 8px;border-bottom:1px solid var(--line-strong)"><span class="micro">Grade</span><span class="micro">Points</span><span class="micro">Min marks (%)</span></div>${state.grades.map((g, i) => `<div class="sa-three" style="padding:4px 0"><input class="sa-input" name="gl${i}" value="${esc(g.label)}" aria-label="Grade"><input class="sa-input" name="gp${i}" value="${g.point}" type="number" step="0.5" inputmode="decimal" aria-label="Grade points"><input class="sa-input" name="gm${i}" value="${g.min}" type="number" inputmode="decimal" aria-label="Minimum percent"></div>`).join('')}</div><p class="small muted" style="margin-top:8px">Grade, points, minimum percent of total marks.</p></div>
         <button class="sa-btn primary block" type="submit">Save settings</button></form></div>
       <div class="sa-section"><div class="sa-h"><h2>Default marks rule</h2><button class="sa-link" data-act="sheet" data-t="rule" data-sid="">Edit</button></div><p class="small muted">Max ${state.rule.max} marks. Minimum ${state.rule.minElig}%. ${state.rule.slabs.length} slabs. Individual subjects can override it in Plan.</p></div>
       <div class="sa-section"><div class="sa-h"><h2>Backup and restore</h2></div><div class="sa-card"><div class="sa-form">
@@ -478,7 +482,7 @@ export function mount(root, storage, opts = {}) {
   }
   function onInput(e) {
     const el = e.target; const k = el.dataset && el.dataset.in; if (!k) return;
-    if (k === 'siteUrl') { state.siteUrl = el.value.trim(); save(); const w = root.querySelector('.sa-qr-wrap'); const l = siteLink(); if (w) w.innerHTML = l ? qrSvg(l) : '<div class="sa-qr-empty">Add the live link below to see the QR code.</div>'; const ll = root.querySelector('.sa-linkline'); if (ll) ll.textContent = l; return; }
+    if (k === 'siteUrl') { state.siteUrl = el.value.trim(); save(); const w = root.querySelector('.sa-qr-wrap'); const l = siteLink(); if (w) w.innerHTML = l ? qrSvg(l) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'; const ll = root.querySelector('.sa-linkline'); if (ll) ll.textContent = l; return; }
     if (k === 'dayDate') { if (!el.value || !ui.sheet || ui.sheet.d === el.value) return; ui.sheet = { t: 'day', d: el.value, draft: dayEntries(el.value) }; render(); return; }
     if (k.startsWith('dd:')) { const [, i, key] = k.split(':'); if (ui.sheet && ui.sheet.draft[+i]) ui.sheet.draft[+i][key] = el.value; return; }
     if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); }).catch(() => toast('Could not read that photo')); return; }
@@ -512,4 +516,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-}
+                                                                 }
