@@ -364,11 +364,11 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-grades { border-top: 0; } .sa-grades .sa-thead { margin-bottom: 8px; }
 .sa-linkbox { margin: 0 0 var(--s2); } .sa-linkval { margin: 4px 0 0; font-size: var(--fs-14); color: var(--ink-2); word-break: break-all; user-select: all; }
 
-.sa-linkrow { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 4px 8px; margin: 0 0 var(--s2); text-align: center; border-radius: 12px; cursor: pointer; }
-.sa-linkrow .sa-linkval { margin: 0; user-select: text; }
-.sa-copy { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-12); font-weight: 600; color: var(--teal-ink); transition: color 200ms linear; }
-.sa-linkrow.copied .sa-copy { color: var(--ink); }
-.sa-linkrow:active { background: var(--surface-2); }
+.sa-linkrow { position: relative; display: grid; justify-items: center; gap: 6px; width: 100%; padding: 4px 8px; margin: 0 0 var(--s2); text-align: center; border-radius: 12px; cursor: default; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.sa-linkrow .sa-linkval { margin: 0; user-select: none; }
+.sa-linkrow.copied .sa-linkrow:active { background: var(--surface-2); }
+.sa-copied { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); padding: 6px 14px; border-radius: 999px; background: var(--ink); color: var(--canvas); font-size: var(--fs-12); font-weight: 600; pointer-events: none; animation: sa-pop 160ms ease-out; }
+@keyframes sa-pop { from { opacity: 0; transform: translate(-50%,-40%); } to { opacity: 1; transform: translate(-50%,-50%); } }
 .sa-qr-save { margin-top: var(--s2); }
 .sa-linkrow .sa-linkval { word-break: normal; overflow-wrap: normal; }
 .sa-actrow { display: flex; gap: 10px; margin-top: var(--s2); } .sa-actrow .sa-btn { flex: 1 1 0; min-width: 0; padding: 0 10px; white-space: nowrap; font-size: 14px; } #install-how { margin-top: 12px; }
