@@ -571,6 +571,14 @@ export function mount(root, storage, opts = {}) {
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => root.addEventListener(t, clear));
     root.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold="copyLink"]')) e.preventDefault(); });
   })();
+  // Android Chrome drops the click when a press is held past about half a second. Treat a still press that ends on the same control as a tap.
+  { let t = null, lastClick = 0; const hit = n => n && n.closest && n.closest('button, summary, [data-act]');
+    document.addEventListener('click', () => { lastClick = Date.now(); }, true);
+    document.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || !e.isPrimary) { t = null; return; } const el = hit(e.target); t = el && !el.closest('[data-hold]') ? { el, x: e.clientX, y: e.clientY } : null; }, true);
+    document.addEventListener('pointermove', e => { if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10) t = null; }, true);
+    document.addEventListener('pointercancel', () => { t = null; }, true);
+    document.addEventListener('pointerup', e => { if (!t || e.pointerType !== 'touch') return; const s = t; t = null; const el = hit(e.target); if (el !== s.el || el.disabled) return; const up = Date.now(); setTimeout(() => { if (lastClick < up && document.contains(el)) el.click(); }, 120); }, true);
+  }
   root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', e => { if (e.target.matches('select[data-in], input[type=file][data-in]')) onInput(e); }); root.addEventListener('submit', onSubmit);
   window.addEventListener('resize', () => placePills());
   if (opts.sharedFile) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(() => toast('Could not read the shared photo'));
