@@ -367,7 +367,7 @@ export function mount(root, storage, opts = {}) {
     if (sh.t === 'photo') { loadPhoto(sh.d); inner = `<h2>Timetable photo, ${shortDate(sh.d)}</h2>${pcache[sh.d] ? `<img class="sa-photo" src="${pcache[sh.d]}" alt="Timetable photo for ${shortDate(sh.d)}">` : '<p class="muted">Photo not found on this device.</p>'}<div class="sa-pa"><button type="button" class="sa-btn primary" data-act="closeSheet">Done</button></div>`; }
     if (sh.t === 'day') { const d = sh.d; const had = !!(state.days[d] && state.days[d].slots); const pic = sh.photo === undefined ? pcache[d] : sh.photo; if (sh.photo === undefined && state.days[d] && state.days[d].photo) loadPhoto(d);
       const wd = DAYS_LONG[L.dow(d)];
-      inner = `<h2>Plan a day</h2><form class="sa-form" data-form="day">${field('Date', input('date', d, 'type="date" required data-in="dayDate"'))}
+      inner = `<h2>Plan a day</h2><form class="sa-form" data-form="day">${field('Date', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}</div>${input('date', d, 'type="date" required data-in="dayDate" aria-label="Date"')}</div>`)}
         <p class="small muted">${had ? 'This date has its own plan. Saving replaces it.' : state.useWeekly ? 'Weekly ' + wd + ' timetable applies now. Saving makes this date different.' : 'Nothing is planned for this date yet.'}</p><p class="sa-choose">Choose 1 of 3</p>
         <div class="sa-label"><span class="sa-step">Option 1</span> \u00b7 Timetable photo</div>
         ${pic ? `<img class="sa-photo" src="${pic}" alt="Timetable photo to copy from">` : ''}
@@ -377,7 +377,7 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-wrapchips"><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -1)}">${ic('copy', 18)}Same as yesterday</button><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -7)}">${ic('copy', 18)}Same as last ${wd}</button></div>
         <div class="sa-label"><span class="sa-step">Option 3</span> \u00b7 Tap subjects in order</div>
         <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(pickName(x))}</button>`).join('')}</div>`}
-        <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input${e.subjectId ? '' : ' sa-unset'}" data-in="dd:${i}:subjectId" aria-label="Subject">${e.subjectId ? '' : `<option value="" selected disabled>Choose subject${e.code ? ' for ' + esc(e.code) : ''}</option>`}${subjectOptions(e.subjectId)}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
+        <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input${e.subjectId ? '' : ' sa-unset'}" data-in="dd:${i}:subjectId" aria-label="Subject">${e.subjectId ? '' : `<option value="" selected disabled>Choose subject${e.code ? ' for ' + esc(e.code) : ''}</option>`}${subjectOptions(e.subjectId)}${e.code ? '<option value="__new">Add as a new subject</option>' : ''}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
         <div class="sa-pa"><button class="sa-btn primary" type="submit">Save day</button>${close}</div>${had ? '<button type="button" class="sa-link" data-act="ddReset">Go back to the weekly timetable for this date</button>' : ''}</form>`; }
     return `<dialog class="sa-sheet" aria-label="Form"><div class="grab"></div>${inner}</dialog>`;
   }
@@ -516,7 +516,11 @@ export function mount(root, storage, opts = {}) {
     if (k === 'siteUrl') { state.siteUrl = el.value.trim(); save(); const w = root.querySelector('.sa-qr-wrap'); const l = siteLink(); if (w) w.innerHTML = l ? qrSvg(l) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'; const ll = root.querySelector('.sa-linkline'); if (ll) ll.textContent = l; return; }
     if (k === 'dayDate') { if (!el.value || !ui.sheet || ui.sheet.d === el.value) return; ui.sheet = { t: 'day', d: el.value, draft: dayEntries(el.value) }; render(); return; }
     if (k.startsWith('dd:')) { const [, i, key] = k.split(':'); const e = ui.sheet && ui.sheet.draft[+i]; if (!e) return;
-      if (key === 'subjectId' && el.value) { e.subjectId = el.value; render(); return; }
+      if (key === 'subjectId' && el.value === '__new') { const nm = (e.code || '').trim().replace(/\s+/g, ' '); if (!nm) { render(); return; }
+        let sb = subjects().find(x => (x.name || '').trim().toLowerCase() === nm.toLowerCase());
+        if (!sb) { sb = { id: L.uid(), name: nm, shortName: '', code: '', faculty: '', credits: 0, sem: state.sem }; state.subjects.push(sb); }
+        e.subjectId = sb.id; (state.codeMap = state.codeMap || {})[normCode(e.code)] = sb.id; save(); toast('Added subject ' + sb.name); render(); return; }
+      if (key === 'subjectId' && el.value) { e.subjectId = el.value; if (e.code) { (state.codeMap = state.codeMap || {})[normCode(e.code)] = el.value; save(); } render(); return; }
       e[key] = el.value; return; }
     if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); startOcr(f, ui.sheet); }).catch(() => toast('Could not read that photo')); return; }
     if (k === 'dayPhoto') { if (e.type === 'input') return; const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; render(); startOcr(f, ui.sheet); } }).catch(() => toast('Could not read that photo')); return; }
@@ -589,4 +593,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-}
+    }
