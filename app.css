@@ -299,3 +299,11 @@ dialog.sa-sheet { scrollbar-width: none; } dialog.sa-sheet::-webkit-scrollbar { 
 .sa-banner .sa-wrapchips { flex: none; flex-wrap: nowrap; align-items: center; }
 
 .sa-qr-save { margin: var(--s4) 0 var(--s5); }
+/* phone: Today list sits right under the overall card, subjects below */
+@media (max-width: 899px) {
+  .sa-today-cols { display: flex; flex-direction: column; }
+  .sa-today-cols > .sa-tl { display: contents; }
+  .sa-today-cols .sa-hero { order: 1; }
+  .sa-today-cols > .sa-tr { order: 2; }
+  .sa-today-cols .sa-tl > .sa-section { order: 3; }
+}
