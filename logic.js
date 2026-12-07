@@ -192,7 +192,7 @@ export function migrate(raw) {
   const s = { ...b, ...raw };
   s.gpa = { ...b.gpa, ...(raw.gpa || {}) };
   if (Array.isArray(raw.grades) && raw.grades.length === OLD_DEFAULT_GRADES.length && raw.grades.every((g, k) => g.label === OLD_DEFAULT_GRADES[k][0] && +g.point === OLD_DEFAULT_GRADES[k][1] && +g.min === OLD_DEFAULT_GRADES[k][2])) s.grades = JSON.parse(JSON.stringify(DEFAULT_GRADES));
-  if (typeof raw.useWeekly !== 'boolean') s.useWeekly = (raw.slots || []).length > 0; // installs that already have a weekly timetable keep using it
+  if (typeof raw.useWeekly !== 'boolean') s.useWeekly = false; // everyone starts with the weekly timetable off; saved slots stay
   s.days = raw.days || {}; s.records = raw.records || {}; s.subjects = raw.subjects || []; s.slots = raw.slots || [];
   return s;
 }
