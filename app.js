@@ -127,7 +127,7 @@ export function mount(root, storage, opts = {}) {
     const t = overall(); const p = L.pct(t.attended, t.conducted);
     const subs = subjects(); const day = ui.day; const isToday = day === todayFn();
     const lecs = L.lecturesOn(state, day).filter(l => subs.some(s => s.id === l.subjectId));
-    if (!subs.length) return `<div class="sa-view">${empty('Start with your subjects', 'Add the subjects you study this semester, then build your weekly timetable. Everything stays on this device.', `<div class="sa-wrapchips"><button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button><button class="sa-btn" data-act="sample">Load sample data</button></div>`)}</div>`;
+    if (!subs.length) return `<div class="sa-view">${empty('Start with your subjects', 'Add subjects, then your weekly timetable. Data stays on this device.', `<div class="sa-wrapchips"><button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button><button class="sa-btn" data-act="sample">Load sample data</button></div>`)}</div>`;
     let upNext = '';
     if (!lecs.length) { for (let i = 1; i < 8; i++) { const d = L.addDays(day, i); const x = L.lecturesOn(state, d).filter(l => subs.some(s => s.id === l.subjectId)); if (x.length) { upNext = `<div class="sa-section"><div class="sa-h"><h2>Up next</h2><span class="small muted">${shortDate(d)}</span></div><div class="sa-rows">${x.map(l => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(subjName(l.subjectId))}<div class="sa-row-sub">${l.room ? esc(l.room) : 'Scheduled'}</div></div>${timeBlock(l)}</div></div>`).join('')}</div></div>`; break; } } }
     const verdict = (() => { if (t.conducted === 0) return '<span>No data yet</span>'; if (p >= state.target - 1e-9) return `<span>Safe to skip</span><b>${L.safeToSkip(t.attended, t.conducted, T())}</b>`; return `<span>Attend next</span><b>${fmtInf(L.mustAttend(t.attended, t.conducted, T()))}</b>`; })();
@@ -150,7 +150,7 @@ export function mount(root, storage, opts = {}) {
   const calLecs = d => { const subs = subjects(); return L.lecturesOn(state, d).filter(l => subs.some(s => s.id === l.subjectId) && (ui.calFilter === 'all' || l.subjectId === ui.calFilter)); };
   const dayDots = d => calLecs(d).slice(0, 6).map(l => `<span class="sa-dot ${l.status === 'present' ? '' : l.status === 'absent' ? 'a' : l.status ? 'g' : 'n'}"></span>`).join('');
   function vCalendar() {
-    const subs = subjects(); if (!subs.length) return `<div class="sa-view">${empty('No subjects yet', 'The calendar fills in once you add subjects and a timetable.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
+    const subs = subjects(); if (!subs.length) return `<div class="sa-view">${empty('No subjects yet', 'Add subjects and lectures to fill your calendar.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
     const [y, m] = ui.calMonth.split('-').map(Number); const today = todayFn();
     const filters = `<div class="sa-scroll" role="group" aria-label="Filter by subject"><button class="sa-filter" data-act="calFilter" data-v="all" aria-pressed="${ui.calFilter === 'all'}">All subjects</button>${subs.map(s => `<button class="sa-filter" data-act="calFilter" data-v="${s.id}" aria-pressed="${ui.calFilter === s.id}">${esc(filterName(s))}</button>`).join('')}</div>`;
     const inMonthRecs = Object.values(state.records).filter(r => r.date.startsWith(ui.calMonth) && subs.some(s => s.id === r.subjectId) && (ui.calFilter === 'all' || r.subjectId === ui.calFilter));
@@ -199,7 +199,7 @@ export function mount(root, storage, opts = {}) {
   function dayPlansSection() {
     const ds = Object.keys(state.days).filter(d => state.days[d].slots || state.days[d].photo).sort().reverse().slice(0, 12);
     return `<section class="sa-section" id="day-plans"><div class="sa-h"><h2>Day plans</h2><button class="sa-btn primary sm" data-act="sheet" data-t="day" data-d="${tomorrow()}">${ic('plus', 18)}Plan a day</button></div>
-      <p class="muted" style="margin-bottom:16px">Got a new day-wise timetable from college, maybe as a photo? Add that one date here. It never changes your weekly timetable or past marks.</p>
+      <p class="muted" style="margin-bottom:16px">Change one date only. Weekly lectures and past marks stay unchanged.</p>
       <div class="sa-rows">${ds.length ? ds.map(d => { const x = state.days[d]; const n = x.slots ? x.slots.length : 0; return `<div class="sa-row"><button type="button" class="sa-tap" data-act="sheet" data-t="day" data-d="${d}"><div class="sa-row-top"><div class="sa-row-title">${shortDate(d)}<div class="sa-row-sub">${n ? n + ' lecture' + (n > 1 ? 's' : '') + ' planned' : 'Photo only'}${x.photo && n ? ' \u00b7 photo attached' : ''}</div></div><span class="sa-chip ${n ? 'ok' : ''}">${n ? 'Day plan' : 'Photo'}</span></div></button></div>`; }).join('') : '<div class="sa-row"><p class="muted">No day plans yet.</p></div>'}</div></section>`;
   }
   function overlapSlot(dow, start, end, selfId, today) { return state.slots.find(x => x.id !== selfId && x.dow === dow && (x.to == null || x.to >= today) && x.start < end && start < x.end); }
@@ -208,6 +208,8 @@ export function mount(root, storage, opts = {}) {
     if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', 'A timetable assigns your subjects to weekly time slots.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
     const active = d => state.slots.filter(s => s.dow === d && (s.to == null || s.to >= today) && subs.some(x => x.id === s.subjectId)).sort((a, b) => a.start.localeCompare(b.start));
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Timetable</h2><button class="sa-btn primary sm" data-act="sheet" data-t="slot" data-dow="${ui.ttDay}">${ic('plus', 18)}Add lecture</button></div>
+      <div class="sa-wrapchips" style="margin-bottom:12px"><label class="sa-btn sm">${ic('image', 18)}Add timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>
+      <p class="small muted" style="margin-bottom:16px">Take a screenshot to share your timetable on WhatsApp.</p>
       <div class="sa-hide-desktop" style="margin-bottom:16px">${seg('ttDay', DAYS.map((d, i) => [i, d]), ui.ttDay, 'current', 'full')}</div>
       <div class="sa-days">${DAYS.map((d, i) => `<div class="sa-daycol ${ui.ttDay === i ? 'sel' : ''}"><div class="sa-h"><h3>${DAYS_LONG[i]}</h3><span class="small muted">${active(i).length}</span></div>${active(i).length ? active(i).map(slotCard).join('') : '<p class="small faint" style="padding:12px 0">Free day</p>'}</div>`).join('')}</div>
       ${dayPlansSection()}
@@ -286,7 +288,7 @@ export function mount(root, storage, opts = {}) {
     const cur = ui.gpaMode === 1 ? L.sgpaExpected(cs, state.grades) : null;
     const withCur = cur && cur.value !== null ? L.cgpa([...prev, { sgpa: cur.value, credits: cur.credits }]) : null;
     return `<div class="sa-card"><div class="sa-form">${seg('gpaMode', [[1, 'One score'], [2, 'Low and high']], ui.gpaMode)}
-      <p class="small muted">${ui.gpaMode === 1 ? 'Enter the marks you expect. Grades come from your grading system in Settings.' : 'Enter the least and most you expect in each course to see the lowest and highest SGPA.'}</p>
+      <p class="small muted">${ui.gpaMode === 1 ? 'Enter the marks you expect. Grades come from your grading system in Settings.' : 'Enter a marks range to see your possible SGPA.'}</p>
       <div id="gpa-out">${gpaResults()}</div>
       <div class="sa-rows">${cs.map(gpaCourse).join('')}</div>
       <div class="sa-wrapchips"><button class="sa-btn sm" data-act="addCourse">${ic('plus', 18)}Add course</button>${subjects().length ? '<button class="sa-btn sm" data-act="importCourses">Use my subjects</button>' : ''}<button class="sa-btn sm" data-act="saveScenario">Save scenario</button></div></div></div>
@@ -347,7 +349,7 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-wrapchips"><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -7)}">${ic('copy', 18)}Same as last ${wd}</button><button type="button" class="sa-btn sm" data-act="ddWeekly">Use weekly timetable</button></div>
         <div class="sa-label">Tap subjects in order</div>
         <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>
-        <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input" data-in="dd:${i}:subjectId" aria-label="Subject">${subjectOptions(e.subjectId)}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">No lectures yet. Tap a subject above, or copy from another day.</p>'}</div>
+        <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input" data-in="dd:${i}:subjectId" aria-label="Subject">${subjectOptions(e.subjectId)}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
         <div class="sa-pa"><button class="sa-btn primary" type="submit">Save day</button>${close}</div>${had ? '<button type="button" class="sa-link" data-act="ddReset">Go back to the weekly timetable for this date</button>' : ''}</form>`; }
     return `<dialog class="sa-sheet" aria-label="Form"><div class="grab"></div>${inner}</dialog>`;
   }
@@ -455,6 +457,7 @@ export function mount(root, storage, opts = {}) {
     if (k === 'siteUrl') { state.siteUrl = el.value.trim(); save(); const w = root.querySelector('.sa-qr-wrap'); const l = siteLink(); if (w) w.innerHTML = l ? qrSvg(l) : '<div class="sa-qr-empty">Add the live link below to see the QR code.</div>'; const ll = root.querySelector('.sa-linkline'); if (ll) ll.textContent = l; return; }
     if (k === 'dayDate') { if (!el.value || !ui.sheet || ui.sheet.d === el.value) return; ui.sheet = { t: 'day', d: el.value, draft: dayEntries(el.value) }; render(); return; }
     if (k.startsWith('dd:')) { const [, i, key] = k.split(':'); if (ui.sheet && ui.sheet.draft[+i]) ui.sheet.draft[+i][key] = el.value; return; }
+    if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); }).catch(() => toast('Could not read that photo')); return; }
     if (k === 'dayPhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; render(); } }).catch(() => toast('Could not read that photo')); return; }
     if (k === 'target') { state.target = Math.max(1, Math.min(100, +el.value)); save(); const sl = el.closest('.sa-slider'); sl.style.setProperty('--p', (state.target - 50) / 50); const tv = root.querySelector('.tgv'); if (tv) tv.innerHTML = `${state.target}<small>%</small>`; const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
     if (k.startsWith('calc.')) { const key = k.slice(5); ui.calc[key] = el.value; if (key === 'subj') { render(); return; } const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
@@ -485,4 +488,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-                                                 }
+        }
