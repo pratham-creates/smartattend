@@ -60,7 +60,7 @@ export function mount(root, storage, opts = {}) {
       <p class="muted">${done ? 'SmartAttend is installed on this phone. Share the QR below with classmates.' : 'Scan, open, tap Install. It then works offline like any app.'}</p>
       ${done ? '' : `<div class="sa-wrapchips" style="margin:16px 0"><button type="button" class="sa-btn primary" data-act="install">${ic('download', 18)}Install app</button></div>${deferred ? '' : `<p class="small muted" id="install-how">${how}</p>`}`}
       <div class="sa-qr-wrap">${link ? qrSvg(link) : '<div class="sa-qr-empty">Add the live link below to see the QR code.</div>'}</div>
-      ${link ? `<p class="small muted sa-linkline">${esc(link)}</p><div class="sa-wrapchips"><button type="button" class="sa-btn sm" data-act="qrDownload">${ic('download', 18)}Save QR image</button></div>` : ''}
+      ${link ? `<div class="sa-wrapchips sa-qr-save"><button type="button" class="sa-btn sm" data-act="qrDownload">${ic('download', 18)}Save QR image</button></div>` : ''}
       ${field('Link for the QR code', input('siteUrl', state.siteUrl || '', `type="url" inputmode="url" placeholder="${esc(SITE_URL || 'https://yourname.github.io/smartattend/')}" data-in="siteUrl" autocomplete="off"`))}
       <p class="small muted">The QR only works for people once the site is live on an https link.</p></section>`;
   };
@@ -459,7 +459,7 @@ export function mount(root, storage, opts = {}) {
       if (sh.draft.length) L.setDayPlan(state, d, sh.draft); else L.clearDayPlan(state, d);
       if (typeof sh.photo === 'string') { pcache[d] = sh.photo; photos.put(d, sh.photo).catch(() => {}); L.setDayPhoto(state, d, true); } else if (sh.photo === null) { pcache[d] = null; photos.del(d).catch(() => {}); L.setDayPhoto(state, d, false); }
       ui.sheet = null; ui.day = d; ui.tab = 'today'; toast(`Saved ${shortDate(d)}`); }
-    if (kind === 'subject') { const o = { name: g('name'), code: g('code'), faculty: g('faculty'), credits: +g('credits') || 0, sem: g('sem') || state.sem }; if (!o.name) return; if (f.dataset.id) Object.assign(subj(f.dataset.id), o); else state.subjects.push({ id: L.uid(), ...o }); ui.sheet = null; }
+    if (kind === 'subject') { const o = { name: g('name'), code: g('code'), faculty: g('faculty'), credits: +g('credits') || 0, sem: g('sem') || state.sem }; const formErr = m => { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = m; }; if (!o.name) { const ni = f.querySelector('[name=name]'); if (ni) { ni.value = ''; ni.focus(); } formErr('Enter a subject name. Spaces alone are not a name.'); return; } const same = state.subjects.filter(x => x.sem === o.sem && x.id !== f.dataset.id); if (same.some(x => (x.name || '').trim().toLowerCase() === o.name.toLowerCase())) { formErr('A subject named "' + o.name + '" already exists in this semester.'); return; } if (o.code && same.some(x => (x.code || '').trim().toLowerCase() === o.code.toLowerCase())) { formErr('The code "' + o.code + '" is already used by another subject in this semester.'); return; } if (f.dataset.id) Object.assign(subj(f.dataset.id), o); else state.subjects.push({ id: L.uid(), ...o }); ui.sheet = null; }
     if (kind === 'slot') { const o = { subjectId: g('subjectId'), dow: +g('dow'), start: g('start'), end: g('end'), room: g('room'), faculty: g('faculty') }; if (!o.subjectId || !o.start || !o.end) return; if (o.end <= o.start) { toast('End time must be after start time'); return; } if (f.dataset.id) L.editSlot(state, f.dataset.id, o, today); else state.slots.push({ id: L.uid(), ...o, from: today, to: null }); ui.ttDay = o.dow; ui.sheet = null; }
     if (kind === 'dup') { const days = DAYS.map((_, i) => i).filter(i => fd.get('d' + i)); if (!days.length) { toast('Pick at least one day'); return; } L.duplicateSlot(state, f.dataset.id, days, today); ui.sheet = null; toast(`Added to ${days.length} day${days.length > 1 ? 's' : ''}`); }
     if (kind === 'extra') { const date = g('date'); const sid = g('subjectId'); if (!date || !sid) return; state.records[`${date}|x${L.uid()}`] = { date, slotId: null, subjectId: sid, start: g('start'), end: g('end'), room: '', status: g('status') }; ui.sheet = null; ui.calSel = date; }
@@ -475,4 +475,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-      }
+    }
