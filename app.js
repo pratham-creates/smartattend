@@ -345,12 +345,12 @@ export function mount(root, storage, opts = {}) {
       const wd = DAYS_LONG[L.dow(d)];
       inner = `<h2>Plan a day</h2><form class="sa-form" data-form="day">${field('Date', input('date', d, 'type="date" required data-in="dayDate"'))}
         <p class="small muted">${had ? 'This date has its own plan. Saving replaces it.' : 'Weekly ' + wd + ' timetable applies now. Saving makes this date different.'}</p>
-        <div class="sa-label">Timetable photo (optional)</div>
+        <div class="sa-label"><span class="sa-step">1 of 3</span> \u00b7 Timetable photo (optional)</div>
         ${pic ? `<img class="sa-photo" src="${pic}" alt="Timetable photo to copy from">` : ''}
         <div class="sa-wrapchips"><label class="sa-btn sm">${ic('image', 18)}${pic ? 'Replace photo' : 'Add photo'}<input class="sa-file" type="file" accept="image/*" data-in="dayPhoto"></label>${pic ? `<button type="button" class="sa-btn sm ghost" data-act="ddPhotoDel">Remove photo</button>` : ''}</div>
-        <div class="sa-label">Lectures that day</div>
+        <div class="sa-label"><span class="sa-step">2 of 3</span> \u00b7 Lectures that day</div>
         <div class="sa-wrapchips"><button type="button" class="sa-btn sm" data-act="ddCopy" data-d="${L.addDays(d, -7)}">${ic('copy', 18)}Same as last ${wd}</button><button type="button" class="sa-btn sm" data-act="ddWeekly">Use weekly timetable</button></div>
-        <div class="sa-label">Tap subjects in order</div>
+        <div class="sa-label"><span class="sa-step">3 of 3</span> \u00b7 Tap subjects in order</div>
         <div class="sa-wrapchips">${subjects().map(x => `<button type="button" class="sa-btn sm" data-act="ddAdd" data-id="${x.id}">${esc(pickName(x))}</button>`).join('')}</div>
         <div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input" data-in="dd:${i}:subjectId" aria-label="Subject">${subjectOptions(e.subjectId)}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 18)}</button></div>`).join('') : '<p class="small muted">Tap a subject or copy another day.</p>'}</div>
         <div class="sa-pa"><button class="sa-btn primary" type="submit">Save day</button>${close}</div>${had ? '<button type="button" class="sa-link" data-act="ddReset">Go back to the weekly timetable for this date</button>' : ''}</form>`; }
@@ -511,4 +511,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-                            }
+      }
