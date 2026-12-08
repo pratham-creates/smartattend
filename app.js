@@ -473,7 +473,15 @@ export function mount(root, storage, opts = {}) {
     switch (a) {
       case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; render(); break;
       case 'tglWeekly': state.useWeekly = !state.useWeekly; done(); break;
-      case 'theme': state.theme = theme() === 'night' ? 'paper' : 'night'; done(); break;
+      case 'theme': {
+        state.theme = theme() === 'night' ? 'paper' : 'night'; save();
+        const app = root.querySelector('.sa');
+        if (!app) { render(); break; }
+        const th = theme(); app.dataset.theme = th;
+        const btn = app.querySelector('[data-act=theme]');
+        if (btn) { btn.setAttribute('aria-label', `Switch to ${th === 'night' ? 'warm paper' : 'night'} theme`); const sw = btn.querySelector('.sa-swap'); if (sw) sw.innerHTML = ic(th === 'night' ? 'sun' : 'moon', 20); }
+        break;
+      }
       case 'fab': setFab(!ui.fab); break;
       case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; done(); break; }
       case 'markAll': { const d = el.dataset.d, s = el.dataset.s; const ls = L.lecturesOn(state, d).filter(l => subjects().some(x => x.id === l.subjectId)); ls.forEach(l => L.setStatus(state, l, s)); ui.more = null; toast(ls.length ? `${ls.length} lecture${ls.length > 1 ? 's' : ''} marked ${s}` : 'Nothing to mark'); done(); break; }
