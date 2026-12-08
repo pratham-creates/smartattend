@@ -127,6 +127,7 @@
 .sa-btn .tick { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid currentColor; display: grid; place-items: center; opacity: .8; transition: background var(--t-state) var(--ease), border-color var(--t-state) var(--ease); }
 .sa-btn .tick path { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset var(--t-state) var(--ease) 60ms; }
 .sa-btn.on-present { background: var(--teal); border-color: var(--teal); color: #06231F; }
+.sa-btn.teal { background: var(--teal); border-color: var(--teal); color: #06231F; }
 .sa-btn.on-present .tick { background: #06231F; border-color: #06231F; opacity: 1; }
 .sa-btn.on-present .tick path { stroke-dashoffset: 0; stroke: var(--teal); }
 .sa-btn.on-absent { background: var(--red); border-color: var(--red); color: #fff; }
@@ -349,7 +350,7 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-fab-scrim { position: fixed; inset: 0; z-index: -1; background: rgb(8 10 12 / .5); opacity: 0; visibility: hidden; transition: opacity 200ms linear, visibility 0s linear 200ms; }
 .sa-fab-wrap.open .sa-fab-scrim { opacity: 1; visibility: visible; transition: opacity 220ms linear, visibility 0s; }
 .sa-fab { transition: transform 120ms var(--ease), border-radius 240ms cubic-bezier(.2, 0, 0, 1), background-color 200ms linear, color 200ms linear; }
-.sa-fab[aria-expanded="true"] { border-radius: 28px; background: color-mix(in srgb, var(--teal) 42%, #fff); color: #06231F; }
+.sa-fab[aria-expanded="true"] { border-radius: 28px; }
 .sa-fab svg { transition: transform 260ms cubic-bezier(.2, 0, 0, 1); }
 .sa-fab-wrap.open .sa-fab-menu button { transition: transform 220ms cubic-bezier(.2, 0, 0, 1), opacity 120ms linear, visibility 0s; }
 .sa-fab-wrap.open .sa-fab-menu button:nth-child(3) { transition-delay: 0ms; }
