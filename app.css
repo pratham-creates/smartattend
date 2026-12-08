@@ -184,8 +184,8 @@ textarea.sa-input { padding: var(--s3); min-height: 120px; font-family: ui-monos
 
 /* stat tiles */
 .sa-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
-.sa-stat { border-radius: var(--r-inner); border: 1px solid var(--line); padding: var(--s3) var(--s4); display: grid; gap: 2px; background: var(--canvas); align-content: start; }
-.sa-stat b { font-size: var(--fs-28); line-height: 1.1; font-weight: 500; font-family: var(--f-num); }
+.sa-stat { min-width: 0; border-radius: var(--r-inner); border: 1px solid var(--line); padding: var(--s3) var(--s4); display: grid; gap: 2px; background: var(--canvas); align-content: start; }
+.sa-stat b { overflow-wrap: anywhere; font-size: var(--fs-28); line-height: 1.1; font-weight: 500; font-family: var(--f-num); }
 .sa-stat.accentb { background: var(--accent); color: var(--on-accent); border-color: transparent; } .sa-stat.accentb .micro, .sa-stat.accentb .small { color: inherit; opacity: .78; }
 .sa-gradborder { border: 2px solid transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, conic-gradient(from 200deg in oklch, var(--teal) 0%, color-mix(in oklch, var(--teal) 55%, white) 35%, var(--teal) 70%, color-mix(in oklch, var(--teal) 60%, black) 100%) border-box; border-radius: var(--r-card); }
 .sa-table { width: 100%; border-collapse: collapse; font-size: var(--fs-14); }
@@ -495,3 +495,5 @@ button.sa-chip[data-act=tipShow] { border: 0; font-family: inherit; cursor: poin
 .sa:has(.sa-fab-wrap) .sa-view p:not(.sa-tip *):not(.sa-note):not(.sa-choose), .sa:has(.sa-fab-wrap) .sa-view .sa-section > .small { padding-right: calc(56px + var(--s4)); }
 .sa-tip { z-index: 31; }
 .sa:has(.sa-fab-wrap) :is(.sa-section, .sa-daycol) .sa-h:has(> :nth-child(2)) { padding-right: calc(56px + var(--s4)); }
+
+.sa-kb .sa-fab-wrap { display: none; }
