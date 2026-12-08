@@ -491,3 +491,6 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa[data-theme="night"] .sa-tip { background: #F7F3EA; color: #35415A; }
 
 button.sa-chip[data-act=tipShow] { border: 0; font-family: inherit; cursor: pointer; }
+/* keep running text clear of the floating + button */
+.sa:has(.sa-fab-wrap) .sa-view p:not(.sa-tip *):not(.sa-note):not(.sa-choose), .sa:has(.sa-fab-wrap) .sa-view .sa-section > .small { padding-right: calc(56px + var(--s4)); }
+.sa-tip { z-index: 31; }
