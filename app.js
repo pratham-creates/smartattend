@@ -159,8 +159,8 @@ export function mount(root, storage, opts = {}) {
       <div class="sa-facts"><div class="sa-fact"><span class="micro">Conducted</span><b>${t.conducted}</b></div><div class="sa-fact"><span class="micro">Attended</span><b>${t.attended}</b></div><div class="sa-fact"><span class="micro">Missed</span><b>${t.missed}</b></div></div></section>
       <section class="sa-section"><div class="sa-h"><h2>Subjects</h2><button class="sa-link" data-act="tab" data-v="subjects">All subjects</button></div><div class="sa-rows">${subs.map(subjectRow).join('')}</div></section>`;
     const right = `<section class="sa-section"><div class="sa-h"><h2>${isToday ? 'Today' : longDate(day)}</h2><div class="sa-top-actions"><button class="sa-icon-btn" data-act="dayStep" data-v="-1" aria-label="Previous day">${ic('chevL', 20)}</button>${isToday ? '' : '<button class="sa-link" data-act="dayStep" data-v="0">Today</button>'}<button class="sa-icon-btn" data-act="dayStep" data-v="1" aria-label="Next day">${ic('chevR', 20)}</button></div></div>
-      <div class="sa-wrapchips" style="margin-bottom:16px"><button type="button" class="sa-btn sm" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button>${state.days[day] && state.days[day].photo ? `<button type="button" class="sa-btn sm" data-act="sheet" data-t="photo" data-d="${day}">${ic('image', 18)}Timetable photo</button>` : ''}</div>
-      <div class="sa-rows">${lecs.length ? lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
+      ${(() => { const dp = state.days[day]; const planSet = !!(dp && (dp.slots || dp.photo)); return planSet ? '' : `<div class="sa-wrapchips" style="margin-bottom:16px"><button type="button" class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button><button type="button" class="sa-btn sm" data-act="sheet" data-t="day" data-d="${day}">${ic('image', 18)}Timetable photo</button></div>`; })()}
+      <div class="sa-rows">${lecs.length ? `<div class="sa-wrapchips" style="margin-bottom:4px"><button type="button" class="sa-btn sm" data-act="markAll" data-s="present" data-d="${day}">${tick}Mark all present</button><button type="button" class="sa-btn sm" data-act="markAll" data-s="absent" data-d="${day}">${cross}Mark all absent</button></div>` + lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
     const banner = (!opts.hosted && !standalone() && !state.installHide && (deferred || isIOS || opts.showInstall)) ? `<div class="sa-banner"><div><b>Install SmartAttend</b><span class="small muted">Works offline from your home screen.</span></div><div class="sa-wrapchips"><button type="button" class="sa-btn sm primary" data-act="install">Install</button><button type="button" class="sa-icon-btn" data-act="installHide" aria-label="Dismiss">${ic('x', 18)}</button></div></div>` : '';
     return `<div class="sa-view">${banner}<div class="micro" style="margin-bottom:8px">${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div></div>`;
   }
@@ -473,6 +473,7 @@ export function mount(root, storage, opts = {}) {
       case 'theme': state.theme = theme() === 'night' ? 'paper' : 'night'; done(); break;
       case 'fab': setFab(!ui.fab); break;
       case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; done(); break; }
+      case 'markAll': { const d = el.dataset.d, s = el.dataset.s; const ls = L.lecturesOn(state, d).filter(l => subjects().some(x => x.id === l.subjectId)); ls.forEach(l => L.setStatus(state, l, s)); ui.more = null; toast(ls.length ? `${ls.length} lecture${ls.length > 1 ? 's' : ''} marked ${s}` : 'Nothing to mark'); done(); break; }
       case 'more': ui.more = ui.more === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'dayStep': ui.day = v === '0' ? todayFn() : L.addDays(ui.day, +v); render(); break;
       case 'month': { const [y, m] = ui.calMonth.split('-').map(Number); const d = new Date(y, m - 1 + +v, 1); ui.calMonth = `${d.getFullYear()}-${L.pad(d.getMonth() + 1)}`; ui.calSel = `${ui.calMonth}-01`; render(); break; }
@@ -596,4 +597,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-      }
+        }
