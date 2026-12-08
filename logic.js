@@ -208,6 +208,7 @@ export function migrate(raw) {
   s.gpa = { ...b.gpa, ...(raw.gpa || {}) };
   if (Array.isArray(raw.grades) && raw.grades.length === OLD_DEFAULT_GRADES.length && raw.grades.every((g, k) => g.label === OLD_DEFAULT_GRADES[k][0] && +g.point === OLD_DEFAULT_GRADES[k][1] && +g.min === OLD_DEFAULT_GRADES[k][2])) s.grades = JSON.parse(JSON.stringify(DEFAULT_GRADES));
   if (typeof raw.useWeekly !== 'boolean') s.useWeekly = false; // everyone starts with the weekly timetable off; saved slots stay
+  s.target = Math.max(40, Math.min(90, +s.target || 75));
   s.days = raw.days || {}; s.records = raw.records || {}; s.subjects = raw.subjects || []; s.slots = raw.slots || [];
   // Re-saved day plans used to drop slot ids, which orphaned their marks as duplicate rows.
   // Merge an orphaned mark onto the identical plan slot (same subject and times); leave unmatched marks alone.
