@@ -128,6 +128,21 @@ export function setDayPlan(state, date, entries) {
   const slots = entries.filter(e => e.subjectId && e.start && e.end && e.end > e.start).map(e => ({ id: e.id || 'd' + uid(), subjectId: e.subjectId, start: e.start, end: e.end, room: e.room || '' }));
   state.days[date] = { ...prev, slots };
 }
+// Save a day plan as the new weekly timetable for that weekday, from `date` onward (weekly mode).
+// Past dates keep what they had: running versions end the day before `date`; stored marks are never touched.
+export function propagateDayPlan(state, date, entries) {
+  const d = dow(date);
+  const keep = [];
+  for (const s of state.slots) {
+    if (s.dow !== d || (s.to != null && s.to < date)) { keep.push(s); continue; }
+    if (s.from < date) { s.to = addDays(date, -1); keep.push(s); }
+  }
+  state.slots = keep;
+  for (const e of entries) {
+    if (!(e.subjectId && e.start && e.end && e.end > e.start)) continue;
+    state.slots.push({ id: uid(), dow: d, subjectId: e.subjectId, start: e.start, end: e.end, room: e.room || '', from: date, to: null });
+  }
+}
 export function clearDayPlan(state, date) { if (state.days && state.days[date]) { delete state.days[date].slots; if (!state.days[date].photo) delete state.days[date]; } }
 export function setDayPhoto(state, date, has) { state.days = state.days || {}; const d = state.days[date] || {}; if (has) d.photo = true; else delete d.photo; if (d.slots || d.photo) state.days[date] = d; else delete state.days[date]; }
 // Entries to copy from another date (what actually ran or was planned that day), as editable draft rows.
