@@ -13,6 +13,7 @@
   --accent: #4A2F23; --on-accent: #F8F2E8; --teal: #1FB5A6; --teal-ink: #0F6E65; --teal-soft: rgb(31 181 166 / .16);
   --red: #B2402D; --red-soft: rgb(178 64 45 / .12); --grey: rgb(43 29 20 / .38);
   --amber: #A8661A; --amber-soft: rgb(168 102 26 / .14);
+  --toast-bg: #35415A; --toast-ink: #FBF8F2;
   --nav-bg: rgb(251 248 242 / .9);
   --shadow: 0 1px 0 rgb(43 29 20 / .04), 0 8px 24px -12px rgb(43 29 20 / .18);
   color-scheme: light;
@@ -23,6 +24,7 @@
   --accent: #D8B9A0; --on-accent: #1A130E; --teal: #2FB3A6; --teal-ink: #5FD3C6; --teal-soft: rgb(47 179 166 / .18);
   --red: #E0735F; --red-soft: rgb(224 115 95 / .15); --grey: rgb(160 166 174 / .5);
   --amber: #E0A24E; --amber-soft: rgb(224 162 78 / .16);
+  --toast-bg: #F7F3EA; --toast-ink: #231A13;
   --nav-bg: rgb(28 31 36 / .9);
   --shadow: 0 0 0 1px rgb(230 232 235 / .04);
   color-scheme: dark;
@@ -219,7 +221,7 @@ dialog.sa-sheet::backdrop { background: rgb(18 12 8 / .46); animation: sa-fade v
 @keyframes sa-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes sa-fade { from { opacity: 0; } }
 .sa-view { animation: sa-up var(--t-move) var(--ease); }
-.sa-toast { position: fixed; left: 50%; bottom: 168px; transform: translateX(-50%); background: var(--ink); color: var(--canvas); padding: var(--s3) var(--s4); border-radius: var(--r-chip); font-size: var(--fs-14); z-index: 80; animation: sa-up var(--t-state) var(--ease); max-width: calc(100% - 32px); }
+.sa-toast { position: fixed; left: 50%; bottom: 168px; transform: translateX(-50%); background: var(--toast-bg); color: var(--toast-ink); padding: var(--s3) var(--s4); border-radius: var(--r-chip); font-size: var(--fs-14); z-index: 80; animation: sa-up var(--t-state) var(--ease); max-width: calc(100% - 32px); }
 .sa-splash { position: fixed; inset: 0; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; z-index: 100; animation: sa-out 1.2s var(--ease) forwards; pointer-events: none; }
 .sa-splash svg { width: 72px; height: 72px; } .sa-splash path.draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: sa-draw 600ms var(--ease) 200ms forwards; }
 @keyframes sa-draw { to { stroke-dashoffset: 0; } } @keyframes sa-out { 0%, 65% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
