@@ -45,7 +45,7 @@ export function mount(root, storage, opts = {}) {
   const todayFn = opts.today ? () => opts.today : () => L.ymd(new Date());
   let state;
   try { const raw = storage.load(); state = raw ? L.migrate(JSON.parse(raw)) : L.newUserState(); } catch (e) { state = L.newUserState(); }
-  const ui = { tab: opts.tab || 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, splash: !opts.noSplash };
+  const ui = { tab: opts.tab || 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, splash: !opts.noSplash };
   const photos = opts.photos || memPhotos(); const pcache = {}; const loadPhoto = d => { if (d in pcache) return; pcache[d] = null; photos.get(d).then(u => { if (u) { pcache[d] = u; render(); } }).catch(() => {}); };
   const tomorrow = () => L.addDays(todayFn(), 1);
   const dayEntries = d => { const x = state.days[d]; return x && x.slots ? x.slots.map(e => ({ ...e })) : []; };
@@ -140,7 +140,7 @@ export function mount(root, storage, opts = {}) {
   function subjectRow(s) {
     const t = statsOf(s); const p = L.pct(t.attended, t.conducted); const st = standing(t.attended, t.conducted);
     return `<div class="sa-row" style="view-transition-name:subj-${s.id}"><button type="button" class="sa-tap" data-act="openSubj" data-id="${s.id}">
-      <div class="sa-row-top"><div class="sa-row-title">${esc(s.name)}<div class="sa-row-sub">${esc(s.code || '')}${s.code ? ' \u00b7 ' : ''}${s.credits} credits${s.faculty ? ' \u00b7 ' + esc(s.faculty) : ''}</div></div><div class="sa-time num">${n1(p)}<small>${t.attended} of ${t.conducted}</small></div></div>
+      <div class="sa-row-top"><div class="sa-row-title">${esc(s.name)}<div class="sa-row-sub">${esc(s.code || '')}${s.code ? ' \u00b7 ' : ''}${s.credits} credits${s.faculty ? ' \u00b7 ' + esc(s.faculty) : ''}</div></div><div class="sa-time num">${n1(p)}<small>${t.attended} of ${t.conducted}</small></div><span class="sa-cue">${ic('chevR', 20)}</span></div>
       ${wave(p, 'sm', true)}<div>${st.chip}</div></button></div>`;
   }
   const recControls = k => ['present', 'absent', 'cancelled', 'holiday'].map(x => `<button class="sa-btn sm" data-act="mark" data-s="${x}" data-k="${esc(k)}" aria-pressed="${state.records[k] && state.records[k].status === x}" ${state.records[k] && state.records[k].status === x ? 'style="background:var(--accent);color:var(--on-accent);border-color:transparent"' : ''}>${x[0].toUpperCase() + x.slice(1)}</button>`).join('') + `<button class="sa-btn sm ghost" data-act="mark" data-s="clear" data-k="${esc(k)}">Clear</button>`;
@@ -236,13 +236,20 @@ export function mount(root, storage, opts = {}) {
     const subs = subjects(); const today = todayFn();
     if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', 'A timetable assigns your subjects to weekly time slots.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
     const nextDow = (dw, from) => { let d = from; while (L.dow(d) !== dw) d = L.addDays(d, 1); return d; };
-    const active = d => { const nx = nextDow(d, today); return state.slots.filter(s => s.dow === d && s.from <= nx && (s.to == null || s.to >= nx) && subs.some(x => x.id === s.subjectId)).sort((a, b) => a.start.localeCompare(b.start)); };
+    const active = d => { const nx = nextDow(d, today); return L.lecturesOn(state, nx).filter(l => subs.some(x => x.id === l.subjectId)).map(l => ({ ...l, nx })); };
+    const gridCard = l => {
+      const tpl = !l.extra && l.slotId && state.slots.some(s => s.id === l.slotId);
+      if (tpl) return slotCard(state.slots.find(s => s.id === l.slotId));
+      const s = subj(l.subjectId);
+      return `<div class="sa-slot"><div class="t">${t12(l.start)}<small>to ${t12(l.end)}</small></div><div><div class="sa-row-title">${esc(s ? s.name : '')}</div><div class="sa-row-sub">${[l.room, (s && s.faculty)].filter(Boolean).map(esc).join(' \u00b7 ') || 'Not part of the weekly timetable'}</div>
+        <div class="sa-slot-actions"><span class="sa-chip">One-off</span><button class="sa-btn sm ghost" data-act="sheet" data-t="day" data-d="${l.nx}" aria-label="Edit this day">${ic('edit', 18)}</button></div></div></div>`;
+    };
     const head = `<div class="sa-h" style="gap:8px"><h2 style="font-size:28px">Timetable</h2><div class="sa-tt-acts"><button class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${tomorrow()}">Plan a day</button></div></div>
       <label class="sa-card sa-photo-card"><span class="ico">${ic('image', 28)}</span><span><b>Add timetable photo</b><span class="small muted">Lectures are read from it. You check them before saving</span></span><input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label>`;
     if (!state.useWeekly) return `<div class="sa-view">${head}${dayPlansSection(true)}</div>`;
     return `<div class="sa-view">${head}
       <div class="sa-hide-desktop" style="margin-bottom:16px">${seg('ttDay', DAYS.map((d, i) => [i, d]), ui.ttDay, 'current', 'full')}</div>
-      <div class="sa-days">${DAYS.map((d, i) => `<div class="sa-daycol ${ui.ttDay === i ? 'sel' : ''}"><div class="sa-h"><h3>${DAYS_LONG[i]}</h3><span class="small muted">${active(i).length}</span></div>${active(i).length ? active(i).map(slotCard).join('') : '<p class="small faint" style="padding:12px 0">Free day</p>'}</div>`).join('')}</div>
+      <div class="sa-days">${DAYS.map((d, i) => `<div class="sa-daycol ${ui.ttDay === i ? 'sel' : ''}"><div class="sa-h"><h3>${DAYS_LONG[i]}</h3><span class="small muted">${active(i).length}</span></div>${active(i).length ? active(i).map(gridCard).join('') : '<p class="small faint" style="padding:12px 0">Free day</p>'}</div>`).join('')}</div>
       ${dayPlansSection()}</div>`;
   }
 
@@ -331,24 +338,25 @@ export function mount(root, storage, opts = {}) {
   }
 
   function vSettings() {
+    const sec = (key, title, hint, inner) => `<details class="sa-collapse" ${ui.sec[key] ? 'open' : ''}><summary data-act="sec" data-v="${key}"><span class="sa-collapse-t"><b>${title}</b><span class="small muted">${hint}</span></span><span class="sa-collapse-chev">${ic('chevR', 18)}</span></summary><div class="sa-collapse-body">${inner}</div></details>`;
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Settings</h2></div>
       ${installCard()}<div style="height:24px"></div>
       <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Use weekly timetable</b><span class="small muted">${state.useWeekly ? 'On. Every day fills from your weekly timetable. A day you plan yourself still wins.' : 'Off. Days stay empty until you plan them.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${!!state.useWeekly}" aria-label="Use weekly timetable" data-act="tglWeekly"><i></i></button></div><div style="height:16px"></div>
       <div class="sa-card"><form class="sa-form" data-form="settings">
-        <div class="sa-two">${field('Minimum attendance %', input('target', state.target, 'type="number" min="1" max="100" inputmode="numeric"'))}${field('Semester ends', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${dmy(state.semEnd) || 'dd/mm/yyyy'}</div>${input('semEnd', state.semEnd, 'type="date" data-in="dmy" aria-label="Semester ends"')}</div>`)}</div>
+        <div class="sa-two">${field('Min attendance %', input('target', state.target, 'type="number" min="1" max="100" inputmode="numeric"'))}${field('Semester ends', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${dmy(state.semEnd) || 'dd/mm/yyyy'}</div>${input('semEnd', state.semEnd, 'type="date" data-in="dmy" aria-label="Semester ends"')}</div>`)}</div>
         ${field('Current semester', `<select class="sa-input" name="sem">${state.semesters.map(s => `<option value="${s.id}" ${s.id === state.sem ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`)}
         ${field('Add a semester', input('newSem', '', `placeholder="${esc(nextSemName())}" autocomplete="off"`))}
-        <div><div class="sa-label" style="margin-bottom:8px">Grading system</div><div class="sa-rows sa-grades"><div class="sa-three sa-thead" style="padding:0 0 8px;border-bottom:1px solid var(--line-strong)"><span class="micro">Grade</span><span class="micro">Points</span><span class="micro">Min marks (%)</span></div>${state.grades.map((g, i) => `<div class="sa-three" style="padding:4px 0"><input class="sa-input" name="gl${i}" value="${esc(g.label)}" aria-label="Grade"><input class="sa-input" name="gp${i}" value="${g.point}" type="number" step="0.5" inputmode="decimal" aria-label="Grade points"><input class="sa-input" name="gm${i}" value="${g.min}" type="number" inputmode="decimal" aria-label="Minimum percent"></div>`).join('')}</div><p class="small muted" style="margin-top:8px">Grade, points, minimum percent of total marks.</p></div>
+        ${sec('grades', 'Grading system', 'Grade points and minimum marks', `<div><div class="sa-rows sa-grades"><div class="sa-three sa-thead" style="padding:0 0 8px;border-bottom:1px solid var(--line-strong)"><span class="micro">Grade</span><span class="micro">Points</span><span class="micro">Min marks (%)</span></div>${state.grades.map((g, i) => `<div class="sa-three" style="padding:4px 0"><input class="sa-input" name="gl${i}" value="${esc(g.label)}" aria-label="Grade"><input class="sa-input" name="gp${i}" value="${g.point}" type="number" step="0.5" inputmode="decimal" aria-label="Grade points"><input class="sa-input" name="gm${i}" value="${g.min}" type="number" inputmode="decimal" aria-label="Minimum percent"></div>`).join('')}</div><p class="small muted" style="margin-top:8px">Grade, points, minimum percent of total marks.</p>`)}
         <button class="sa-btn primary block" type="submit">Save settings</button></form></div>
-      <div class="sa-section"><div class="sa-h"><h2>Attendance to marks rule</h2><button class="sa-link" data-act="sheet" data-t="rule" data-sid="">Edit</button></div><p class="small muted">Max ${state.rule.max} marks. Minimum ${state.rule.minElig}%. ${state.rule.slabs.length} slabs. Individual subjects can override it in Plan.</p></div>
-      <div class="sa-section"><div class="sa-h"><h2>Backup and restore</h2></div><div class="sa-card"><div class="sa-form">
+      ${sec('rule', 'Attendance to marks rule', 'Max ' + state.rule.max + ' marks \u00b7 minimum ' + state.rule.minElig + '%', `<p class="small muted" style="margin-bottom:12px">${state.rule.slabs.length} slabs. Individual subjects can override it in Plan.</p><button class="sa-btn sm" data-act="sheet" data-t="rule" data-sid="">${ic('edit', 18)}Edit rule</button>`)}
+      ${sec('backup', 'Backup and restore', 'Download, export or restore your data', `<div class="sa-form">
         <p class="small muted">Your data lives only in this browser. Download a backup to move it or keep it safe.</p>
         <div class="sa-wrapchips"><button class="sa-btn" data-act="exportJson">Download backup</button><button class="sa-btn" data-act="exportCsv">Export attendance CSV</button><button class="sa-btn ghost" data-act="showBackup">${ui.backupText ? 'Hide' : 'Show'} backup text</button></div>
         ${ui.backupText ? `<textarea class="sa-input" readonly aria-label="Backup text">${esc(JSON.stringify(state))}</textarea>` : ''}
         <div class="sa-field"><label for="restore-file">Restore from a backup file</label><input id="restore-file" class="sa-input" style="padding-top:12px" type="file" accept="application/json,.json" data-in="restoreFile"></div>
         <div class="sa-field"><label for="restore-text">Or paste backup text</label><textarea id="restore-text" class="sa-input" placeholder="Paste backup JSON here"></textarea></div>
-        <button class="sa-btn" data-act="restoreText">${ui.confirm === 'restore' ? 'Tap again to replace all data' : 'Restore from pasted text'}</button></div></div></div>
-      <div class="sa-section"><div class="sa-wrapchips"><button class="sa-btn" data-act="sample">Load sample data</button><button class="sa-btn danger" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase all data'}</button></div></div></div>`;
+        <button class="sa-btn" data-act="restoreText">${ui.confirm === 'restore' ? 'Tap again to replace all data' : 'Restore from pasted text'}</button></div>`)}
+      ${sec('data', 'Sample data and erase', 'Try sample data, or erase everything', `<div class="sa-wrapchips"><button class="sa-btn" data-act="sample">Load sample data</button><button class="sa-btn danger" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase all data'}</button></div>`)}</div>`;
   }
 
   /* sheets */
@@ -478,6 +486,7 @@ export function mount(root, storage, opts = {}) {
     switch (a) {
       case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; render(); break;
       case 'tglWeekly': state.useWeekly = !state.useWeekly; done(); break;
+      case 'sec': e.preventDefault(); ui.sec[v] = !ui.sec[v]; render(); break;
       case 'theme': {
         state.theme = theme() === 'night' ? 'paper' : 'night'; save();
         const app = root.querySelector('.sa');
@@ -617,4 +626,4 @@ export function mount(root, storage, opts = {}) {
   if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
   return { state: () => state, ui, render, sample };
-                                                        }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                       }
