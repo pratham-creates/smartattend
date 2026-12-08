@@ -189,7 +189,7 @@ export function mount(root, storage, opts = {}) {
       const byMonth = {}; recs.forEach(([k, r]) => { (byMonth[r.date.slice(0, 7)] ||= []).push([k, r]); });
       body = `<div class="sa-section">${recs.length ? Object.entries(byMonth).map(([mo, list]) => { const tt = L.tally(list.map(x => x[1])); return `<div class="sa-h" style="margin-top:24px"><h2>${MONTHS[+mo.slice(5) - 1]} ${mo.slice(0, 4)}</h2><span class="small muted tab-num">${tt.attended} of ${tt.conducted} attended</span></div><div class="sa-rows">${list.map(([k, r]) => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(subjName(r.subjectId))}<div class="sa-row-sub">${shortDate(r.date)} \u00b7 ${t12(r.start)}</div></div>${statusChip(r.status)}</div><div class="sa-more">${recControls(k)}</div></div>`).join('')}</div>`; }).join('') : '<p class="muted">No marked lectures yet.</p>'}</div>`;
     }
-    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Calendar</h2>${seg('calView', [['grid', 'Month'], ['agenda', 'Agenda']], ui.calView)}</div>${filters}<p class="small muted tab-num" style="margin-top:8px">${MONTHS[m - 1]}: ${mt.attended} present, ${mt.missed} absent${mt.cancelled + mt.holiday ? `, ${mt.cancelled + mt.holiday} cancelled or holiday` : ''}.</p>${body}</div>`;
+    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Calendar</h2>${seg('calView', [['grid', 'Month'], ['agenda', 'History']], ui.calView)}</div>${filters}<p class="small muted tab-num" style="margin-top:8px">${MONTHS[m - 1]}: ${mt.attended} present, ${mt.missed} absent${mt.cancelled + mt.holiday ? `, ${mt.cancelled + mt.holiday} cancelled or holiday` : ''}.</p>${body}</div>`;
   }
 
   function vSubjects() {
