@@ -494,3 +494,4 @@ button.sa-chip[data-act=tipShow] { border: 0; font-family: inherit; cursor: poin
 /* keep running text clear of the floating + button */
 .sa:has(.sa-fab-wrap) .sa-view p:not(.sa-tip *):not(.sa-note):not(.sa-choose), .sa:has(.sa-fab-wrap) .sa-view .sa-section > .small { padding-right: calc(56px + var(--s4)); }
 .sa-tip { z-index: 31; }
+.sa:has(.sa-fab-wrap) .sa-h:has(> :nth-child(2)) { padding-right: calc(56px + var(--s4)); }
