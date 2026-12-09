@@ -532,4 +532,5 @@ button.sa-chip[data-act=tipShow] { border: 0; font-family: inherit; cursor: poin
 .sa-h.sa-h-prev h2, .sa-h.sa-h-prev .sa-link { white-space: nowrap; }
 /* muted red glyph inside the chip on the Plan rows (the ghost button's own colour wins otherwise) */
 .sa-course-foot .sa-del, .sa-prevtab .sa-del { color: #B8695B; }
-.sa[data-theme="night"] .sa-course-foot .sa-del, .sa[data-theme="night"] .sa-prevtab .sa-del { color: #C57F76; }
+.sa[data-theme="night"] .sa-course-foot .sa-del { color: #C57F76; }
+.sa[data-theme="night"] .sa-prevtab .sa-del { color: #D69A91; }
