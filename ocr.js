@@ -57,6 +57,13 @@ const ALIAS = {
   PRACTICAL: '405', PRAC: '405', PR4: '405', LAB4: '405',
   VAC: '407', VAC4: '407',
 };
+// The class code a sheet's subject column points at: 403 for ".NET", 406 for "SEC", 401 for "401".
+export const classCodeFor = raw => {
+  const n = normCode(raw); if (!n) return '';
+  const lead = (n.match(/^\d{2,3}/) || [])[0];
+  if (lead && /^40[1-7]$/.test(lead)) return lead;
+  return ALIAS[n] || '';
+};
 export const subjectCodeFor = code => { const n = normCode(code); if (SUBJECT_CODE[n]) return SUBJECT_CODE[n]; if (/^LAB\s*[-\s]?\d?\b/i.test((code || '').trim()) ) return '307'; return ''; };
 
 // Find the subject from the letters only: saved match, short name, initials, or a close spelling.
