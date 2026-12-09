@@ -29,6 +29,7 @@
   --amber: #E0A24E; --amber-soft: rgb(224 162 78 / .16);
   --toast-bg: #F7F3EA; --toast-ink: #231A13;
   --nav-bg: rgb(28 31 36 / .9);
+  --splash-bg: #1FB5A6; --splash-ink: #06231F;
   --shadow: 0 0 0 1px rgb(230 232 235 / .04);
   color-scheme: dark;
 }
