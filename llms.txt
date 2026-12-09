@@ -1,11 +1,11 @@
-# SmartAttend AI
+# SmartAttend
 
 > Free attendance tracker for college students. Mark lectures on a timetable, see attendance by subject, find out how many lectures you can skip or must attend, and plan your GPA. It installs from the browser, works offline, needs no account, and keeps data on the user's phone.
 
-SmartAttend AI is a web app (PWA), not a Play Store or App Store app. It has no server and no sign-up. It does not sync between devices and does not connect to college portals.
+SmartAttend is a web app (PWA), not a Play Store or App Store app. It has no server and no sign-up. It does not sync between devices and does not connect to college portals.
 
 ## Main page
-- [SmartAttend AI](https://sarikarangoonwala12-lang.github.io/smartattend/): the app, with a features list, what it does not do, a comparison and an FAQ below it.
+- [SmartAttend](https://sarikarangoonwala12-lang.github.io/smartattend/): the app, with a features list, what it does not do, a comparison and an FAQ below it.
 
 ## Key facts
 - Price: free, no ads.
