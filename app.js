@@ -20,6 +20,12 @@ const ICON = {
   logo: '<path d="M4 13l5 5L20 6"/>'
 };
 const ic = (n, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
+/* logo preview variant F: oxblood in light, peach in dark. Swap these two files to change the marks. */
+const MARK_SRC = { paper: 'icons/mark-oxblood.svg', night: 'icons/mark-dark.svg' };
+const mkImg = (src, sz, cls) => '<img class="sa-mark-img ' + cls + '" src="' + src + '" width="' + sz + '" height="' + sz + '" alt="" decoding="sync" style="width:' + sz + 'px;height:' + sz + 'px">';
+const mkMark = (sz, th) => mkImg(MARK_SRC[th] || MARK_SRC.paper, sz, 'sa-mark-on');
+const MARK_HDR = mkImg(MARK_SRC.paper, 32, 'sa-mark-light') + mkImg(MARK_SRC.night, 32, 'sa-mark-dark');
+const MARK_SPLASH = (th) => mkMark(144, th);
 const tick = '<span class="tick"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
 const cross = '<span class="cross"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>';
 const n1 = L.fmtPct;
@@ -411,7 +417,7 @@ export function mount(root, storage, opts = {}) {
     const keepScroll = window.scrollY; const th = theme();
     const fab = ui.tab === 'settings' ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell"><nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>
-      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${ic('logo', 18)}</span>SmartAttend AI</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button><button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button></div></header>${view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${sheetHtml()}${ui.splash ? `<div class="sa-splash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M3 9h18M8 2v4M16 2v4"/><path class="draw" d="M8 15l3 3 5-6"/></svg></div>` : ''}</div></div>`;
+      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend AI</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button><button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button></div></header>${view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}</div></div>`;
     const sig = [ui.tab, ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0].join('|');
     let morphed = false;
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
