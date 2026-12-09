@@ -405,7 +405,7 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-draft select.sa-unset { border-color: var(--amber); background: var(--amber-soft); }
 
 /* About section: static text under the app, readable without JavaScript */
-.sa-about { min-height: 0; padding: var(--s7) var(--s4) calc(120px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.sa-about { min-height: 0; padding: var(--s7) var(--s4) calc(180px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .sa-about-in { max-width: 640px; margin: 0 auto; }
 .sa-about h2 { font-family: var(--f-num); font-size: var(--fs-28); line-height: 1.15; font-weight: 600; margin: var(--s2) 0 var(--s3); }
 .sa-about h3 { font-family: var(--f-num); font-size: var(--fs-20); font-weight: 600; margin: var(--s6) 0 var(--s2); }
@@ -516,3 +516,16 @@ button.sa-chip[data-act=tipShow] { border: 0; font-family: inherit; cursor: poin
 .sa-hero:has(.sa-wave.low) .sa-big { color: var(--ink); }
 .sa[data-theme="night"] .sa-hero:has(.sa-wave.low) .sa-verdict b { color: #E6E8EB; }
 .sa-hero:has(.sa-wave.low) .sa-wave.low { --c: #F0503C; }
+
+/* quiet delete: line trash in place of the Remove text, muted red, one line per row */
+.sa-delbtn { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; border-radius: 10px; color: #9E5A50; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sa[data-theme="night"] .sa-delbtn { color: #C57F76; }
+.sa-delbtn:active { background: color-mix(in srgb, currentColor 14%, transparent); }
+.sa-course-foot { flex-wrap: nowrap; }
+.sa-course-foot .sa-delbtn { margin-left: auto; }
+.sa-prevtab { width: 100%; }
+.sa-prevtab th, .sa-prevtab td { white-space: nowrap; vertical-align: middle; }
+.sa-prevtab th:nth-child(2), .sa-prevtab td:nth-child(2),
+.sa-prevtab th:nth-child(3), .sa-prevtab td:nth-child(3) { text-align: right; padding-left: var(--s2); }
+.sa-prevtab th:last-child, .sa-prevtab td:last-child { width: 40px; padding: var(--s2) 0 var(--s2) var(--s3); text-align: right; }
+.sa-prevtab td:last-child .sa-delbtn { margin-left: auto; }
