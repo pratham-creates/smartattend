@@ -12,7 +12,7 @@
   --line: rgb(43 29 20 / .12); --line-strong: rgb(43 29 20 / .24);
   --accent: #4A2F23; --on-accent: #F8F2E8; --teal: #1FB5A6; --teal-ink: #0F6E65; --teal-soft: rgb(31 181 166 / .16);
   --red: #B2402D; --red-soft: rgb(178 64 45 / .12); --grey: rgb(43 29 20 / .38); --hol: #C08A2D;
-  --present: #5C7A57; --present-ink: #334330; --present-soft: #E2E4D9; --on-present: #FFFFFF;
+  --present: #5C7A57; --present-ink: #334330; --present-soft: #E2E4D9; --present-fill: #5C7A57; --on-present: #FFFFFF;
   --splash-bg: #4A2F23; --splash-ink: #F8F2E8;
   --amber: #A8661A; --amber-soft: rgb(168 102 26 / .14);
   --toast-bg: #35415A; --toast-ink: #FBF8F2;
@@ -25,7 +25,7 @@
   --line: rgb(230 232 235 / .09); --line-strong: rgb(230 232 235 / .2);
   --accent: #1FB5A6; --on-accent: #06231F; --teal: #2FB3A6; --teal-ink: #5FD3C6; --teal-soft: rgb(47 179 166 / .18);
   --red: #E0735F; --red-soft: rgb(224 115 95 / .15); --grey: rgb(160 166 174 / .5); --hol: #D9AC5E;
-  --present: #A9C6A2; --present-ink: #E5EEE3; --present-soft: #353D3B; --on-present: #121417;
+  --present: #A9C6A2; --present-ink: #E5EEE3; --present-soft: #353D3B; --present-fill: #5C7A57; --on-present: #FFFFFF;
   --amber: #E0A24E; --amber-soft: rgb(224 162 78 / .16);
   --toast-bg: #F7F3EA; --toast-ink: #231A13;
   --nav-bg: rgb(28 31 36 / .9);
@@ -122,7 +122,7 @@
 .sa-tap { display: grid; gap: var(--s2); text-align: left; width: 100%; min-height: 44px; }
 .sa-chip { display: inline-flex; align-items: center; gap: var(--s2); min-height: 28px; padding: 0 var(--s3); border-radius: var(--r-chip); font-size: var(--fs-12); font-weight: 500; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
 .sa-chip.ok { background: var(--teal-soft); color: var(--teal-ink); } .sa-chip.bad { background: var(--red-soft); color: var(--red); } .sa-chip.warn { background: var(--amber-soft); color: var(--amber); }
-.sa-chip.pres { background: var(--present-soft); color: var(--present-ink); }
+.sa-chip.pres { background: var(--present-fill); color: var(--on-present); }
 .sa-chip.dash { background: transparent; border: 1px dashed var(--line-strong); }
 
 /* present / absent pair */
@@ -137,10 +137,10 @@
 .sa-btn.block { width: 100%; }
 .sa-btn .tick { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid currentColor; display: grid; place-items: center; opacity: .8; transition: background var(--t-state) var(--ease), border-color var(--t-state) var(--ease); }
 .sa-btn .tick path { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset var(--t-state) var(--ease) 60ms; }
-.sa-btn.on-present { background: var(--present); border-color: var(--present); color: var(--on-present); }
+.sa-btn.on-present { background: var(--present-fill); border-color: var(--present-fill); color: var(--on-present); }
 .sa-btn.teal { background: var(--teal); border-color: var(--teal); color: #06231F; }
 .sa-btn.on-present .tick { background: var(--on-present); border-color: var(--on-present); opacity: 1; }
-.sa-btn.on-present .tick path { stroke-dashoffset: 0; stroke: var(--present); }
+.sa-btn.on-present .tick path { stroke-dashoffset: 0; stroke: var(--present-fill); }
 .sa-btn.on-absent { background: var(--red); border-color: var(--red); color: #fff; }
 .sa-btn .cross { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid currentColor; display: grid; place-items: center; opacity: .8; }
 .sa-btn .cross path { stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset var(--t-state) var(--ease) 60ms; }
@@ -320,7 +320,7 @@ label.sa-btn:has(.sa-file:focus-visible) { outline: 2px solid var(--teal); outli
 .sa-pa2 { grid-area: p; align-self: center; justify-self: end; display: flex; height: 36px; box-sizing: border-box; border: 1.5px solid rgb(128 118 100 / .4); border-radius: 999px; overflow: hidden; }
 .sa-pa2 button { width: 46px; height: 44px; margin: -4px 0; border: 0; background: transparent; font: 600 14px/1 var(--font-ui, 'Instrument Sans', sans-serif); color: #8a8378; }
 .sa-pa2 button + button { border-left: 1.5px solid rgb(128 118 100 / .4); }
-.sa-pa2 button.onp { background: var(--present); color: var(--on-present); } .sa-pa2 button.ona { background: #C06558; color: #fff; }
+.sa-pa2 button.onp { background: var(--present-fill); color: var(--on-present); } .sa-pa2 button.ona { background: #C06558; color: #fff; }
 dialog.sa-sheet { scrollbar-width: none; } dialog.sa-sheet::-webkit-scrollbar { display: none; }
 
 /* install */
