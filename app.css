@@ -95,6 +95,8 @@
 .sa-wave b { position: absolute; top: 6px; right: 0; width: 4px; height: 4px; border-radius: 50%; background: var(--c); }
 .sa-wave em { position: absolute; top: -3px; bottom: -3px; width: 1px; left: calc(var(--t) * 1%); background: var(--ink-3); }
 .sa-wave.ok { --c: var(--teal); } .sa-wave.low { --c: var(--red); }
+/* at 100% there is no empty track left, so the end dot has nothing to mark */
+.sa-wave.full b { display: none; }
 .sa-wave.sm { --wl: 15px; height: 12px; } .sa-wave.sm i { top: 2px; height: 8px; -webkit-mask-size: 15px 100%; mask-size: 15px 100%; } .sa-wave.sm::before { top: 4px; }
 .sa-wave.sm b { top: 4px; }
 @keyframes sa-wave { to { -webkit-mask-position: var(--wl, 20px) 0; mask-position: var(--wl, 20px) 0; } }
