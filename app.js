@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import { qrcode } from './qr.js';
-import { normCode, readPhoto } from './ocr.js';
+import { normCode, readPhoto, classCodeFor } from './ocr.js';
 import { SITE_URL } from './config.js';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -163,7 +163,7 @@ export function mount(root, storage, opts = {}) {
     const t = overall(); const p = L.pct(t.attended, t.conducted);
     const subs = subjects(); const day = ui.day; const isToday = day === todayFn();
     const lecs = L.lecturesOn(state, day).filter(l => subs.some(s => s.id === l.subjectId));
-    if (!subs.length) return `<div class="sa-view">${empty('Start with your subjects', (state.useWeekly ? 'Add subjects, then your weekly timetable. Data stays on this device.' : 'Add subjects, then mark attendance. Data stays on this device.'), `<div class="sa-wrapchips"><button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button></div>`)}</div>`;
+    if (!subs.length) return `<div class="sa-view">${empty('Start with your subjects', (state.useWeekly ? 'Add subjects, then your weekly timetable. Data stays on this device.' : 'Add subjects, then mark attendance. Data stays on this device.'), `<div class="sa-wrapchips"><button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button><label class="sa-btn">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>`)}</div>`;
     let upNext = '';
     if (!lecs.length) { for (let i = 1; i < 8; i++) { const d = L.addDays(day, i); const x = L.lecturesOn(state, d).filter(l => subs.some(s => s.id === l.subjectId)); if (x.length) { upNext = `<div class="sa-section"><div class="sa-h"><h2>Up next</h2><span class="small muted">${shortDate(d)}</span></div><div class="sa-rows">${x.map(l => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(subjName(l.subjectId))}<div class="sa-row-sub">${l.room ? esc(l.room) : 'Scheduled'}</div></div>${timeBlock(l)}</div></div>`).join('')}</div></div>`; break; } } }
     const verdict = (() => { if (t.conducted === 0) return '<span>No data yet</span>'; if (p >= state.target - 1e-9) return `<span>Safe to skip</span><b>${L.safeToSkip(t.attended, t.conducted, T())}</b>`; return `<span>Attend next</span><b>${fmtInf(L.mustAttend(t.attended, t.conducted, T()))}</b>`; })();
@@ -247,7 +247,7 @@ export function mount(root, storage, opts = {}) {
   function overlapSlot(dow, start, end, selfId, today) { return state.slots.find(x => x.id !== selfId && x.dow === dow && (x.to == null || x.to >= today) && x.start < end && start < x.end); }
   function vTimetable() {
     const subs = subjects(); const today = todayFn();
-    if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', (state.useWeekly ? 'A timetable assigns your subjects to weekly time slots.' : 'Add subjects first, then plan your days.'), '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
+    if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', (state.useWeekly ? 'A timetable assigns your subjects to weekly time slots.' : 'Add subjects first, then plan your days.'), `<div class="sa-wrapchips"><button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button><label class="sa-btn">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>`)</div>`;
     const nextDow = (dw, from) => { let d = from; while (L.dow(d) !== dw) d = L.addDays(d, 1); return d; };
     const active = d => { const nx = nextDow(d, today); return L.lecturesOn(state, nx).filter(l => subs.some(x => x.id === l.subjectId)).map(l => ({ ...l, nx })); };
     const tipSeen = k => { try { return !!(JSON.parse(localStorage.getItem('smartattend.tips') || '{}')[k]); } catch (_) { return false; } };
@@ -579,16 +579,37 @@ export function mount(root, storage, opts = {}) {
     return n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already there';
   }
   function focusErr() { requestAnimationFrame(() => { const e = root.querySelector('dialog [data-err]'); if (e) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); }
+  // A photo read when no subject is saved yet creates the subjects it names, so the sheet can be saved.
+  function autoSubjectsFromRows(rows) {
+    const made = [];
+    rows.forEach(row => {
+      if (row.subjectId) return;
+      const raw = String(row.code || '').trim();
+      const cls = L.SEM4_SUBJECTS.find(x => x[2] === classCodeFor(raw));
+      const code = cls ? cls[2] : ((raw.match(/^\d{2,3}/) || [])[0] || raw);
+      let sb = state.subjects.find(x => normCode(x.code) === normCode(code) && x.sem === state.sem);
+      if (!sb) {
+        const name = cls ? cls[0] : (raw.replace(/^\d{2,3}\s*/, '').replace(/^[-.:\s]+/, '').trim() || ('Subject ' + code));
+        sb = { id: L.uid(), name, shortName: cls ? cls[1] : '', code, faculty: '', credits: cls ? cls[3] : 0, sem: state.sem };
+        if (cls) { sb.maxInternal = cls[4]; sb.maxExternal = cls[5]; }
+        state.subjects.push(sb); made.push(name);
+        if (!gpaRowFor(name)) state.gpa.courses.push(planRowFor(name));
+      }
+      row.subjectId = sb.id; row.how = 'made';
+    });
+    return made;
+  }
   function startOcr(file, sh) {
     const key = file.name + '|' + file.size + '|' + file.lastModified; if (sh.ocrKey === key && sh.ocr && sh.ocr.state === 'reading') return; sh.ocrKey = key; const run = sh.ocrRun = (sh.ocrRun || 0) + 1;
     sh.ocr = { state: 'reading', pct: 0 }; const atD = sh.d; (sh.od || (sh.od = {}))[atD] = sh.ocr; render();
     readPhoto(file, subjects(), state.codeMap || {}, (st, p) => { if (ui.sheet === sh && sh.ocr && sh.ocr.state === 'reading') { const pct = Math.round(p * 100); if (pct !== sh.ocr.pct) { sh.ocr.pct = pct; render(); } } }).then(r => {
       if (ui.sheet !== sh || sh.ocrRun !== run) return;
       if (!r.rows.length) { sh.ocr = { state: 'done', msg: 'No lectures found in this photo. Add them by hand.' }; (sh.od || (sh.od = {}))[sh.d] = sh.ocr; render(); return; }
+      const madeSubs = state.subjects.length ? [] : autoSubjectsFromRows(r.rows);
       if (r.date && r.date !== sh.d) { const pd = sh.pd || (sh.pd = {}); if (atD in pd) { pd[r.date] = pd[atD]; delete pd[atD]; } sh.d = r.date; }
       sh.draft = r.rows.map(x => ({ subjectId: x.subjectId, start: x.start, end: x.end, code: x.code }));
       const un = r.rows.filter(x => !x.subjectId).length;
-      sh.ocr = { state: 'done', msg: `Read ${r.rows.length} lecture${r.rows.length === 1 ? '' : 's'}${r.date ? ' for ' + shortDate(r.date) : ', no date found'}.${un ? ' Pick the subject for ' + un + ' marked below.' : ''}${r.unreadable ? ' ' + r.unreadable + ' could not be read.' : ''} Check everything, then save.` }; (sh.od || (sh.od = {}))[sh.d] = sh.ocr;
+      sh.ocr = { state: 'done', msg: `Read ${r.rows.length} lecture${r.rows.length === 1 ? '' : 's'}${r.date ? ' for ' + shortDate(r.date) : ', no date found'}.${madeSubs.length ? ' Added ' + madeSubs.length + ' subject' + (madeSubs.length === 1 ? '' : 's') + ' from the sheet.' : ''}${un ? ' Pick the subject for ' + un + ' marked below.' : ''}${r.unreadable ? ' ' + r.unreadable + ' could not be read.' : ''} Check everything, then save.` }; (sh.od || (sh.od = {}))[sh.d] = sh.ocr;
       render();
     }).catch(() => { if (ui.sheet === sh) { sh.ocr = { state: 'done', msg: 'Could not read this photo. Reading needs internet the first time. Add lectures by hand.' }; (sh.od || (sh.od = {}))[sh.d] = sh.ocr; render(); } });
   }
