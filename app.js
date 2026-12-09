@@ -571,7 +571,9 @@ export function mount(root, storage, opts = {}) {
       const name = String(x && x.name || '').trim(); if (!name) return;
       const dup = have.some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(name));
       if (dup) return;
-      const sb = { id: L.uid(), name, shortName: String(x.shortName || ''), code: String(x.code || ''), faculty: '', credits: +x.credits || 0, sem: state.sem };
+      const sb = { id: L.uid(), name, shortName: String(x.shortName || ''), code: String(x.code || ''), faculty: String(x.faculty || ''), credits: +x.credits || 0, sem: state.sem };
+      if (+x.maxInternal > 0) sb.maxInternal = +x.maxInternal;
+      if (+x.maxExternal > 0) sb.maxExternal = +x.maxExternal;
       state.subjects.push(sb); have.push(sb); n++;
     });
     return n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already there';
