@@ -73,18 +73,19 @@ export const DEFAULT_GRADES = [
 ];
 const OLD_DEFAULT_GRADES = [['O', 10, 90], ['A+', 9, 80], ['A', 8, 70], ['B+', 7, 60], ['B', 6, 50], ['C', 5, 40], ['F', 0, 0]];
 export function gradeFor(grades, percent) {
+  if (percent === null || percent === undefined || !isFinite(percent)) return { label: '\u2013', point: 0, min: 0 };
   const g = [...grades].sort((a, b) => b.min - a.min);
   for (const x of g) if (percent >= x.min - EPS) return x;
   return g[g.length - 1];
 }
-export const coursePercent = (course, total) => (course.maxInternal + course.maxExternal === 0 ? 0 : (total / (course.maxInternal + course.maxExternal)) * 100);
+export const coursePercent = (course, total) => { const mi = +course.maxInternal || 0, me = +course.maxExternal || 0; return (mi + me === 0) ? null : (total / (mi + me)) * 100; };
 export function sgpa(courses, grades, pick) {
   // pick(course) -> total marks (internal + external)
   let cr = 0, pts = 0; const rows = [];
   for (const c of courses) {
-    const total = pick(c); const p = coursePercent(c, total); const g = gradeFor(grades, p);
+    const total = pick(c); const p = coursePercent(c, total); const g = gradeFor(grades, p); const cre = +c.credits || 0;
     rows.push({ id: c.id, total, percent: p, grade: g.label, point: g.point });
-    cr += c.credits; pts += c.credits * g.point;
+    cr += cre; pts += cre * g.point;
   }
   return { value: cr === 0 ? null : pts / cr, credits: cr, rows };
 }
