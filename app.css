@@ -114,6 +114,8 @@
 .sa-row-top.subj .sa-time { text-align: right; }
 .sa-time { font-family: var(--f-num); font-size: var(--fs-20); line-height: 1.1; white-space: nowrap; }
 .sa-time small { display: block; font-family: var(--f-ui); font-size: var(--fs-12); color: var(--ink-3); }
+/* the percent sign is small and muted, the same way the Today card sets it, so the number stays the loud part */
+.sa-time .sa-pc { font-size: var(--fs-12); color: var(--ink-3); margin-left: 2px; }
 .sa-tap { display: grid; gap: var(--s2); text-align: left; width: 100%; min-height: 44px; }
 .sa-chip { display: inline-flex; align-items: center; gap: var(--s2); min-height: 28px; padding: 0 var(--s3); border-radius: var(--r-chip); font-size: var(--fs-12); font-weight: 500; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
 .sa-chip.ok { background: var(--teal-soft); color: var(--teal-ink); } .sa-chip.bad { background: var(--red-soft); color: var(--red); } .sa-chip.warn { background: var(--amber-soft); color: var(--amber); }
