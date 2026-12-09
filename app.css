@@ -536,12 +536,12 @@ button.sa-chip[data-act=tipShow] { border: 0; font-family: inherit; cursor: poin
 .sa[data-theme="night"] .sa-prevtab .sa-del { color: #D69A91; }
 
 /* in-app confirm for deletes: centred dialog over a dimmed app, named thing, Cancel plus a red Delete */
-dialog.sa-sheet.sa-confirm { inset: 0; margin: auto; width: calc(100% - var(--s6)); max-width: 380px; height: fit-content; max-height: 88dvh; border-radius: var(--r-card); border: 1px solid var(--line-strong); padding: var(--s5) var(--s4); animation: sa-confirm-in var(--t-move) var(--ease); }
+dialog.sa-sheet.sa-confirm { inset: 0; margin: auto; width: calc(100% - var(--s6)); max-width: 380px; height: fit-content; max-height: 88dvh; background: var(--surface); border-radius: var(--r-card); border: 1px solid var(--line-strong); box-shadow: var(--shadow); padding: var(--s5) var(--s4); animation: sa-confirm-in var(--t-move) var(--ease); }
 dialog.sa-sheet.sa-confirm .grab { display: none; }
 @keyframes sa-confirm-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
 .sa-confirm h2 { margin-bottom: var(--s2); }
 .sa-confirm-msg { margin: 0 0 var(--s4); color: var(--ink-2); font-size: var(--fs-14); line-height: 1.45; }
 .sa-confirm-btns { display: flex; gap: var(--s2); justify-content: flex-end; }
 .sa-confirm-btns .sa-btn { min-width: 104px; padding: 0 var(--s3); }
-.sa-btn.dangerfill { background: var(--red); color: #fff; border-color: transparent; }
-.sa[data-theme="night"] .sa-btn.dangerfill { color: #201411; }
+.sa-btn.dangerfill { background: #B8695B; color: #fff; border-color: transparent; }
+.sa[data-theme="night"] .sa-btn.dangerfill { background: #D69A91; color: #201411; }
