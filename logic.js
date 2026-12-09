@@ -1,4 +1,4 @@
-// SmartAttend AI: pure logic. No DOM. Everything here is unit tested (see test.mjs).
+// SmartAttend: pure logic. No DOM. Everything here is unit tested (see test.mjs).
 export const EPS = 1e-9;
 export const pad = n => String(n).padStart(2, '0');
 export const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
