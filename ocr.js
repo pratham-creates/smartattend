@@ -46,6 +46,17 @@ const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) =>
 // The user's own short names for his subject codes, as he gave them (301 ITBC ... 307 Practical).
 // Photos that show only "LAB 1" to "LAB 5" mean 307.
 const SUBJECT_CODE = { ITBC: '301', FE: '302', DS: '303', OOPS: '304', OOP: '304', CN: '305', VAC: '306', PRACTICAL: '307' };
+// Short forms students write in the subject column. These map to the Semester 4 class codes,
+// and only when exactly one saved subject carries that code.
+const ALIAS = {
+  NET: '403', CNET: '403', DOTNET: '403', CSHARP: '403', CSNET: '403',
+  SEC: '406', SEC4: '406', JS: '406', JAVASCRIPT: '406', WDJ: '406', WEBD: '406',
+  RDBMS: '404', DBMS: '404', NOSQL: '404',
+  IOT: '402', ESIOT: '402', ES: '402', EMBEDDED: '402', FES: '402',
+  ITBC: '401', ITBC2: '401', ITBCII: '401', BUSINESSCOMMUNICATION: '401',
+  PRACTICAL: '405', PRAC: '405', PR4: '405', LAB4: '405',
+  VAC: '407', VAC4: '407',
+};
 export const subjectCodeFor = code => { const n = normCode(code); if (SUBJECT_CODE[n]) return SUBJECT_CODE[n]; if (/^LAB\s*[-\s]?\d?\b/i.test((code || '').trim()) ) return '307'; return ''; };
 
 // Find the subject from the letters only: saved match, short name, initials, or a close spelling.
@@ -53,6 +64,7 @@ export const subjectCodeFor = code => { const n = normCode(code); if (SUBJECT_CO
 export function matchSubject(code, subjects, codeMap = {}) {
   const n = normCode(code); if (!n) return '';
   if (codeMap[n] && subjects.some(s => s.id === codeMap[n])) return codeMap[n];
+  const al = ALIAS[n]; if (al) { const hit = subjects.filter(s => normCode(s.code) === al); if (hit.length === 1) return hit[0].id; }
   const sc = subjectCodeFor(code); if (sc) { const hit = subjects.filter(s => normCode(s.code) === sc); if (hit.length === 1) return hit[0].id; }
   const lead = (n.match(/^\d{2,3}/) || [])[0];
   if (lead) { const hit = subjects.filter(s => normCode(s.code) === lead); if (hit.length === 1) return hit[0].id; }
