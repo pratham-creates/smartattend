@@ -26,7 +26,7 @@ const MARK_SRC = { paper: 'icons/mark-oxblood.svg', night: 'icons/mark-dark.svg'
 const mkImg = (src, sz, cls) => '<img class="sa-mark-img ' + cls + '" src="' + src + '" width="' + sz + '" height="' + sz + '" alt="" decoding="sync" style="width:' + sz + 'px;height:' + sz + 'px">';
 const mkMark = (sz, th) => mkImg(MARK_SRC[th] || MARK_SRC.paper, sz, 'sa-mark-on');
 const MARK_HDR = mkImg(MARK_SRC.paper, 32, 'sa-mark-light') + mkImg(MARK_SRC.night, 32, 'sa-mark-dark');
-const MARK_SPLASH = (th) => mkMark(144, th);
+const MARK_SPLASH = () => mkMark(144, 'paper');
 const tick = '<span class="tick"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
 const cross = '<span class="cross"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>';
 const n1 = L.fmtPct;
@@ -132,7 +132,7 @@ export function mount(root, storage, opts = {}) {
     if (p >= state.target - 1e-9) { const k = L.safeToSkip(a, c, T()); return k > 0 ? { chip: `<span class="sa-chip ok">Safe to skip ${k}</span>`, text: `You can miss ${k} more and stay at ${state.target}%.` } : { chip: '<span class="sa-chip warn">Can\'t skip any</span>', text: `Right on the line. Miss one and you drop under ${state.target}%.` }; }
     const m = L.mustAttend(a, c, T()); return { chip: `<span class="sa-chip bad">Attend next ${fmtInf(m)}</span>`, text: `Attend the next ${fmtInf(m)} in a row to reach ${state.target}%.` };
   };
-  const statusChip = st => ({ present: '<span class="sa-chip ok">Present</span>', absent: '<span class="sa-chip bad">Absent</span>', cancelled: '<span class="sa-chip">Cancelled</span>', holiday: '<span class="sa-chip">Holiday</span>' }[st] || '<span class="sa-chip dash">Not marked</span>');
+  const statusChip = st => ({ present: '<span class="sa-chip pres">Present</span>', absent: '<span class="sa-chip bad">Absent</span>', cancelled: '<span class="sa-chip">Cancelled</span>', holiday: '<span class="sa-chip">Holiday</span>' }[st] || '<span class="sa-chip dash">Not marked</span>');
   const seg = (name, items, cur, key = 'pressed', cls = '') => `<div class="sa-seg ${cls}" data-pill="${name}" role="group">${items.map(([v, l]) => `<button type="button" data-act="${name}" data-v="${v}" ${key === 'pressed' ? `aria-pressed="${cur == v}"` : `aria-current="${cur == v}"`}>${l}</button>`).join('')}<span class="pill"></span></div>`;
   const field = (label, html) => `<div class="sa-field"><label>${label}</label>${html}</div>`;
   const input = (name, val, extra = '') => `<input class="sa-input" name="${name}" value="${esc(val ?? '')}" ${extra}>`;
