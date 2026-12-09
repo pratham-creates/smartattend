@@ -545,3 +545,27 @@ dialog.sa-sheet.sa-confirm .grab { display: none; }
 .sa-confirm-btns .sa-btn { min-width: 104px; padding: 0 var(--s3); }
 .sa-btn.dangerfill { background: #B8695B; color: #fff; border-color: transparent; }
 .sa[data-theme="night"] .sa-btn.dangerfill { background: #D69A91; color: #201411; }
+
+/* collapsed About block: one summary line, everything else behind How it works */
+.sa-about details.sa-how { margin-top: var(--s5); padding: 0 var(--s4); }
+.sa-about details.sa-how > summary { font-weight: 600; }
+.sa-about details.sa-how > .sa-how-in { padding-bottom: var(--s4); }
+.sa-about details.sa-how .sa-faq { margin-top: var(--s2); }
+.sa-about details.sa-how > .sa-how-in > section:first-child > h3:first-child { margin-top: var(--s2); }
+
+/* formula block in the About FAQ */
+.sa-about .sa-fx-legend { padding: 0 0 var(--s2) !important; margin: 0 !important; color: var(--ink-3); font-size: var(--fs-13); }
+.sa-about .sa-fx { margin: 0 0 var(--s3); padding: var(--s3); background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r-inner); overflow-x: auto; }
+.sa-about .sa-fx code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.75; color: var(--ink); white-space: pre; display: block; text-align: center; }
+.sa-about .sa-fx-note { padding: 0 !important; margin: 0 !important; color: var(--ink-3); font-size: var(--fs-13); line-height: 1.5; }
+
+/* confirm dialog styled like the walkthrough tip: navy in light, cream in dark, red Delete */
+dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; background: #35415A; color: #F7F3EA; border: 0; border-radius: 16px; box-shadow: 0 10px 30px rgba(20, 14, 8, .22); padding: var(--s3) 16px; }
+.sa[data-theme="night"] dialog.sa-sheet.sa-confirm { background: #F7F3EA; color: #35415A; }
+.sa-confirm h2 { font-size: 13.5px; line-height: 1.45; font-weight: 700; letter-spacing: 0; margin: 0 0 4px; color: inherit; }
+.sa-confirm .sa-confirm-msg { margin: 0; color: inherit; opacity: .86; font-size: 13.5px; line-height: 1.45; }
+.sa-confirm .sa-confirm-btns { display: flex; gap: var(--s4); justify-content: space-between; margin-top: 8px; }
+.sa-confirm .sa-confirm-btns .sa-btn { min-width: 0; min-height: 32px; padding: var(--s2) 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; font-weight: 700; font-size: 12.5px; opacity: 1; }
+.sa-confirm .sa-confirm-btns .sa-btn[data-act="confirmNo"] { opacity: .75; }
+.sa-confirm .sa-confirm-btns .sa-btn.dangerfill { background: none; border: 0; color: #D9A198; }
+.sa[data-theme="night"] .sa-confirm .sa-confirm-btns .sa-btn.dangerfill { background: none; border: 0; color: #B2402D; }
