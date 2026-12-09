@@ -366,7 +366,7 @@ export function mount(root, storage, opts = {}) {
         <button class="sa-btn primary block" type="submit">Save settings</button></form></div>
       ${sec('rule', 'Attendance to marks rule', 'Max ' + state.rule.max + ' marks \u00b7 minimum ' + state.rule.minElig + '%', `<p class="small muted" style="margin-bottom:var(--s3)">${state.rule.slabs.length} slabs. Individual subjects can override it in Plan.</p><button class="sa-btn sm" data-act="sheet" data-t="rule" data-sid="">${ic('edit', 18)}Edit rule</button>`)}
       ${sec('backup', 'Backup and restore', 'Download, export or restore your data', `<div class="sa-form">
-        <p class="small muted">Your data lives only in this browser. Download a backup to move it or keep it safe.</p>
+        <p class="small muted">Your data lives only in this browser. Download a backup to move it or keep it safe. The backup file carries your timetable photos; the text version does not.</p>
         <div class="sa-wrapchips"><button class="sa-btn" data-act="exportJson">Download backup</button><button class="sa-btn" data-act="exportCsv">Export attendance CSV</button><button class="sa-btn ghost" data-act="showBackup">${ui.backupText ? 'Hide' : 'Show'} backup text</button></div>
         ${ui.backupText ? `<textarea class="sa-input" readonly aria-label="Backup text">${esc(JSON.stringify(state))}</textarea>` : ''}
         <div class="sa-field"><label for="restore-file">Restore from a backup file</label><input id="restore-file" class="sa-input" style="padding-top:var(--s3)" type="file" accept="application/json,.json" data-in="restoreFile"></div>
@@ -485,9 +485,55 @@ export function mount(root, storage, opts = {}) {
   /* ---------- actions ---------- */
   const find = k => { const [date] = k.split('|'); const l = L.lecturesOn(state, date).find(x => x.key === k); const r = state.records[k]; return l || (r ? { key: k, date: r.date, slotId: r.slotId, subjectId: r.subjectId, start: r.start, end: r.end, room: r.room } : null); };
   function download(name, text, type) { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('Download started. Or use Show backup text.'); } catch (e) { toast('Downloads blocked. Use Show backup text.'); } }
+  /* ---------- backup with photos ---------- */
+  // Day photos live in IndexedDB, not in the JSON state. The file backup carries them as
+  // downscaled data URLs so a restore on a fresh origin gets working images back.
+  // Stored photos are already resized to 1400px by processPhoto; only oversized
+  // ones (from older builds) get re-encoded, so a normal photo keeps its quality.
+  const PHOTO_MAX = 1400, PHOTO_Q = 0.72;
+  function shrinkPhoto(url) {
+    return new Promise(res => {
+      const img = new Image();
+      img.onload = () => { try {
+        const sc = Math.min(1, PHOTO_MAX / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/jpeg', PHOTO_Q));
+      } catch (e) { res(url); } };
+      img.onerror = () => res(url);
+      img.src = url;
+    });
+  }
+  async function backupPayload() {
+    const out = JSON.parse(JSON.stringify(state));
+    const ds = Object.keys(state.days || {}).filter(d => state.days[d] && state.days[d].photo);
+    if (ds.length) {
+      const pics = {};
+      for (const d of ds) {
+        try { const u = await photos.get(d); if (u) pics[d] = u.length > 600000 ? await shrinkPhoto(u) : u; } catch (e) { /* skip a broken photo */ }
+      }
+      if (Object.keys(pics).length) out.photos = pics;
+    }
+    return out;
+  }
+  async function restorePhotos(o) {
+    if (!o || !o.photos || typeof o.photos !== 'object') return 0;
+    let n = 0;
+    for (const [d, u] of Object.entries(o.photos)) {
+      if (typeof u !== 'string' || !u.startsWith('data:image/')) continue;
+      try {
+        await photos.put(d, u);
+        pcache[d] = u;
+        state.days = state.days || {}; state.days[d] = state.days[d] || {}; state.days[d].photo = true;
+        n++;
+      } catch (e) { /* skip a photo that will not store */ }
+    }
+    return n;
+  }
   const blankCourse = () => ({ id: L.uid(), name: '', credits: 3, maxInternal: 40, maxExternal: 60, expInternal: 30, expExternal: 40, minInternal: 24, minExternal: 24, maxExpInternal: 36, maxExpExternal: 54 });
 
-  function onClick(e) {
+  async function onClick(e) {
     const sb = e.target.closest('button[type=submit]'); if (sb && sb.form && sb.form.matches('[data-form]')) { e.preventDefault(); const f = sb.form; if (!f.checkValidity()) { f.reportValidity(); return; } onSubmit({ target: f, preventDefault() {} }); return; }
     const el = e.target.closest('[data-act]'); if (!el) { if (ui.fab && !e.target.closest('.sa-fab-wrap')) setFab(false); return; }
     const a = el.dataset.act, v = el.dataset.v;
@@ -545,10 +591,10 @@ export function mount(root, storage, opts = {}) {
       case 'saveScenario': { const cs = state.gpa.courses; if (!cs.length) { toast('Add a subject first'); break; } const nm = `Scenario ${state.gpa.scenarios.length + 1}`; if (ui.gpaMode === 1) { const r = L.sgpaExpected(cs, state.grades); state.gpa.scenarios.push({ id: L.uid(), name: nm, mode: 1, v: r.value || 0 }); } else { const r = L.sgpaRange(cs, state.grades); state.gpa.scenarios.push({ id: L.uid(), name: nm, mode: 2, low: r.low.value || 0, high: r.high.value || 0 }); } done(); break; }
       case 'delScenario': state.gpa.scenarios = state.gpa.scenarios.filter(s => s.id !== el.dataset.id); done(); break;
       case 'delPrev': { const pv = state.gpa.prev.find(x => x.id === el.dataset.id); if (!pv) break; ui.sheet = { t: 'confirm', title: 'Delete this semester?', msg: (pv.name || 'This semester') + ', SGPA ' + (+pv.sgpa || 0).toFixed(2) + ' and ' + pv.credits + ' credits, is removed from your CGPA.', act: 'delPrev', id: pv.id }; ui.fab = false; render(); break; }
-      case 'exportJson': download('smartattend-backup.json', JSON.stringify(state, null, 2), 'application/json'); break;
+      case 'exportJson': { const payload = await backupPayload(); download('smartattend-backup.json', JSON.stringify(payload, null, 2), 'application/json'); break; }
       case 'exportCsv': download('smartattend-attendance.csv', L.toCSV(state), 'text/csv'); break;
       case 'showBackup': ui.backupText = !ui.backupText; render(); break;
-      case 'restoreText': { const ta = root.querySelector('#restore-text'); const txt = ta ? ta.value.trim() : ''; if (ui.confirm !== 'restore') { if (!txt) { toast('Paste backup text first'); break; } ui.confirm = 'restore'; ui._rt = txt; render(); const t2 = root.querySelector('#restore-text'); if (t2) t2.value = txt; break; } try { const o = JSON.parse(ui._rt || txt); if (o && o.addSubjectsOnly === true) { ui.confirm = null; toast(addSubjectsFrom(o)); done(); break; } state = L.migrate(o); ui.confirm = null; toast('Backup restored'); done(); } catch (err) { ui.confirm = null; toast('That is not a valid backup'); render(); } break; }
+      case 'restoreText': { const ta = root.querySelector('#restore-text'); const txt = ta ? ta.value.trim() : ''; if (ui.confirm !== 'restore') { if (!txt) { toast('Paste backup text first'); break; } ui.confirm = 'restore'; ui._rt = txt; render(); const t2 = root.querySelector('#restore-text'); if (t2) t2.value = txt; break; } try { const o = JSON.parse(ui._rt || txt); if (o && o.addSubjectsOnly === true) { ui.confirm = null; toast(addSubjectsFrom(o)); done(); break; } state = L.migrate(o); const np = await restorePhotos(o); ui.confirm = null; toast(np ? `Backup restored, ${np} photo${np > 1 ? 's' : ''}` : 'Backup restored'); done(); } catch (err) { ui.confirm = null; toast('That is not a valid backup'); render(); } break; }
     }
   }
   function onInput(e) {
@@ -571,7 +617,7 @@ export function mount(root, storage, opts = {}) {
     if (k.startsWith('calc.')) { const key = k.slice(5); ui.calc[key] = el.value; if (key === 'subj') { render(); return; } const o = root.querySelector('#calc-out'); if (!o) return; if (key === 'remain' || key === 'p' || key === 'q') { const tmp = document.createElement('div'); tmp.innerHTML = calcOut(); ['#sim-note', '#ach-note'].forEach(sel => { const live = o.querySelector(sel); const fresh = tmp.querySelector(sel); if (live && fresh) live.innerHTML = fresh.innerHTML; }); return; } o.innerHTML = calcOut(); return; }
     if (k === 'marksSubj') { ui.marksSubj = el.value; render(); return; }
     if (k.startsWith('course:')) { const [, id, key] = k.split(':'); const c = state.gpa.courses.find(x => x.id === id); if (!c) return; c[key] = key === 'name' ? el.value : (el.value === '' ? '' : +el.value); save(); const o = root.querySelector('#gpa-out'); if (o) o.innerHTML = gpaResults(); if (ui.gpaMode === 1) { const row = el.closest('.sa-row'); const pv = row && row.querySelector('.gpa-prev'); if (pv) { const tot = (+c.expInternal || 0) + (+c.expExternal || 0); const mx = (+c.maxInternal || 0) + (+c.maxExternal || 0); if (tot > 0 && mx > 0) { const gr = L.gradeFor(state.grades, L.coursePercent(c, tot)); pv.innerHTML = `<span class="sa-chip">${tot} / ${mx} \u00b7 ${gr.label} \u00b7 ${gr.point}</span>`; } else pv.innerHTML = ''; } } return; }
-    if (k === 'restoreFile') { const f = el.files && el.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { const o = JSON.parse(rd.result); if (o && o.addSubjectsOnly === true) { toast(addSubjectsFrom(o)); save(); render(); return; } state = L.migrate(o); toast('Backup restored'); save(); render(); } catch (err) { toast('That file is not a valid backup'); } }; rd.readAsText(f); }
+    if (k === 'restoreFile') { const f = el.files && el.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = async () => { try { const o = JSON.parse(rd.result); if (o && o.addSubjectsOnly === true) { toast(addSubjectsFrom(o)); save(); render(); return; } state = L.migrate(o); const np = await restorePhotos(o); toast(np ? `Backup restored, ${np} photo${np > 1 ? 's' : ''}` : 'Backup restored'); save(); render(); } catch (err) { toast('That file is not a valid backup'); } }; rd.readAsText(f); }
   }
   // A file marked addSubjectsOnly only adds the subjects it lists. Nothing that is already saved is changed or removed.
   function addSubjectsFrom(o) {
