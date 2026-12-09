@@ -31,7 +31,7 @@ const tick = '<span class="tick"><svg viewBox="0 0 24 24" width="16" height="16"
 const cross = '<span class="cross"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>';
 const n1 = L.fmtPct;
 const fmtInf = v => (v === Infinity ? 'Not reachable' : String(v));
-const t12 = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${L.pad(m)} ${h < 12 ? 'am' : 'pm'}`; };
+const t12 = t => { if (!t) return ''; const [h, m] = String(t).split(':').map(Number); if (!(h >= 0 && h <= 23) || !(m >= 0 && m <= 59)) return String(t); return `${L.pad(h)}:${L.pad(m)}`; };
 const dmy = d => !d ? '' : d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
 const longDate = d => `${DAYS_LONG[L.dow(d)]}, ${dmy(d)}`;
 const shortDate = d => dmy(d);
