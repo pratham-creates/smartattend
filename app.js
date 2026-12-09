@@ -530,7 +530,7 @@ export function mount(root, storage, opts = {}) {
       case 'installHide': state.installHide = true; done(); break;
       case 'qrDownload': { const svg = root.querySelector('.sa-qr'); if (svg) download('smartattend-qr.svg', new XMLSerializer().serializeToString(svg).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" '), 'image/svg+xml'); break; }
       case 'closeSheet': ui.sheet = null; render(); break;
-      case 'wipe': if (ui.confirm === 'wipe') { state = L.newUserState(); ui.confirm = null; ui.tab = 'today'; toast('All data erased'); done(); } else { ui.confirm = 'wipe'; render(); } break;
+      case 'wipe': if (ui.confirm === 'wipe') { state = L.blankState(); ui.confirm = null; ui.tab = 'today'; toast('All data erased'); done(); } else { ui.confirm = 'wipe'; render(); } break;
       case 'addCourse': state.gpa.courses.push(blankCourse()); done(); break;
       case 'delCourse': { const c = state.gpa.courses.find(x => x.id === el.dataset.id); if (!c) break; const tot = (+c.expInternal || 0) + (+c.expExternal || 0); const max = (+c.maxInternal || 0) + (+c.maxExternal || 0); ui.sheet = { t: 'confirm', title: 'Delete this row?', msg: ((c.name || '').trim() || 'This row') + ' is removed from the plan.' + (tot > 0 ? ' It has marks typed in: ' + tot + (max ? ' of ' + max : '') + '.' : ''), act: 'delCourse', id: c.id }; ui.fab = false; render(); break; }
       case 'importCourses': state.gpa.courses = subjects().map(s => ({ ...blankCourse(), name: s.name, credits: +s.credits || 3, maxInternal: +s.maxInternal || 40, maxExternal: +s.maxExternal || 60, expInternal: 0, expExternal: 0 })); done(); break;
