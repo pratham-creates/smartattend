@@ -514,5 +514,5 @@ button.sa-chip[data-act=tipShow] { border: 0; font-family: inherit; cursor: poin
   background: linear-gradient(var(--surface), var(--surface)) padding-box,
               conic-gradient(from 200deg in oklch, #F0503C 0%, color-mix(in oklch, #F0503C 55%, white) 35%, #F0503C 70%, color-mix(in oklch, #F0503C 60%, black) 100%) border-box; }
 .sa-hero:has(.sa-wave.low) .sa-big { color: var(--ink); }
-.sa-hero:has(.sa-wave.low) .sa-verdict b { color: #E6E8EB; }
+.sa[data-theme="night"] .sa-hero:has(.sa-wave.low) .sa-verdict b { color: #E6E8EB; }
 .sa-hero:has(.sa-wave.low) .sa-wave.low { --c: #F0503C; }
