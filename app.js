@@ -424,7 +424,7 @@ export function mount(root, storage, opts = {}) {
   // so both are kept on the app's own canvas colour for the theme in use.
   function paintChrome(th) {
     const night = th === 'night';
-    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', night ? '#121417' : '#4A2F23');
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', night ? '#121417' : '#4A2F23'));
     const h = document.documentElement; if (h) h.style.backgroundColor = night ? '#121417' : '';
     if (document.body) document.body.style.backgroundColor = night ? '#121417' : '';
   }
