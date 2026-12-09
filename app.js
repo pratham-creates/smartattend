@@ -33,7 +33,7 @@ const n1 = L.fmtPct;
 const fmtInf = v => (v === Infinity ? 'Not reachable' : String(v));
 const t12 = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${L.pad(m)} ${h < 12 ? 'am' : 'pm'}`; };
 const dmy = d => !d ? '' : d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
-const longDate = d => `${DAYS_LONG[L.dow(d)]}, ${dmy(d)}`;
+const longDate = d => `${DAYS[L.dow(d)]}, ${dmy(d)}`;
 const shortDate = d => dmy(d);
 
 // Shrink a picked or shared photo so it stays small enough to keep on the device.
