@@ -534,3 +534,12 @@ button.sa-chip[data-act=tipShow] { border: 0; font-family: inherit; cursor: poin
 .sa-course-foot .sa-del, .sa-prevtab .sa-del { color: #B8695B; }
 .sa[data-theme="night"] .sa-course-foot .sa-del { color: #C57F76; }
 .sa[data-theme="night"] .sa-prevtab .sa-del { color: #D69A91; }
+
+/* in-app confirm for deletes: same sheet, compact, named thing, Cancel plus a red Delete */
+dialog.sa-sheet.sa-confirm { padding: var(--s4) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); }
+.sa-confirm h2 { margin-bottom: var(--s2); }
+.sa-confirm-msg { margin: 0 0 var(--s4); color: var(--ink-2); font-size: var(--fs-14); line-height: 1.45; }
+.sa-confirm-btns { display: flex; gap: var(--s2); justify-content: flex-end; }
+.sa-confirm-btns .sa-btn { min-width: 104px; padding: 0 var(--s3); }
+.sa-btn.dangerfill { background: var(--red); color: #fff; border-color: transparent; }
+.sa[data-theme="night"] .sa-btn.dangerfill { color: #201411; }
