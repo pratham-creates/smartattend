@@ -247,7 +247,7 @@ export function mount(root, storage, opts = {}) {
   function overlapSlot(dow, start, end, selfId, today) { return state.slots.find(x => x.id !== selfId && x.dow === dow && (x.to == null || x.to >= today) && x.start < end && start < x.end); }
   function vTimetable() {
     const subs = subjects(); const today = todayFn();
-    if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', (state.useWeekly ? 'A timetable assigns your subjects to weekly time slots.' : 'Add subjects first, then plan your days.'), `<div class="sa-wrapchips"><button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button><label class="sa-btn">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>`)</div>`;
+    if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', (state.useWeekly ? 'A timetable assigns your subjects to weekly time slots.' : 'Add subjects first, then plan your days.'), `<div class="sa-wrapchips"><button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button><label class="sa-btn">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>`)}</div>`;
     const nextDow = (dw, from) => { let d = from; while (L.dow(d) !== dw) d = L.addDays(d, 1); return d; };
     const active = d => { const nx = nextDow(d, today); return L.lecturesOn(state, nx).filter(l => subs.some(x => x.id === l.subjectId)).map(l => ({ ...l, nx })); };
     const tipSeen = k => { try { return !!(JSON.parse(localStorage.getItem('smartattend.tips') || '{}')[k]); } catch (_) { return false; } };
