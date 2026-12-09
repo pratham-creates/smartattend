@@ -6,12 +6,19 @@ const fixDigits = s => s.split('').map(c => CONF[c] ?? c).join('');
 
 export const normCode = c => (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-// 12-hour times without am or pm: 8 to 11 are morning, 12 and 1 to 7 are afternoon.
-function to24(h, m) {
+// Times are stored 24-hour. Sheets print either form:
+// 24-hour (13:20) when any hour on the sheet is over 12, otherwise 12-hour, where 8 to 11 are
+// morning and 12 and 1 to 7 are afternoon unless the line says am or pm.
+const pad2 = n => String(n).padStart(2, '0');
+function to24(h, m, mode, pm, am) {
   h = +h; m = +m;
-  if (!(h >= 1 && h <= 12) || !(m >= 0 && m < 60)) return null;
-  if (h >= 1 && h <= 7) h += 12;
-  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  if (!(m >= 0 && m < 60)) return null;
+  if (mode === 'h24') { if (!(h >= 0 && h <= 23)) return null; return pad2(h) + ':' + pad2(m); }
+  if (!(h >= 1 && h <= 12)) return null;
+  if (pm) { if (h < 12) h += 12; }
+  else if (am) { if (h === 12) h = 0; }
+  else if (h >= 1 && h <= 7) h += 12;
+  return pad2(h) + ':' + pad2(m);
 }
 
 const RANGE = /(\d{1,2})\s*[:.;]\s*([0-9OoDlI(%|SsB]{2})\s*(?:to|t0|[-\u2013\u2014])?\s*0?\s*(\d{1,2})\s*[:.;]\s*([0-9OoDlI(%|SsB]{2})\s*(.*)$/i;
@@ -47,6 +54,8 @@ export function matchSubject(code, subjects, codeMap = {}) {
   const n = normCode(code); if (!n) return '';
   if (codeMap[n] && subjects.some(s => s.id === codeMap[n])) return codeMap[n];
   const sc = subjectCodeFor(code); if (sc) { const hit = subjects.filter(s => normCode(s.code) === sc); if (hit.length === 1) return hit[0].id; }
+  const lead = (n.match(/^\d{2,3}/) || [])[0];
+  if (lead) { const hit = subjects.filter(s => normCode(s.code) === lead); if (hit.length === 1) return hit[0].id; }
   const base = normCode(code.replace(/\(.*?\)/g, ''));
   const score = s => {
     let best = 0;
@@ -70,17 +79,31 @@ export function matchSlot(row, weekly) {
 
 // Turn the text into a date and lecture rows.
 export function parseTimetable(text, subjects = [], codeMap = {}) {
-  let date = null; const rows = [];
+  let date = null; const raw = [];
   for (const line0 of (text || '').split(/\n/)) {
     const line = line0.replace(/[\u00a2\u00a3\u20ac]/g, '').replace(/[\\$&*^~]/g, ' ').replace(/(\d)\s*[:.;]\s*(\S{1,2})\s*\/\s*(?=to|t0)/gi, '$1:$2 ');
-    const m = line.match(RANGE);
+    // am and pm are dropped from the line so the two times read, then put back per time.
+    const marks = [];
+    const plain = line.replace(/\b([ap])\.?\s?m\.?\b/gi, (t0, ap, off) => { marks.push({ ap: ap.toLowerCase(), at: off }); return ' '; });
+    const m = plain.match(RANGE);
     if (m) {
-      const code = cleanCode(m[5]);
-      rows.push({ start: to24(m[1], fixDigits(m[2])), end: to24(m[3], fixDigits(m[4])), code, free: code === '-' });
+      const tail = m[5] || '';
+      const code = cleanCode(tail);
+      const half = plain.length / 2;
+      let startMark = null, endMark = null;
+      if (marks.length >= 2) { startMark = marks[0]; endMark = marks[1]; }
+      else if (marks.length === 1) { if (marks[0].at > half) endMark = marks[0]; else startMark = marks[0]; }
+      raw.push({ h1: m[1], m1: fixDigits(m[2]), h2: m[3], m2: fixDigits(m[4]),
+        pm: (startMark && startMark.ap === 'p'), am: (startMark && startMark.ap === 'a'),
+        pm2: (endMark && endMark.ap === 'p'), am2: (endMark && endMark.ap === 'a'),
+        code, free: code === '-' });
       continue;
     }
     if (!date) { const d = line.match(DATE); if (d) { const dd = +d[1], mm = +d[2], yy = +d[3]; const t = new Date(Date.UTC(yy, mm - 1, dd)); if (mm >= 1 && mm <= 12 && t.getUTCDate() === dd) date = `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`; } }
   }
+  // One form for the whole photo: a sheet with 13:00 or 14:10 on it is printed 24-hour.
+  const mode = raw.some(r => +r.h1 > 12 || +r.h2 > 12 || +r.h1 === 0 || +r.h2 === 0) ? 'h24' : 'h12';
+  const rows = raw.map(r => ({ ...r, start: to24(r.h1, r.m1, mode, r.pm, r.am), end: to24(r.h2, r.m2, mode, r.pm2, r.am2) }));
   // A start time that could not be read: the lecture usually starts when the one before it ended.
   rows.forEach((r, i) => { if (!r.start && i > 0 && rows[i - 1].end) { r.start = rows[i - 1].end; r.guess = true; } });
   const ok = r => !r.free && r.code && r.start && r.end && r.end > r.start;
