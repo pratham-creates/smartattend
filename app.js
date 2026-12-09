@@ -163,7 +163,7 @@ export function mount(root, storage, opts = {}) {
     const t = overall(); const p = L.pct(t.attended, t.conducted);
     const subs = subjects(); const day = ui.day; const isToday = day === todayFn();
     const lecs = L.lecturesOn(state, day).filter(l => subs.some(s => s.id === l.subjectId));
-    if (!subs.length) return `<div class="sa-view">${empty('Start with your subjects', (state.useWeekly ? 'Add subjects, then your weekly timetable. Data stays on this device.' : 'Add subjects, then mark attendance. Data stays on this device.'), `<div class="sa-wrapchips"><button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button><button class="sa-btn" data-act="sample">Load sample data</button></div>`)}</div>`;
+    if (!subs.length) return `<div class="sa-view">${empty('Start with your subjects', (state.useWeekly ? 'Add subjects, then your weekly timetable. Data stays on this device.' : 'Add subjects, then mark attendance. Data stays on this device.'), `<div class="sa-wrapchips"><button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button></div>`)}</div>`;
     let upNext = '';
     if (!lecs.length) { for (let i = 1; i < 8; i++) { const d = L.addDays(day, i); const x = L.lecturesOn(state, d).filter(l => subs.some(s => s.id === l.subjectId)); if (x.length) { upNext = `<div class="sa-section"><div class="sa-h"><h2>Up next</h2><span class="small muted">${shortDate(d)}</span></div><div class="sa-rows">${x.map(l => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(subjName(l.subjectId))}<div class="sa-row-sub">${l.room ? esc(l.room) : 'Scheduled'}</div></div>${timeBlock(l)}</div></div>`).join('')}</div></div>`; break; } } }
     const verdict = (() => { if (t.conducted === 0) return '<span>No data yet</span>'; if (p >= state.target - 1e-9) return `<span>Safe to skip</span><b>${L.safeToSkip(t.attended, t.conducted, T())}</b>`; return `<span>Attend next</span><b>${fmtInf(L.mustAttend(t.attended, t.conducted, T()))}</b>`; })();
@@ -372,7 +372,7 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-field"><label for="restore-file">Restore from a backup file</label><input id="restore-file" class="sa-input" style="padding-top:var(--s3)" type="file" accept="application/json,.json" data-in="restoreFile"></div>
         <div class="sa-field"><label for="restore-text">Or paste backup text</label><textarea id="restore-text" class="sa-input" placeholder="Paste backup JSON here"></textarea></div>
         <button class="sa-btn" data-act="restoreText">${ui.confirm === 'restore' ? 'Tap again to replace all data' : 'Restore from pasted text'}</button></div>`)}
-      ${sec('data', 'Sample data and erase', 'Try sample data, or erase everything', `<div class="sa-wrapchips"><button class="sa-btn" data-act="sample">Load sample data</button><button class="sa-btn danger" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase all data'}</button></div>`)}</div>`;
+      ${sec('data', 'Erase data', 'Erase everything on this device', `<div class="sa-wrapchips"><button class="sa-btn danger" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase all data'}</button></div>`)}</div>`;
   }
 
   /* sheets */
@@ -476,22 +476,6 @@ export function mount(root, storage, opts = {}) {
 
   /* ---------- actions ---------- */
   const find = k => { const [date] = k.split('|'); const l = L.lecturesOn(state, date).find(x => x.key === k); const r = state.records[k]; return l || (r ? { key: k, date: r.date, slotId: r.slotId, subjectId: r.subjectId, start: r.start, end: r.end, room: r.room } : null); };
-  function sample() {
-    const b = L.blankState(); const today = todayFn(); const sem = b.semesters[0];
-    const mk = (name, code, cr, fac) => ({ id: L.uid(), name, code, credits: cr, faculty: fac, sem: sem.id });
-    const ds = mk('Data Structures', 'CS201', 4, 'Dr. Mehta'), la = mk('Linear Algebra', 'MA202', 4, 'Prof. Iyer'), dl = mk('Digital Logic', 'EC203', 3, 'Dr. Rao'), ec = mk('Economics', 'HS204', 2, 'Ms. Shah'), os = mk('Operating Systems', 'CS205', 4, 'Dr. Banerjee');
-    b.subjects = [ds, la, dl, ec, os]; b.sem = sem.id;
-    const start = L.addDays(today, -49);
-    const plan = [[0, ds, '09:00', '10:00', 'A-204'], [0, la, '10:15', '11:15', 'A-204'], [0, dl, '11:30', '12:30', 'B-110'], [1, os, '09:00', '10:00', 'A-210'], [1, ds, '10:15', '11:15', 'A-204'], [1, ec, '12:00', '13:00', 'C-001'], [2, la, '09:00', '10:00', 'A-204'], [2, dl, '10:15', '11:15', 'B-110'], [2, os, '11:30', '12:30', 'A-210'], [3, ds, '09:00', '10:00', 'A-204'], [3, ec, '10:15', '11:15', 'C-001'], [3, la, '11:30', '12:30', 'A-204'], [4, os, '09:00', '10:00', 'A-210'], [4, dl, '10:15', '11:15', 'B-110'], [4, ds, '11:30', '12:30', 'Lab 3'], [5, la, '10:00', '11:00', 'A-204']];
-    b.useWeekly = true;
-    plan.forEach(([d, s, st, en, room]) => b.slots.push({ id: L.uid(), subjectId: s.id, dow: d, start: st, end: en, room, faculty: '', from: start, to: null }));
-    const prob = { [ds.id]: .94, [la.id]: .8, [dl.id]: .68, [ec.id]: .88, [os.id]: .72 };
-    let seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
-    for (let d = start; d < today; d = L.addDays(d, 1)) for (const l of L.lecturesOn(b, d)) { const r = rnd(); L.setStatus(b, l, r < .04 ? 'cancelled' : r < .04 + (1 - prob[l.subjectId]) ? 'absent' : 'present'); }
-    b.semEnd = L.addDays(today, 63); b.gpa.prev = [{ id: L.uid(), name: 'Semester 1', sgpa: 8.4, credits: 21 }];
-    b.gpa.courses = [ds, la, dl, ec, os].map(s => ({ id: L.uid(), name: s.name, credits: s.credits, maxInternal: 40, maxExternal: 60, expInternal: 34, expExternal: 48, minInternal: 28, minExternal: 30, maxExpInternal: 38, maxExpExternal: 58 }));
-    b.theme = state.theme; state = b;
-  }
   function download(name, text, type) { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('Download started. If nothing happened, use Show backup text.'); } catch (e) { toast('Downloads are blocked here. Use Show backup text.'); } }
   const blankCourse = () => ({ id: L.uid(), name: '', credits: 3, maxInternal: 40, maxExternal: 60, expInternal: 30, expExternal: 40, minInternal: 24, minExternal: 24, maxExpInternal: 36, maxExpExternal: 54 });
 
@@ -546,7 +530,6 @@ export function mount(root, storage, opts = {}) {
       case 'installHide': state.installHide = true; done(); break;
       case 'qrDownload': { const svg = root.querySelector('.sa-qr'); if (svg) download('smartattend-qr.svg', new XMLSerializer().serializeToString(svg).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" '), 'image/svg+xml'); break; }
       case 'closeSheet': ui.sheet = null; render(); break;
-      case 'sample': sample(); ui.tab = 'today'; ui.confirm = null; toast('Sample data loaded'); done(); break;
       case 'wipe': if (ui.confirm === 'wipe') { state = L.newUserState(); ui.confirm = null; ui.tab = 'today'; toast('All data erased'); done(); } else { ui.confirm = 'wipe'; render(); } break;
       case 'addCourse': state.gpa.courses.push(blankCourse()); done(); break;
       case 'delCourse': { const c = state.gpa.courses.find(x => x.id === el.dataset.id); if (!c) break; const tot = (+c.expInternal || 0) + (+c.expExternal || 0); const max = (+c.maxInternal || 0) + (+c.maxExternal || 0); ui.sheet = { t: 'confirm', title: 'Delete this row?', msg: ((c.name || '').trim() || 'This row') + ' is removed from the plan.' + (tot > 0 ? ' It has marks typed in: ' + tot + (max ? ' of ' + max : '') + '.' : ''), act: 'delCourse', id: c.id }; ui.fab = false; render(); break; }
@@ -651,7 +634,6 @@ export function mount(root, storage, opts = {}) {
   window.addEventListener('resize', () => placePills());
   if (opts.sharedFile) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(() => toast('Could not read the shared photo'));
   if (seedPlanFromSubjects()) save();
-  if (opts.sample || (opts.sampleIfEmpty && !state.subjects.length)) sample();
   render();
-  return { state: () => state, ui, render, sample };
+  return { state: () => state, ui, render };
                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
