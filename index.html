@@ -74,7 +74,7 @@ const photos = { get: d => tx('readonly', s => s.get(d)).then(v => v || null), p
 const q = new URLSearchParams(location.search);
 let sharedFile;
 if (q.has('shared') && 'caches' in window) { try { const r = await (await caches.open('smartattend-share')).match('shared-photo'); if (r) { sharedFile = await r.blob(); await caches.delete('smartattend-share'); } } catch (e) {} history.replaceState(null, '', location.pathname); }
-mount(document.getElementById('root'), storage, { today: q.get('today') || undefined, sample: q.has('sample'), tab: q.get('tab') || undefined, noSplash: q.has('nosplash') || !!sharedFile, photos, sharedFile });
+mount(document.getElementById('root'), storage, { today: q.get('today') || undefined, tab: q.get('tab') || undefined, noSplash: q.has('nosplash') || !!sharedFile, photos, sharedFile });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
