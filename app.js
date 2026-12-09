@@ -420,8 +420,16 @@ export function mount(root, storage, opts = {}) {
   const TABS = [['today', 'Today', 'today'], ['timetable', 'Timetable', 'clock'], ['subjects', 'Subjects', 'book'], ['calendar', 'Calendar', 'calendar'], ['tools', 'Plan', 'calc']];
   function theme() { return state.theme === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'paper') : state.theme; }
   function view() { return { today: vToday, calendar: vCalendar, subjects: vSubjects, timetable: vTimetable, tools: vTools, settings: vSettings }[ui.tab](); }
+  // Android paints the status bar from theme-color and the navigation bar from the page background,
+  // so both are kept on the app's own canvas colour for the theme in use.
+  function paintChrome(th) {
+    const night = th === 'night';
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', night ? '#121417' : '#4A2F23');
+    const h = document.documentElement; if (h) h.style.backgroundColor = night ? '#121417' : '';
+    if (document.body) document.body.style.backgroundColor = night ? '#121417' : '';
+  }
   function render() {
-    const keepScroll = window.scrollY; const th = theme();
+    const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
     const fab = ui.tab === 'settings' ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell"><nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>
       <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button><button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button></div></header>${view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}</div></div>`;
@@ -494,7 +502,7 @@ export function mount(root, storage, opts = {}) {
         state.theme = theme() === 'night' ? 'paper' : 'night'; save();
         const app = root.querySelector('.sa');
         if (!app) { render(); break; }
-        const th = theme(); app.dataset.theme = th;
+        const th = theme(); app.dataset.theme = th; paintChrome(th);
         const btn = app.querySelector('[data-act=theme]');
         if (btn) { btn.setAttribute('aria-label', `Switch to ${th === 'night' ? 'warm paper' : 'night'} theme`); const sw = btn.querySelector('.sa-swap'); if (sw) sw.innerHTML = ic(th === 'night' ? 'sun' : 'moon', 20); }
         break;
