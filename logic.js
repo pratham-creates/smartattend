@@ -221,6 +221,21 @@ export function migrate(raw) {
   if (typeof raw.useWeekly !== 'boolean') s.useWeekly = false; // everyone starts with the weekly timetable off; saved slots stay
   s.target = Math.max(40, Math.min(90, +s.target || 75));
   s.days = raw.days || {}; s.records = raw.records || {}; s.subjects = raw.subjects || []; s.slots = raw.slots || [];
+  // A saved state can point at a semester that holds none of its subjects, which hides every subject.
+  // Point it back at the semester most subjects belong to.
+  if (s.subjects.length && !s.subjects.some(x => x && x.sem === s.sem)) {
+    const tally = {}; s.subjects.forEach(x => { const k = (x && x.sem) || ''; tally[k] = (tally[k] || 0) + 1; });
+    const top = Object.keys(tally).sort((a, b2) => tally[b2] - tally[a])[0];
+    if (top && s.semesters.some(x => x.id === top)) s.sem = top;
+    else if (top) { s.semesters.push({ id: top, name: 'Semester 1' }); s.sem = top; }
+  }
+  // A stored state with no subjects and nothing to protect is the empty start v71 and v72 shipped.
+  // It gets the class subject list, the same as a new install, instead of staying empty for ever.
+  if (!s.subjects.length && !Object.keys(s.records).length && !s.slots.length && !Object.values(s.days).some(d => d && ((Array.isArray(d.slots) && d.slots.length) || d.photo))) {
+    s.subjects = SEM4_SUBJECTS.map(([name, shortName, code, credits, maxInternal, maxExternal]) => ({ id: uid(), name, shortName, code, faculty: '', credits, maxInternal, maxExternal, sem: s.sem }));
+    s.gpa.seedSubjects = 1;
+    if (!Array.isArray(raw.semesters) || !raw.semesters.length) { s.semesters = [{ id: s.sem, name: 'Semester 4' }]; }
+  }
   // Re-saved day plans used to drop slot ids, which orphaned their marks as duplicate rows.
   // Merge an orphaned mark onto the identical plan slot (same subject and times); leave unmatched marks alone.
   for (const [d, day] of Object.entries(s.days)) {
