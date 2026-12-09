@@ -125,7 +125,7 @@ export function mount(root, storage, opts = {}) {
   const semName = () => (state.semesters.find(s => s.id === state.sem) || {}).name || 'Semester';
 
   /* ---------- small view pieces ---------- */
-  const wave = (p, cls = '', target) => `<div class="sa-wave ${cls} ${p === null ? '' : p >= state.target ? 'ok' : 'low'}" style="--p:${p === null ? 0 : Math.min(100, p).toFixed(1)};--t:${state.target}" role="img" aria-label="${p === null ? 'No classes yet' : n1(p) + ' percent attendance, target ' + state.target + ' percent'}"><i></i><b></b>${target ? '<em></em>' : ''}</div>`;
+  const wave = (p, cls = '', target) => `<div class="sa-wave ${cls} ${p === null ? '' : p >= state.target ? 'ok' : 'low'}${p !== null && p >= 100 ? ' full' : ''}" style="--p:${p === null ? 0 : Math.min(100, p).toFixed(1)};--t:${state.target}" role="img" aria-label="${p === null ? 'No classes yet' : n1(p) + ' percent attendance, target ' + state.target + ' percent'}"><i></i><b></b>${target ? '<em></em>' : ''}</div>`;
   const standing = (a, c) => {
     if (c === 0) return { chip: '<span class="sa-chip dash">No classes yet</span>', text: 'Mark a lecture to start.' };
     const p = a / c * 100;
