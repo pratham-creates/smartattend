@@ -196,8 +196,23 @@ export function blankState() {
   const sem = { id: uid(), name: 'Semester 1' };
   return { v: 1, theme: 'auto', semesters: [sem], sem: sem.id, semEnd: '', target: 75, grades: JSON.parse(JSON.stringify(DEFAULT_GRADES)), rule: JSON.parse(JSON.stringify(DEFAULT_RULE)), subjects: [], slots: [], days: {}, records: {}, useWeekly: false, gpa: { courses: [], scenarios: [], prev: [] } };
 }
-/* a brand new install starts empty; existing saved data is never touched */
-export function newUserState() { return blankState(); }
+export const SEM4_SUBJECTS = [
+  // official Semester 4 sheet, MSc IT (five year integrated): [title, short name, code, credits, internal out of, external out of]
+  ['IT Business Communication - II', 'ITBC-II', '401', 2, 25, 25],
+  ['Fundamental of Embedded Systems and IoT', 'ES & IoT', '402', 4, 50, 50],
+  ['C#.NET', '', '403', 4, 50, 50],
+  ['RDBMS and NoSQL Databases', 'RDBMS', '404', 4, 50, 50],
+  ['Practical - 4', '', '405', 4, 50, 50],
+  ['Web Development using JavaScript (SEC-4)', 'JavaScript', '406', 2, 25, 25],
+  ['Value Added Course - 4', 'VAC-4', '407', 2, 25, 25]
+];
+/* what a brand new install starts with: the class subject list and nothing else.
+   no attendance, no marks, no faculty, no timetable, no SGPA. existing saved data is never touched */
+export function newUserState() {
+  const b = blankState(); b.semesters[0].name = 'Semester 4'; b.gpa.seedSubjects = 1;
+  b.subjects = SEM4_SUBJECTS.map(([name, shortName, code, credits, maxInternal, maxExternal]) => ({ id: uid(), name, shortName, code, faculty: '', credits, maxInternal, maxExternal, sem: b.sem }));
+  return b;
+}
 export function migrate(raw) {
   const b = blankState();
   const s = { ...b, ...raw };
