@@ -162,26 +162,35 @@ export function mount(root, storage, opts = {}) {
   /* ---------- subject reminders ---------- */
   const subjectRisk = () => subjects().map(s => { const t = statsOf(s); return { s, t, p: L.pct(t.attended, t.conducted) }; }).filter(x => x.p !== null);
   const atRisk = () => subjectRisk().filter(x => x.p < state.target - 1e-9).sort((a, b) => a.p - b.p);
-  function remindersCard() {
-    const rows = subjectRisk(); const risk = atRisk();
-    const head = `<div class="sa-h"><h2>Reminders</h2><span class="small muted">Target ${state.target}%</span></div>`;
-    if (!rows.length) return `<section class="sa-card sa-remind" aria-label="Subject reminders">${head}<p class="small muted" style="margin:0">Mark a lecture and each subject gets its own reminder here.</p></section>`;
-    if (!risk.length) {
-      const safe = rows.filter(x => x.p >= state.target - 1e-9);
-      const closest = safe.reduce((a, b) => (a.p < b.p ? a : b));
-      const k = L.safeToSkip(closest.t.attended, closest.t.conducted, T());
-      const note = `Closest is ${esc(closest.s.name)} at ${n1(closest.p)}%${k > 0 ? `, you can still miss ${k}` : ', not a lecture to spare'}.`;
-      return `<section class="sa-card sa-remind" aria-label="Subject reminders">${head}<div class="sa-remind-ok"><span class="sa-chip ok">All clear</span><p class="small muted">Every subject is at or above ${state.target}%. ${note}</p></div></section>`;
-    }
-    const list = risk.map(({ s, t, p }) => {
-      const m = L.mustAttend(t.attended, t.conducted, T());
-      return `<div class="sa-row"><button type="button" class="sa-tap" data-act="openSubj" data-id="${s.id}">
-        <div class="sa-row-top subj"><div class="sa-row-title">${esc(s.name)}<div class="sa-row-sub">${t.attended} of ${t.conducted} attended</div></div><div class="sa-time num">${n1(p)}<span class="sa-pc">%</span></div><span class="sa-cue">${ic('chevR', 20)}</span></div>
-        <p class="small muted" style="margin:0">Attend the next ${fmtInf(m)} in a row to get back to ${state.target}%.</p></button></div>`;
-    }).join('');
-    return `<section class="sa-card sa-remind" aria-label="Subject reminders">${head}<div class="sa-remind-list">${list}</div></section>`;
+  /* ---------- reminders as a notification ---------- */
+  const NOTIF_KEY = 'smartattend.notify';
+  const notifOn = () => { try { return localStorage.getItem(NOTIF_KEY) === 'on' && 'Notification' in window && Notification.permission === 'granted'; } catch (e) { return false; } };
+  async function askNotify() {
+    if (!('Notification' in window)) { toast('This browser cannot show notifications'); return; }
+    let p = 'denied';
+    try { p = await Notification.requestPermission(); } catch (e) {}
+    if (p === 'granted') { localStorage.setItem(NOTIF_KEY, 'on'); toast('Reminders on'); registerChecks(); checkReminders(); }
+    else { localStorage.setItem(NOTIF_KEY, 'off'); toast('Reminders off. You can turn them on here any time.'); }
+    render();
   }
-
+  async function registerChecks() {
+    try { const reg = await navigator.serviceWorker.ready; if (reg && 'periodicSync' in reg) { let st = { state: 'granted' }; try { st = await navigator.permissions.query({ name: 'periodic-background-sync' }); } catch (e) {} if (st.state === 'granted') await reg.periodicSync.register('attendance-check', { minInterval: 12 * 60 * 60 * 1000 }); } } catch (e) {}
+  }
+  const reminderList = () => atRisk().slice(0, 2).map(x => { const m = L.mustAttend(x.t.attended, x.t.conducted, T()); return { id: x.s.id, name: x.s.shortName || x.s.name, title: x.s.name, body: n1(x.p) + '%. Attend the next ' + fmtInf(m) + ' in a row to get back to ' + state.target + '%.' }; });
+  async function checkReminders() {
+    const items = reminderList();
+    try { const c = await caches.open('sa-notify'); await c.put('pending', new Response(JSON.stringify({ day: todayFn(), items }), { headers: { 'content-type': 'application/json' } })); } catch (e) {}
+    if (!notifOn() || !items.length) return;
+    let seen = {}; try { seen = JSON.parse(localStorage.getItem('smartattend.notified') || '{}'); } catch (e) {}
+    const day = todayFn();
+    for (const it of items) {
+      if (seen[it.id] === day) continue;
+      seen[it.id] = day;
+      try { const reg = await navigator.serviceWorker.ready; await reg.showNotification('SmartAttend', { body: it.title + ' is at ' + it.body, tag: 'sa-' + it.id, data: { url: './?subject=' + it.id, subject: it.id } }); }
+      catch (e) { try { new Notification('SmartAttend', { body: it.title + ' is at ' + it.body }); } catch (e2) {} }
+    }
+    try { localStorage.setItem('smartattend.notified', JSON.stringify(seen)); } catch (e) {}
+  }
   /* ---------- views ---------- */
   function vToday() {
     const t = overall(); const p = L.pct(t.attended, t.conducted);
@@ -194,7 +203,7 @@ export function mount(root, storage, opts = {}) {
     const left = `<section class="sa-card sa-hero ${p !== null && p >= state.target ? 'sa-gradborder' : ''}" aria-label="Overall attendance">
       <div class="sa-hero-top"><div><div class="micro">Overall attendance</div><div class="sa-big num">${n1(p)}<small>%</small></div></div><div class="sa-verdict"><span class="micro">Target ${state.target}%</span>${verdict}</div></div>
       ${wave(p, '', true)}
-      <div class="sa-facts"><div class="sa-fact"><span class="micro">Conducted</span><b>${t.conducted}</b></div><div class="sa-fact"><span class="micro">Attended</span><b>${t.attended}</b></div><div class="sa-fact"><span class="micro">Missed</span><b>${t.missed}</b></div></div></section>${remindersCard()}`;
+      <div class="sa-facts"><div class="sa-fact"><span class="micro">Conducted</span><b>${t.conducted}</b></div><div class="sa-fact"><span class="micro">Attended</span><b>${t.attended}</b></div><div class="sa-fact"><span class="micro">Missed</span><b>${t.missed}</b></div></div></section>`;
     const right = `<section class="sa-section"><div class="sa-h"><h2>${isToday ? 'Today' : longDate(day)}</h2><div class="sa-top-actions"><button class="sa-icon-btn" data-act="dayStep" data-v="-1" aria-label="Previous day">${ic('chevL', 20)}</button>${isToday ? '' : '<button class="sa-link" data-act="dayStep" data-v="0">Today</button>'}<button class="sa-icon-btn" data-act="dayStep" data-v="1" aria-label="Next day">${ic('chevR', 20)}</button></div></div>
       ${(() => { const dp = state.days[day]; const planSet = !!(dp && (dp.slots || dp.photo)); return planSet ? '' : `<div class="sa-wrapchips" style="margin-bottom:var(--s4)"><button type="button" class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="dayPhotoStart" data-d="${day}"></label></div>`; })()}
       <div class="sa-rows">${lecs.length ? `<div class="sa-pa" style="padding:var(--s3) 0"><button type="button" class="sa-btn${lecs.every(l => l.status === 'present') ? ' on-present' : ''}" data-act="markAll" data-s="present" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'present')}">${tick}All present</button><button type="button" class="sa-btn${lecs.every(l => l.status === 'absent') ? ' on-absent' : ''}" data-act="markAll" data-s="absent" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'absent')}">${cross}All absent</button></div>` + lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
@@ -382,6 +391,7 @@ export function mount(root, storage, opts = {}) {
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Settings</h2></div>
       ${installCard()}<div style="height:24px"></div>
       <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Use weekly timetable</b><span class="small muted">${state.useWeekly ? 'On. Every day fills from your weekly timetable. A day you plan yourself still wins.' : 'Off. Days stay empty until you plan them.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${!!state.useWeekly}" aria-label="Use weekly timetable" data-act="tglWeekly"><i></i></button></div><div style="height:16px"></div>
+      <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Attendance reminders</b><span class="small muted">${notifOn() ? 'On. A notification names the subject that slips below ' + state.target + '% and how many lectures fix it. It is checked when you open the app; Android may also check in the background, but that is not guaranteed.' : 'Off. Turn on and SmartAttend notifies you when a subject drops below ' + state.target + '%, with the number of lectures that fix it.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${notifOn()}" aria-label="Attendance reminders" data-act="tglNotify"><i></i></button></div><div style="height:16px"></div>
       <div class="sa-card"><form class="sa-form" data-form="settings">
         <div class="sa-two">${field('Min attendance %', input('target', state.target, 'type="number" min="40" max="90" inputmode="numeric"'))}${field('Semester ends', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${dmy(state.semEnd) || 'dd/mm/yyyy'}</div>${input('semEnd', state.semEnd, 'type="date" data-in="dmy" aria-label="Semester ends"')}</div>`)}</div>
         ${field('Current semester', `<select class="sa-input" name="sem">${state.semesters.map(s => `<option value="${s.id}" ${s.id === state.sem ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`)}
@@ -593,6 +603,7 @@ export function mount(root, storage, opts = {}) {
       case 'gpaMode': ui.gpaMode = +v; render(); break;
       case 'calManual': { if (v === '1') { const sv = ui.calc.manual; ui.calc.manual = false; const x = calcBase(); ui.calc.manual = sv; ui.calc.a = x.a; ui.calc.c = x.c; } ui.calc.manual = v === '1'; render(); break; }
       case 'openSubj': ui.subj = el.dataset.id; ui.tab = 'subjects'; rerender(); break;
+      case 'tglNotify': { if (notifOn()) { localStorage.setItem('smartattend.notify', 'off'); toast('Reminders off'); done(); } else { askNotify(); } break; }
       case 'closeSubj': ui.subj = null; ui.confirm = null; rerender(); break;
       case 'delSubj': { const sb = subj(el.dataset.id); ui.sheet = { t: 'confirm', title: 'Delete this subject?', msg: (sb ? sb.name : 'This subject') + ' and all of its lectures and attendance records are removed.', act: 'delSubj', id: el.dataset.id }; ui.fab = false; render(); break; }
       case 'confirmYes': { const sh = ui.sheet; if (!sh || sh.t !== 'confirm') break; const a = sh.act, id = sh.id, back = sh.back; if (a === 'delSubj') { state.subjects = state.subjects.filter(s => s.id !== id); state.slots = state.slots.filter(s => s.subjectId !== id); Object.keys(state.records).forEach(k => { if (state.records[k].subjectId === id) delete state.records[k]; }); ui.subj = null; ui.sheet = null; toast('Subject deleted'); done(); break; } if (a === 'delSlot') { ui.sheet = null; L.deleteSlot(state, id, todayFn()); toast('Removed from today onward'); done(); break; } if (a === 'delCourse') { ui.sheet = null; state.gpa.courses = state.gpa.courses.filter(c => c.id !== id); done(); break; } if (a === 'delPrev') { ui.sheet = null; state.gpa.prev = state.gpa.prev.filter(x => x.id !== id); done(); break; } break; }
@@ -738,7 +749,10 @@ export function mount(root, storage, opts = {}) {
   window.addEventListener('resize', () => placePills());
   if (opts.sharedFile) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(() => toast('Could not read the shared photo'));
   if (seedPlanFromSubjects()) save();
+  { const sp = new URLSearchParams(location.search).get('subject'); if (sp && state.subjects.some(s => s.id === sp)) { ui.subj = sp; ui.tab = 'subjects'; } }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
+  try { navigator.serviceWorker.addEventListener('message', e => { const id = e.data && e.data.subject; if (id && state.subjects.some(s => s.id === id)) { ui.subj = id; ui.tab = 'subjects'; render(); } }); } catch (e) {}
+  setTimeout(checkReminders, 1200);
   render();
-  try { const risk = atRisk(); const key = 'smartattend.remindDay'; if (risk.length && localStorage.getItem(key) !== todayFn()) { localStorage.setItem(key, todayFn()); const x = risk[0]; const m = L.mustAttend(x.t.attended, x.t.conducted, T()); setTimeout(() => toast(`${x.s.shortName || x.s.name} is at ${n1(x.p)}%, attend the next ${fmtInf(m)}.`), 1700); } } catch (e) {}
   return { state: () => state, ui, render };
                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
