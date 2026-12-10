@@ -1,4 +1,4 @@
-const V = 'smartattend-v112';
+const V = 'smartattend-v113';
 const FILES = ['./', 'index.html', 'app.js', 'logic.js', 'ocr.js', 'qr.js', 'config.js', 'app.css', 'fonts.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/mark-oxblood.svg', 'icons/mark-dark.svg'];;
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
