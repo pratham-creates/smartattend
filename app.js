@@ -176,22 +176,42 @@ export function mount(root, storage, opts = {}) {
   async function registerChecks() {
     try { const reg = await navigator.serviceWorker.ready; if (reg && 'periodicSync' in reg) { let st = { state: 'granted' }; try { st = await navigator.permissions.query({ name: 'periodic-background-sync' }); } catch (e) {} if (st.state === 'granted') await reg.periodicSync.register('attendance-check', { minInterval: 12 * 60 * 60 * 1000 }); } } catch (e) {}
   }
-  const reminderList = () => atRisk().slice(0, 2).map(x => { const m = L.mustAttend(x.t.attended, x.t.conducted, T()); return { id: x.s.id, name: x.s.shortName || x.s.name, title: x.s.shortName || x.s.name, body: 'Attendance is ' + n1(x.p) + '%. ' + (m <= 1 ? 'Attend the next class' : 'Attend the next ' + fmtInf(m) + ' classes in a row') + ' to get back to ' + state.target + '%.' }; });
-  async function checkReminders() {
-    const items = reminderList();
-    try { const c = await caches.open('sa-notify'); await c.put('pending', new Response(JSON.stringify({ day: todayFn(), items }), { headers: { 'content-type': 'application/json' } })); } catch (e) {}
-    if (!notifOn() || !items.length) return;
-    if (!document.hidden) return; // never while he is looking at the app
-    if (new Date().getHours() < 10) return; // 10am daily, his call
-    let seen = {}; try { seen = JSON.parse(localStorage.getItem('smartattend.notified') || '{}'); } catch (e) {}
+  const dayNum = (d) => { const q = String(d).split('-').map(Number); return Math.floor(Date.UTC(q[0], q[1] - 1, q[2]) / 86400000); };
+  const RISK_OFFSETS = [0, 2, 6];
+  async function riskStore() { try { const c = await caches.open('sa-notify'); const r = await c.match('risk'); return r ? await r.json() : {}; } catch (e) { return {}; } }
+  async function saveRisk(st) { try { const c = await caches.open('sa-notify'); await c.put('risk', new Response(JSON.stringify(st), { headers: { 'content-type': 'application/json' } })); } catch (e) {} }
+  async function planReminders() {
     const day = todayFn();
-    for (const it of items) {
-      if (seen[it.id] === day) continue;
-      seen[it.id] = day;
+    const risk = await riskStore();
+    const live = new Set(); const due = [];
+    for (const x of atRisk()) {
+      const id = x.s.id; live.add(id);
+      const pct = Math.round(x.p * 10) / 10;
+      let r = risk[id];
+      if (!r || r.pct !== pct) { r = { start: day, pct, sent: [] }; risk[id] = r; }
+      const off = dayNum(day) - dayNum(r.start);
+      if (RISK_OFFSETS.indexOf(off) >= 0 && r.sent.indexOf(off) < 0) {
+        const m = L.mustAttend(x.t.attended, x.t.conducted, T());
+        due.push({ id, title: x.s.shortName || x.s.name, off, pct, body: 'Attendance is ' + n1(x.p) + '%. ' + (m <= 1 ? 'Attend the next class' : 'Attend the next ' + fmtInf(m) + ' classes in a row') + ' to get back to ' + state.target + '%.' });
+      }
+    }
+    Object.keys(risk).forEach(id => { if (!live.has(id)) delete risk[id]; });
+    await saveRisk(risk);
+    try { const c = await caches.open('sa-notify'); await c.put('pending', new Response(JSON.stringify({ day, items: due }), { headers: { 'content-type': 'application/json' } })); } catch (e) {}
+    return { day, due, risk };
+  }
+  async function checkReminders() {
+    const r = await planReminders();
+    const due = r.due, risk = r.risk;
+    if (!notifOn() || !due.length) return;
+    if (!document.hidden) return; // never while he is looking at the app
+    if (new Date().getHours() < 10) return; // 10am, his call
+    for (const it of due.slice(0, 2)) {
+      risk[it.id].sent.push(it.off);
       try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(it.title, { body: it.body, tag: 'sa-' + it.id, data: { url: './?subject=' + it.id, subject: it.id } }); }
       catch (e) { try { new Notification(it.title, { body: it.body }); } catch (e2) {} }
     }
-    try { localStorage.setItem('smartattend.notified', JSON.stringify(seen)); } catch (e) {}
+    await saveRisk(risk);
   }
   /* ---------- views ---------- */
   function vToday() {
@@ -393,7 +413,7 @@ export function mount(root, storage, opts = {}) {
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Settings</h2></div>
       ${installCard()}<div style="height:24px"></div>
       <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Use weekly timetable</b><span class="small muted">${state.useWeekly ? 'On. Every day fills from your weekly timetable. A day you plan yourself still wins.' : 'Off. Days stay empty until you plan them.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${!!state.useWeekly}" aria-label="Use weekly timetable" data-act="tglWeekly"><i></i></button></div><div style="height:16px"></div>
-      <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Attendance reminders</b><span class="small muted">${notifOn() ? 'On. Every day at 10am, a notification names the subject that slips below ' + state.target + '% and how many lectures fix it. Android decides when it actually runs, so it can land late or skip a day.' : 'Off. Turn on and SmartAttend sends one notification a day at 10am when a subject drops below ' + state.target + '%, with the number of lectures that fix it.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${notifOn()}" aria-label="Attendance reminders" data-act="tglNotify"><i></i></button></div><div style="height:16px"></div>
+      <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Attendance reminders</b><span class="small muted">${notifOn() ? 'On. If a subject is below ' + state.target + '%, you hear about it on day 1, day 3 and day 7 of being low, then it goes quiet until the number moves again. Android decides when the daily check runs, so it can land late or skip a day.' : 'Off. Turn on and SmartAttend tells you when a subject drops below ' + state.target + '%, on day 1, day 3 and day 7 of it being low, with the number of lectures that fix it.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${notifOn()}" aria-label="Attendance reminders" data-act="tglNotify"><i></i></button></div><div style="height:16px"></div>
       <div class="sa-card"><form class="sa-form" data-form="settings">
         <div class="sa-two">${field('Min attendance %', input('target', state.target, 'type="number" min="40" max="90" inputmode="numeric"'))}${field('Semester ends', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${dmy(state.semEnd) || 'dd/mm/yyyy'}</div>${input('semEnd', state.semEnd, 'type="date" data-in="dmy" aria-label="Semester ends"')}</div>`)}</div>
         ${field('Current semester', `<select class="sa-input" name="sem">${state.semesters.map(s => `<option value="${s.id}" ${s.id === state.sem ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`)}
