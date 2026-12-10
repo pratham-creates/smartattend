@@ -1,4 +1,4 @@
-const V = 'smartattend-v110';
+const V = 'smartattend-v111';
 const FILES = ['./', 'index.html', 'app.js', 'logic.js', 'ocr.js', 'qr.js', 'config.js', 'app.css', 'fonts.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/mark-oxblood.svg', 'icons/mark-dark.svg'];;
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -22,20 +22,18 @@ self.addEventListener('notificationclick', e => {
 self.addEventListener('periodicsync', e => {
   if (e.tag !== 'attendance-check') return;
   e.waitUntil((async () => {
-    const now = new Date();
-    if (now.getHours() < 10) return;
-    const day = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    if (new Date().getHours() < 10) return;
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (wins.some(x => x.visibilityState === 'visible')) return;
     const c = await caches.open('sa-notify');
-    const r = await c.match('pending'); if (!r) return;
-    let d = {}; try { d = await r.json(); } catch (err) { return; }
+    const pr = await c.match('pending'); if (!pr) return;
+    let d = {}; try { d = await pr.json(); } catch (err) { return; }
     if (!d.items || !d.items.length) return;
-    const s = await c.match('shown'); let seen = {}; try { seen = s ? await s.json() : {}; } catch (err) {}
-    const out = d.items.filter(it => seen[it.id] !== day);
+    const rr = await c.match('risk'); let risk = {}; try { risk = rr ? await rr.json() : {}; } catch (err) {}
+    const out = d.items.filter(it => { const r = risk[it.id]; return r && r.pct === it.pct && r.sent.indexOf(it.off) < 0; }).slice(0, 2);
     if (!out.length) return;
-    out.forEach(it => { seen[it.id] = day; });
-    await c.put('shown', new Response(JSON.stringify(seen), { headers: { 'content-type': 'application/json' } }));
+    for (const it of out) risk[it.id].sent.push(it.off);
+    await c.put('risk', new Response(JSON.stringify(risk), { headers: { 'content-type': 'application/json' } }));
     for (const it of out) await self.registration.showNotification(it.title, { body: it.body, tag: 'sa-' + it.id, data: { url: './?subject=' + it.id, subject: it.id } });
   })());
 });
