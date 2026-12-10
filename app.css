@@ -242,7 +242,7 @@ dialog.sa-sheet::backdrop { background: rgb(18 12 8 / .46); animation: sa-fade v
 @keyframes sa-toast-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sa-toast-out { from { opacity: 1; } to { opacity: 0; } }
 .sa-splash { position: fixed; inset: 0; background: var(--splash-bg); color: var(--splash-ink); display: grid; place-items: center; z-index: 100; animation: sa-out 1.2s var(--ease) forwards; pointer-events: none; }
-.sa-splash svg { width: 72px; height: 72px; } .sa-splash path.draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: sa-draw 600ms var(--ease) 200ms forwards; }
+.sa-splash svg, .sa-splash img { width: 72px; height: 72px; } .sa-splash path.draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: sa-draw 600ms var(--ease) 200ms forwards; }
 @keyframes sa-draw { to { stroke-dashoffset: 0; } } @keyframes sa-out { 0%, 65% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 .sa[data-theme="night"] .sa-splash { animation-name: sa-out-night; animation-duration: 1.5s; }
 @keyframes sa-out-night { 0%, 73% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
