@@ -420,11 +420,11 @@ export function mount(root, storage, opts = {}) {
   const TABS = [['today', 'Today', 'today'], ['timetable', 'Timetable', 'clock'], ['subjects', 'Subjects', 'book'], ['calendar', 'Calendar', 'calendar'], ['tools', 'Plan', 'calc']];
   function theme() { return state.theme === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'paper') : state.theme; }
   function view() { return { today: vToday, calendar: vCalendar, subjects: vSubjects, timetable: vTimetable, tools: vTools, settings: vSettings }[ui.tab](); }
-  // Android paints the status bar from theme-color and the navigation bar from the page background,
-  // so both are kept on the app's own canvas colour for the theme in use.
+  // Android paints the status bar and the navigation bar from theme-color, so both are kept on
+  // the app's own canvas colour for the theme in use: Canvas in light, night canvas in dark.
   function paintChrome(th) {
     const night = th === 'night';
-    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', night ? '#121417' : '#4A2F23'));
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', night ? '#121417' : '#F4EFE6'));
     const h = document.documentElement; if (h) h.style.backgroundColor = night ? '#121417' : '';
     if (document.body) document.body.style.backgroundColor = night ? '#121417' : '';
   }
