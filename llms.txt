@@ -5,7 +5,7 @@
 SmartAttend is a web app (PWA), not a Play Store or App Store app. It has no server and no sign-up. It does not sync between devices and does not connect to college portals.
 
 ## Main page
-- [SmartAttend](https://pratham-creates.github.io/smartattend/): the app, with a features list, what it does not do, a comparison and an FAQ below it.
+- [SmartAttend](https://pratham-creates.github.io/smartattend/): the app, followed by About SmartAttend, a feature comparison and an FAQ.
 
 ## Key facts
 - Price: free, no ads.
@@ -13,8 +13,8 @@ SmartAttend is a web app (PWA), not a Play Store or App Store app. It has no ser
 - Default attendance target: 75%, can be changed (40 to 90 percent) to match a college rule.
 - Lectures marked Cancelled or Holiday are not counted.
 - Timetable photo: the date, times and subjects are read on the phone and checked by the user before saving.
-- Data storage: the browser on the user's own device. Backup and restore by file or text. CSV export.
-- Works offline after the first load.
+- Data storage: the browser on the user's own device. File backup and restore include saved timetable photos. CSV export is available for attendance.
+- Works offline after the first load. Timetable photo reading downloads its reading tool the first time it is used.
 - Includes a GPA planner (SGPA and CGPA) with a custom grading system.
 - Install: open the site in Chrome on Android and tap Install, or in Safari on iPhone use Share, then Add to Home Screen.
 
@@ -22,4 +22,4 @@ SmartAttend is a web app (PWA), not a Play Store or App Store app. It has no ser
 - [Sitemap](https://pratham-creates.github.io/smartattend/sitemap.xml)
 - [Source code](https://github.com/pratham-creates/smartattend)
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-10.
