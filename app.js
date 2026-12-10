@@ -181,6 +181,7 @@ export function mount(root, storage, opts = {}) {
     const items = reminderList();
     try { const c = await caches.open('sa-notify'); await c.put('pending', new Response(JSON.stringify({ day: todayFn(), items }), { headers: { 'content-type': 'application/json' } })); } catch (e) {}
     if (!notifOn() || !items.length) return;
+    if (!document.hidden) return; // never while he is looking at the app
     let seen = {}; try { seen = JSON.parse(localStorage.getItem('smartattend.notified') || '{}'); } catch (e) {}
     const day = todayFn();
     for (const it of items) {
@@ -750,7 +751,7 @@ export function mount(root, storage, opts = {}) {
   if (opts.sharedFile) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(() => toast('Could not read the shared photo'));
   if (seedPlanFromSubjects()) save();
   { const sp = new URLSearchParams(location.search).get('subject'); if (sp && state.subjects.some(s => s.id === sp)) { ui.subj = sp; ui.tab = 'subjects'; } }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) checkReminders(); });
   try { navigator.serviceWorker.addEventListener('message', e => { const id = e.data && e.data.subject; if (id && state.subjects.some(s => s.id === id)) { ui.subj = id; ui.tab = 'subjects'; render(); } }); } catch (e) {}
   setTimeout(checkReminders, 1200);
   render();
