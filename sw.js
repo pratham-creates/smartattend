@@ -1,4 +1,4 @@
-const V = 'smartattend-v106';
+const V = 'smartattend-v107';
 const FILES = ['./', 'index.html', 'app.js', 'logic.js', 'ocr.js', 'qr.js', 'config.js', 'app.css', 'fonts.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/mark-oxblood.svg', 'icons/mark-dark.svg'];;
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -31,6 +31,6 @@ self.addEventListener('periodicsync', e => {
     if (!out.length) return;
     out.forEach(it => { seen[it.id] = d.day; });
     await c.put('shown', new Response(JSON.stringify(seen), { headers: { 'content-type': 'application/json' } }));
-    for (const it of out) await self.registration.showNotification('SmartAttend', { body: it.title + ' is at ' + it.body, tag: 'sa-' + it.id, data: { url: './?subject=' + it.id, subject: it.id } });
+    for (const it of out) await self.registration.showNotification(it.title, { body: it.body, tag: 'sa-' + it.id, data: { url: './?subject=' + it.id, subject: it.id } });
   })());
 });
