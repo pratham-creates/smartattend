@@ -176,7 +176,7 @@ export function mount(root, storage, opts = {}) {
   async function registerChecks() {
     try { const reg = await navigator.serviceWorker.ready; if (reg && 'periodicSync' in reg) { let st = { state: 'granted' }; try { st = await navigator.permissions.query({ name: 'periodic-background-sync' }); } catch (e) {} if (st.state === 'granted') await reg.periodicSync.register('attendance-check', { minInterval: 12 * 60 * 60 * 1000 }); } } catch (e) {}
   }
-  const reminderList = () => atRisk().slice(0, 2).map(x => { const m = L.mustAttend(x.t.attended, x.t.conducted, T()); return { id: x.s.id, name: x.s.shortName || x.s.name, title: x.s.name, body: 'Attendance is ' + n1(x.p) + '%. ' + (m <= 1 ? 'Attend the next class' : 'Attend the next ' + fmtInf(m) + ' classes in a row') + ' to get back to ' + state.target + '%.' }; });
+  const reminderList = () => atRisk().slice(0, 2).map(x => { const m = L.mustAttend(x.t.attended, x.t.conducted, T()); return { id: x.s.id, name: x.s.shortName || x.s.name, title: x.s.shortName || x.s.name, body: 'Attendance is ' + n1(x.p) + '%. ' + (m <= 1 ? 'Attend the next class' : 'Attend the next ' + fmtInf(m) + ' classes in a row') + ' to get back to ' + state.target + '%.' }; });
   async function checkReminders() {
     const items = reminderList();
     try { const c = await caches.open('sa-notify'); await c.put('pending', new Response(JSON.stringify({ day: todayFn(), items }), { headers: { 'content-type': 'application/json' } })); } catch (e) {}
