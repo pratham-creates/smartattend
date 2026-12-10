@@ -425,7 +425,7 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 /* About section: static text under the app, readable without JavaScript */
 .sa-about { min-height: 0; padding: var(--s7) var(--s4) calc(180px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .sa-about-in { max-width: 640px; margin: 0 auto; }
-.sa-about h2 { font-family: var(--f-num); font-size: var(--fs-28); line-height: 1.15; font-weight: 600; margin: var(--s2) 0 var(--s3); }
+.sa-about h1, .sa-about h2 { font-family: var(--f-num); font-size: var(--fs-28); line-height: 1.15; font-weight: 600; margin: var(--s2) 0 var(--s3); }
 .sa-about h3 { font-family: var(--f-num); font-size: var(--fs-20); font-weight: 600; margin: var(--s6) 0 var(--s2); }
 .sa-about p, .sa-about li { color: var(--ink-2); font-size: var(--fs-16); }
 .sa-about p { margin: 0 0 var(--s3); }
