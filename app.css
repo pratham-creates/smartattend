@@ -348,8 +348,9 @@ dialog.sa-sheet { scrollbar-width: none; } dialog.sa-sheet::-webkit-scrollbar { 
   .sa-today-cols { display: flex; flex-direction: column; }
   .sa-today-cols > .sa-tl { display: contents; }
   .sa-today-cols .sa-hero { order: 1; }
-  .sa-today-cols > .sa-tr { order: 2; }
-  .sa-today-cols .sa-tl > .sa-section { order: 3; }
+  .sa-today-cols .sa-remind { order: 2; }
+  .sa-today-cols > .sa-tr { order: 3; }
+  .sa-today-cols .sa-tl > .sa-section { order: 4; }
 }
 
 /* theme toggle: centre the sun/moon icon in its button */
@@ -586,3 +587,11 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-confirm .sa-confirm-btns .sa-btn[data-act="confirmNo"] { opacity: .75; }
 .sa-confirm .sa-confirm-btns .sa-btn.dangerfill { background: none; border: 0; color: #D9A198; }
 .sa[data-theme="night"] .sa-confirm .sa-confirm-btns .sa-btn.dangerfill { background: none; border: 0; color: #B2402D; }
+
+.sa-remind { margin-top: var(--s4); }
+.sa-remind-list .sa-row { padding: var(--s3) 0; }
+.sa-remind-list .sa-row:first-child { padding-top: 0; }
+.sa-remind-list .sa-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.sa-remind-ok { display: flex; gap: var(--s3); align-items: flex-start; }
+.sa-remind-ok p { margin: 0; }
+.sa-remind .sa-row-top { align-items: baseline; }
