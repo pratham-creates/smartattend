@@ -26,7 +26,7 @@ const MARK_SRC = { paper: 'icons/mark-oxblood.svg', night: 'icons/mark-dark.svg'
 const mkImg = (src, sz, cls) => '<img class="sa-mark-img ' + cls + '" src="' + src + '" width="' + sz + '" height="' + sz + '" alt="" decoding="sync" style="width:' + sz + 'px;height:' + sz + 'px">';
 const mkMark = (sz, th) => mkImg(MARK_SRC[th] || MARK_SRC.paper, sz, 'sa-mark-on');
 const MARK_HDR = mkImg(MARK_SRC.paper, 32, 'sa-mark-light') + mkImg(MARK_SRC.night, 32, 'sa-mark-dark');
-const MARK_SPLASH = () => mkMark(144, 'paper');
+const MARK_SPLASH = th => mkMark(144, th);
 const tick = '<span class="tick"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
 const cross = '<span class="cross"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>';
 const n1 = L.fmtPct;
@@ -96,8 +96,9 @@ export function mount(root, storage, opts = {}) {
   }
 
   const save = () => { try { storage.save(JSON.stringify(state)); } catch (e) { toast('Could not save in this browser'); } };
-  const toast = msg => { ui.toast = msg; paintToast(); clearTimeout(toast.t); toast.t = setTimeout(() => { ui.toast = ''; paintToast(); }, 2600); };
-  const paintToast = () => { const old = root.querySelector('.sa-toast'); if (old) old.remove(); const host = root.querySelector('.sa'); if (ui.toast && host) { const d = document.createElement('div'); d.className = 'sa-toast'; d.setAttribute('role', 'status'); d.textContent = ui.toast; host.appendChild(d); } };
+  const hideToast = () => { clearTimeout(toast.t); const d = root.querySelector('.sa-toast'); if (!d || d.classList.contains('is-out')) { ui.toast = ''; return; } d.classList.add('is-out'); clearTimeout(toast.o); toast.o = setTimeout(() => { ui.toast = ''; paintToast(); }, 200); };
+  const toast = msg => { clearTimeout(toast.t); clearTimeout(toast.o); const live = root.querySelector('.sa-toast'); if (msg === ui.toast && live && !live.classList.contains('is-out')) { toast.t = setTimeout(hideToast, 2600); return; } ui.toast = msg; paintToast(); toast.t = setTimeout(hideToast, 2600); };
+  const paintToast = () => { const old = root.querySelector('.sa-toast'); const host = root.querySelector('.sa'); if (!ui.toast || !host) { if (old) old.remove(); return; } if (old && old.dataset.msg === ui.toast && !old.classList.contains('is-out')) return; if (old) old.remove(); const d = document.createElement('div'); d.className = 'sa-toast'; d.setAttribute('role', 'status'); d.dataset.msg = ui.toast; d.textContent = ui.toast; host.appendChild(d); };
   const subjects = () => state.subjects.filter(s => s.sem === state.sem);
   // Subjects feed the Plan tab: one plan row per subject name, matched loosely so a rename does not duplicate.
   const normName = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
