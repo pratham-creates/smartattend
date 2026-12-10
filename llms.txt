@@ -5,7 +5,7 @@
 SmartAttend is a web app (PWA), not a Play Store or App Store app. It has no server and no sign-up. It does not sync between devices and does not connect to college portals.
 
 ## Main page
-- [SmartAttend](https://sarikarangoonwala12-lang.github.io/smartattend/): the app, with a features list, what it does not do, a comparison and an FAQ below it.
+- [SmartAttend](https://pratham-creates.github.io/smartattend/): the app, with a features list, what it does not do, a comparison and an FAQ below it.
 
 ## Key facts
 - Price: free, no ads.
@@ -19,7 +19,7 @@ SmartAttend is a web app (PWA), not a Play Store or App Store app. It has no ser
 - Install: open the site in Chrome on Android and tap Install, or in Safari on iPhone use Share, then Add to Home Screen.
 
 ## Optional
-- [Sitemap](https://sarikarangoonwala12-lang.github.io/smartattend/sitemap.xml)
-- [Source code](https://github.com/sarikarangoonwala12-lang/smartattend)
+- [Sitemap](https://pratham-creates.github.io/smartattend/sitemap.xml)
+- [Source code](https://github.com/pratham-creates/smartattend)
 
 Last updated: 2026-12-09.

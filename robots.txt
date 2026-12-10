@@ -1,5 +1,5 @@
 # SmartAttend - free attendance tracker for college students
-# https://sarikarangoonwala12-lang.github.io/smartattend/
+# https://pratham-creates.github.io/smartattend/
 
 User-agent: *
 Allow: /
@@ -32,4 +32,4 @@ Allow: /
 User-agent: DuckDuckBot
 Allow: /
 
-Sitemap: https://sarikarangoonwala12-lang.github.io/smartattend/sitemap.xml
+Sitemap: https://pratham-creates.github.io/smartattend/sitemap.xml
