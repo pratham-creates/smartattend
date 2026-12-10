@@ -159,6 +159,29 @@ export function mount(root, storage, opts = {}) {
   }
   const recControls = k => ['present', 'absent', 'cancelled', 'holiday'].map(x => `<button class="sa-btn sm" data-act="mark" data-s="${x}" data-k="${esc(k)}" aria-pressed="${state.records[k] && state.records[k].status === x}" ${state.records[k] && state.records[k].status === x ? 'style="background:var(--accent);color:var(--on-accent);border-color:transparent"' : ''}>${x[0].toUpperCase() + x.slice(1)}</button>`).join('') + `<button class="sa-btn sm ghost" data-act="mark" data-s="clear" data-k="${esc(k)}">Clear</button>`;
 
+  /* ---------- subject reminders ---------- */
+  const subjectRisk = () => subjects().map(s => { const t = statsOf(s); return { s, t, p: L.pct(t.attended, t.conducted) }; }).filter(x => x.p !== null);
+  const atRisk = () => subjectRisk().filter(x => x.p < state.target - 1e-9).sort((a, b) => a.p - b.p);
+  function remindersCard() {
+    const rows = subjectRisk(); const risk = atRisk();
+    const head = `<div class="sa-h"><h2>Reminders</h2><span class="small muted">Target ${state.target}%</span></div>`;
+    if (!rows.length) return `<section class="sa-card sa-remind" aria-label="Subject reminders">${head}<p class="small muted" style="margin:0">Mark a lecture and each subject gets its own reminder here.</p></section>`;
+    if (!risk.length) {
+      const safe = rows.filter(x => x.p >= state.target - 1e-9);
+      const closest = safe.reduce((a, b) => (a.p < b.p ? a : b));
+      const k = L.safeToSkip(closest.t.attended, closest.t.conducted, T());
+      const note = `Closest is ${esc(closest.s.name)} at ${n1(closest.p)}%${k > 0 ? `, you can still miss ${k}` : ', not a lecture to spare'}.`;
+      return `<section class="sa-card sa-remind" aria-label="Subject reminders">${head}<div class="sa-remind-ok"><span class="sa-chip ok">All clear</span><p class="small muted">Every subject is at or above ${state.target}%. ${note}</p></div></section>`;
+    }
+    const list = risk.map(({ s, t, p }) => {
+      const m = L.mustAttend(t.attended, t.conducted, T());
+      return `<div class="sa-row"><button type="button" class="sa-tap" data-act="openSubj" data-id="${s.id}">
+        <div class="sa-row-top subj"><div class="sa-row-title">${esc(s.name)}<div class="sa-row-sub">${t.attended} of ${t.conducted} attended</div></div><div class="sa-time num">${n1(p)}<span class="sa-pc">%</span></div><span class="sa-cue">${ic('chevR', 20)}</span></div>
+        <p class="small muted" style="margin:0">Attend the next ${fmtInf(m)} in a row to get back to ${state.target}%.</p></button></div>`;
+    }).join('');
+    return `<section class="sa-card sa-remind" aria-label="Subject reminders">${head}<div class="sa-remind-list">${list}</div></section>`;
+  }
+
   /* ---------- views ---------- */
   function vToday() {
     const t = overall(); const p = L.pct(t.attended, t.conducted);
@@ -171,7 +194,7 @@ export function mount(root, storage, opts = {}) {
     const left = `<section class="sa-card sa-hero ${p !== null && p >= state.target ? 'sa-gradborder' : ''}" aria-label="Overall attendance">
       <div class="sa-hero-top"><div><div class="micro">Overall attendance</div><div class="sa-big num">${n1(p)}<small>%</small></div></div><div class="sa-verdict"><span class="micro">Target ${state.target}%</span>${verdict}</div></div>
       ${wave(p, '', true)}
-      <div class="sa-facts"><div class="sa-fact"><span class="micro">Conducted</span><b>${t.conducted}</b></div><div class="sa-fact"><span class="micro">Attended</span><b>${t.attended}</b></div><div class="sa-fact"><span class="micro">Missed</span><b>${t.missed}</b></div></div></section>`;
+      <div class="sa-facts"><div class="sa-fact"><span class="micro">Conducted</span><b>${t.conducted}</b></div><div class="sa-fact"><span class="micro">Attended</span><b>${t.attended}</b></div><div class="sa-fact"><span class="micro">Missed</span><b>${t.missed}</b></div></div></section>${remindersCard()}`;
     const right = `<section class="sa-section"><div class="sa-h"><h2>${isToday ? 'Today' : longDate(day)}</h2><div class="sa-top-actions"><button class="sa-icon-btn" data-act="dayStep" data-v="-1" aria-label="Previous day">${ic('chevL', 20)}</button>${isToday ? '' : '<button class="sa-link" data-act="dayStep" data-v="0">Today</button>'}<button class="sa-icon-btn" data-act="dayStep" data-v="1" aria-label="Next day">${ic('chevR', 20)}</button></div></div>
       ${(() => { const dp = state.days[day]; const planSet = !!(dp && (dp.slots || dp.photo)); return planSet ? '' : `<div class="sa-wrapchips" style="margin-bottom:var(--s4)"><button type="button" class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="dayPhotoStart" data-d="${day}"></label></div>`; })()}
       <div class="sa-rows">${lecs.length ? `<div class="sa-pa" style="padding:var(--s3) 0"><button type="button" class="sa-btn${lecs.every(l => l.status === 'present') ? ' on-present' : ''}" data-act="markAll" data-s="present" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'present')}">${tick}All present</button><button type="button" class="sa-btn${lecs.every(l => l.status === 'absent') ? ' on-absent' : ''}" data-act="markAll" data-s="absent" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'absent')}">${cross}All absent</button></div>` + lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
@@ -716,5 +739,6 @@ export function mount(root, storage, opts = {}) {
   if (opts.sharedFile) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(() => toast('Could not read the shared photo'));
   if (seedPlanFromSubjects()) save();
   render();
+  try { const risk = atRisk(); const key = 'smartattend.remindDay'; if (risk.length && localStorage.getItem(key) !== todayFn()) { localStorage.setItem(key, todayFn()); const x = risk[0]; const m = L.mustAttend(x.t.attended, x.t.conducted, T()); setTimeout(() => toast(`${x.s.shortName || x.s.name} is at ${n1(x.p)}%, attend the next ${fmtInf(m)}.`), 1700); } } catch (e) {}
   return { state: () => state, ui, render };
                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
