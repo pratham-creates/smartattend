@@ -427,20 +427,39 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-share-txt { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .sa-share-txt b { font-weight: 600; }
 .sa-share-txt em { font-style: normal; font-size: var(--fs-14); color: var(--ink-2); }
-.sa-share-prev { display: grid; place-items: center; margin: var(--s2) 0 var(--s4); }
-.sa-share-canvas { max-width: 100%; max-height: 33vh; width: auto; height: auto; border-radius: 16px; box-shadow: var(--shadow); background: var(--surface-2); }
-.sa-share-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin: 0 0 var(--s4); }
-.sa-share-row:has(.sa-share-opt:nth-child(2):last-child) { grid-template-columns: repeat(2, 1fr); }
-.sa-share-opt { min-height: 52px; border-radius: var(--r-inner); border: 1px solid var(--line-strong); background: var(--canvas); color: var(--ink-2); font-size: var(--fs-14); font-weight: 500; display: grid; gap: 3px; place-items: center; padding: var(--s2); }
-.sa-share-opt[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--ink); }
-.sa-swatch span { font-family: var(--f-num); font-size: var(--fs-20); width: 100%; height: 34px; border-radius: 8px; display: grid; place-items: center; }
-.sa-swatch em, .sa-size em { font-style: normal; font-size: var(--fs-12); color: var(--ink-2); }
-.sa-swatch-colorful span { background: #F4EFE6; color: #4A2F23; }
-.sa-swatch-mono span { background: #FBF8F2; color: #2B1D14; }
-.sa-swatch-duo span { background: #4A2F23; color: #F8F2E8; }
-.sa-size b { font-weight: 500; font-size: var(--fs-12); }
-.sa-size-box { display: block; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 3px; }
-.sa-size-story { width: 12px; height: 21px; } .sa-size-post { width: 16px; height: 20px; } .sa-size-square { width: 19px; height: 19px; }
+.sa-car { display: flex; gap: var(--s3); margin: var(--s3) 0 0; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding: var(--s2) 0 var(--s3); scrollbar-width: none; overscroll-behavior-x: contain; }
+.sa-car::-webkit-scrollbar { display: none; }
+.sa-car:focus, .sa-car:focus-visible, .sa-car-slide:focus, .sa-car-slide:focus-visible { outline: none; }
+.sa-car-slide { flex: 0 0 80%; scroll-snap-align: center; display: grid; gap: var(--s2); justify-items: center; min-width: 0; }
+.sa-car-slide canvas { max-width: 100%; max-height: 36vh; width: auto; height: auto; border-radius: 14px; box-shadow: var(--shadow); background: var(--surface-2); display: block; }
+.sa-car-name { font-size: var(--fs-12); font-weight: 500; color: var(--ink-3); }
+.sa-car-slide[data-active="true"] .sa-car-name { color: var(--ink); }
+.sa-dots { display: flex; justify-content: center; gap: var(--s2); margin: 0 0 var(--s4); }
+.sa-dot2 { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--line-strong); transition: background var(--t-state) var(--ease), transform var(--t-state) var(--ease); }
+.sa-dot2.on { background: var(--ink); transform: scale(1.3); }
+.sa-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin: 0 0 var(--s3); }
+.sa-tile { min-height: 78px; border-radius: var(--r-inner); border: 1px solid var(--line-strong); background: var(--canvas); color: var(--ink-2); display: grid; place-items: center; gap: 4px; padding: var(--s2); font-size: var(--fs-12); }
+.sa-tile em { font-style: normal; font-size: var(--fs-12); }
+.sa-tile b { font-weight: 500; font-size: var(--fs-12); color: var(--ink-3); }
+.sa-tile[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.sa-tile .aa { position: relative; font-family: var(--f-num); font-size: 22px; line-height: 1; width: 100%; height: 46px; border-radius: 8px; display: grid; place-items: center; background: var(--sw-bg); box-shadow: inset 0 0 0 1px rgb(43 29 20 / .1); }
+.sa-tile .aa i { font-style: normal; background: var(--sw-panel); color: var(--sw-num); border-radius: 6px; padding: 4px 11px; }
+.sa-tile .aa b { position: absolute; left: 7px; bottom: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--sw-dot); }
+.sa-tile-colorful .aa { --sw-bg: #F4EFE6; --sw-num: #4A2F23; --sw-panel: #E9DFCE; --sw-dot: #1FB5A6; }
+.sa-tile-mono .aa { --sw-bg: #FBF8F2; --sw-num: #2B1D14; --sw-panel: #EDE6D6; --sw-dot: #2B1D14; }
+.sa-tile-duo .aa { --sw-bg: #4A2F23; --sw-num: #F8F2E8; --sw-panel: rgba(248,242,232,.14); --sw-dot: #1FB5A6; }
+.sa-dotrow { display: flex; gap: var(--s3); margin: 0 0 var(--s4); }
+.sa-acc { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .14); transition: box-shadow var(--t-state) var(--ease); }
+.sa-acc[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--ink); }
+.sa-cfg { display: grid; gap: var(--s2); margin: 0 0 var(--s4); }
+.sa-cfg-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 48px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-inner); background: var(--surface); }
+.sa-cfg-row > span { font-size: var(--fs-14); color: var(--ink-2); flex: none; }
+.sa-cfg-row select, .sa-cfg-row input { flex: 1 1 auto; min-width: 0; max-width: 62%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-14); text-align: right; padding: 0; }
+.sa-cfg-row select { text-align-last: right; }
+.sa-cfg-row select:focus-visible, .sa-cfg-row input:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 8px; }
+.sa-cfg-chips { display: flex; gap: var(--s2); flex-wrap: wrap; justify-content: flex-end; }
+.sa-cfg-chip { min-height: 30px; padding: 0 var(--s3); border-radius: var(--r-chip); border: 1px solid var(--line); background: transparent; color: var(--ink-3); font-size: var(--fs-12); }
+.sa-cfg-chip[aria-pressed="true"] { background: var(--ink); color: var(--canvas); border-color: var(--ink); font-weight: 500; }
 .sa-sheet.sa-share .sa-actrow { margin-top: 0; }
 /* Calculator: the one action in the About text, so it is a filled pill rather than a link. */
 .sa-about .sa-calc-pill { display: flex; align-items: center; justify-content: center; gap: var(--s2); width: 100%; min-height: 48px; padding: 0 var(--s4); background: var(--accent); color: var(--on-accent); border: 1px solid transparent; border-radius: 14px; font-weight: 600; font-size: var(--fs-16); letter-spacing: -.01em; text-decoration: none; white-space: nowrap; transition: background var(--t-state) var(--ease), transform var(--t-press) var(--ease); }
