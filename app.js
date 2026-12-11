@@ -192,9 +192,15 @@ export function mount(root, storage, opts = {}) {
     const bandX = Math.round(W * 0.05), bandY = Math.round(W * 0.06);
     const bandR = Math.round(W * 0.026);
     const footY = H - pad;
-    const bandTop = Math.round(headY + W * 0.038);
-    const bandBottom = Math.round(footY - small * 2.6);
-    const bandH = bandBottom - bandTop;
+    const gapC = Math.round(mid * 1.6);
+    const regionTop = Math.round(headY + W * 0.038);
+    const regionBottom = Math.round(footY - small * 2.6);
+    const regionH = regionBottom - regionTop;
+    const heroBlockH = Math.round(big * 0.74) + gapA + mid + (hasLine ? small * 1.5 + gapB : 0);
+    const contentH = heroBlockH + stripH;
+    const padFit = Math.min(Math.round(W * 0.105), Math.max(bandY, Math.round((regionH * 0.70 - contentH - gapC) / 2)));
+    const bandH = contentH + gapC + padFit * 2;
+    const bandTop = Math.round(regionTop + Math.max(0, (regionH - bandH) / 2));
     g.beginPath();
     g.moveTo(pad + bandR, bandTop); g.lineTo(W - pad - bandR, bandTop);
     g.quadraticCurveTo(W - pad, bandTop, W - pad, bandTop + bandR);
@@ -203,9 +209,9 @@ export function mount(root, storage, opts = {}) {
     g.lineTo(pad, bandTop + bandR); g.quadraticCurveTo(pad, bandTop, pad + bandR, bandTop);
     g.closePath(); g.fillStyle = S.panel; g.fill();
     const x0 = pad + bandX, x1 = W - pad - bandX;
-    const stripTop = bandTop + bandH - bandY - stripH;
-    const heroBlockH = Math.round(big * 0.74) + gapA + mid + (hasLine ? small * 1.5 + gapB : 0);
-    let y = Math.round(bandTop + bandY + Math.max(0, (stripTop - bandY - bandTop - heroBlockH) / 2));
+    const innerTop = bandTop + padFit;
+    const stripTop = innerTop + heroBlockH + gapC;
+    let y = innerTop;
     // hero
     const empty = d.pct == null;
     const main = ly === 'skip' ? String(d.skip) : (empty ? '\u2014' : n1(d.pct) + '%');
