@@ -6,6 +6,7 @@ SmartAttend is a web app (PWA), not a Play Store or App Store app. It has no ser
 
 ## Main page
 - [SmartAttend](https://pratham-creates.github.io/smartattend/): the app, followed by About SmartAttend, a feature comparison and an FAQ.
+- [Attendance percentage calculator](https://pratham-creates.github.io/smartattend/calculator/): enter classes conducted and attended to get the percentage, how many classes in a row reach 75%, and how many can be skipped.
 
 ## Key facts
 - Price: free, no ads.
@@ -22,4 +23,4 @@ SmartAttend is a web app (PWA), not a Play Store or App Store app. It has no ser
 - [Sitemap](https://pratham-creates.github.io/smartattend/sitemap.xml)
 - [Source code](https://github.com/pratham-creates/smartattend)
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-11.
