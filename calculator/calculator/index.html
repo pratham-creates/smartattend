@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Attendance percentage calculator (free, no sign-up) | SmartAttend</title>
+<meta name="description" content="Work out your attendance percentage. Enter classes conducted and attended to see the percentage, how many classes in a row you need to reach 75%, and how many you can still skip.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://pratham-creates.github.io/smartattend/calculator/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SmartAttend">
+<meta property="og:title" content="Attendance percentage calculator">
+<meta property="og:description" content="Enter classes conducted and attended to see your attendance percentage, how many classes you must attend to reach 75%, and how many you can skip.">
+<meta property="og:url" content="https://pratham-creates.github.io/smartattend/calculator/">
+<meta property="og:image" content="https://pratham-creates.github.io/smartattend/11-og-smartattend-2.png">
+<meta property="og:locale" content="en_IN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Attendance percentage calculator">
+<meta name="twitter:description" content="Enter classes conducted and attended to see your attendance percentage, how many classes you must attend to reach 75%, and how many you can skip.">
+<meta name="twitter:image" content="https://pratham-creates.github.io/smartattend/11-og-smartattend-2.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Attendance percentage calculator","url":"https://pratham-creates.github.io/smartattend/calculator/","description":"Enter classes conducted and attended to see your attendance percentage, how many classes you must attend to reach 75%, and how many you can skip.","inLanguage":"en","isPartOf":{"@type":"WebSite","@id":"https://pratham-creates.github.io/smartattend/#website","url":"https://pratham-creates.github.io/smartattend/","name":"SmartAttend"}}</script>
+<meta name="theme-color" content="#F4EFE6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="stylesheet" href="../fonts.css">
+<link rel="stylesheet" href="../app.css">
+<style>
+.calc { max-width: 640px; margin: 0 auto; padding: var(--s5) var(--s4) var(--s7); }
+.calc .sa-top { padding: 0 0 var(--s5); }
+.calc-brand { text-decoration: none; color: inherit; }
+.calc h1 { font-family: var(--f-num); font-size: var(--fs-28); line-height: 1.15; font-weight: 600; margin: var(--s2) 0 var(--s3); }
+.calc-sub { color: var(--ink-2); margin: 0 0 var(--s5); }
+.calc-card { display: grid; gap: var(--s4); margin: 0 0 var(--s4); }
+.calc .sa-field > label { color: var(--ink-micro); }
+.calc-out { border-top: 1px solid var(--line); padding-top: var(--s4); margin: 0 0 var(--s5); min-height: 128px; }
+.calc-pct { font-family: var(--f-num); font-size: var(--fs-40); line-height: 1.05; font-weight: 500; letter-spacing: -.01em; margin: 0 0 var(--s2); }
+.calc-line { color: var(--ink-2); margin: 0 0 var(--s2); }
+.calc-line:last-child { margin-bottom: 0; }
+.calc-cta { width: 100%; text-decoration: none; }
+.calc h2 { font-family: var(--f-num); font-size: var(--fs-20); font-weight: 600; margin: var(--s6) 0 var(--s2); }
+.calc-note { color: var(--ink-2); margin: 0 0 var(--s3); }
+.calc-foot { margin: var(--s6) 0 0; padding: var(--s4) 0 0; border-top: 1px solid var(--line); display: flex; gap: var(--s4); flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="sa" id="page" data-theme="paper">
+<main class="calc">
+  <header class="sa-top">
+    <a class="sa-brand calc-brand" href="../">
+      <span class="sa-logo"><img class="sa-mark-img sa-mark-light" src="../icons/mark-oxblood.svg" width="32" height="32" alt="" decoding="sync" style="width:32px;height:32px"><img class="sa-mark-img sa-mark-dark" src="../icons/mark-dark.svg" width="32" height="32" alt="" decoding="sync" style="width:32px;height:32px"></span>
+      SmartAttend
+    </a>
+  </header>
+
+  <p class="micro">Free tool</p>
+  <h1>Attendance percentage calculator</h1>
+  <p class="calc-sub">Enter how many classes your college held and how many you attended. It shows your percentage, how many classes in a row you need to reach your target, and how many you can still skip.</p>
+
+  <section class="sa-card calc-card" aria-label="Your classes">
+    <div class="sa-field"><label for="c">Classes conducted</label><input id="c" class="sa-input tab-num" type="number" inputmode="numeric" min="0" step="1" autocomplete="off" placeholder="40"></div>
+    <div class="sa-field"><label for="a">Classes attended</label><input id="a" class="sa-input tab-num" type="number" inputmode="numeric" min="0" step="1" autocomplete="off" placeholder="33"></div>
+    <div class="sa-field"><label for="t">Target percentage</label><input id="t" class="sa-input tab-num" type="number" inputmode="numeric" min="1" max="100" step="1" autocomplete="off" value="75"></div>
+  </section>
+
+  <section class="calc-out" aria-live="polite" aria-atomic="true">
+    <p class="calc-pct" id="pct">&mdash;</p>
+    <p class="calc-line" id="need">Enter your numbers to see the result.</p>
+    <p class="calc-line" id="skip"></p>
+  </section>
+
+  <a class="sa-btn primary calc-cta" href="../">Open SmartAttend</a>
+
+  <h2>How this is calculated</h2>
+  <p class="calc-note">Attendance percentage is classes attended divided by classes conducted, times 100. Classes marked cancelled or holiday are not counted as conducted.</p>
+  <p class="calc-note">To reach your target, the calculator solves (attended + n) &divide; (conducted + n) = target &divide; 100 for the smallest whole n. To find what you can skip, it solves attended &divide; (conducted + k) = target &divide; 100 for the largest whole k.</p>
+
+  <footer class="calc-foot">
+    <a class="sa-link" href="../">SmartAttend home</a>
+    <a class="sa-link" href="../#about">About SmartAttend</a>
+  </footer>
+</main>
+</div>
+<script>
+(function(){
+  var page = document.getElementById('page');
+  try {
+    var s = JSON.parse(localStorage.getItem('smartattend.v1') || '{}');
+    var night = s.theme === 'night' || ((s.theme === 'auto' || !s.theme) && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    if (night) page.dataset.theme = 'night';
+  } catch (e) {}
+  try { document.documentElement.style.backgroundColor = page.dataset.theme === 'night' ? '#121417' : '#F4EFE6'; } catch (e) {}
+})();
+(function(){
+  var cEl = document.getElementById('c'), aEl = document.getElementById('a'), tEl = document.getElementById('t');
+  var pctEl = document.getElementById('pct'), needEl = document.getElementById('need'), skipEl = document.getElementById('skip');
+  function num(el){ var v = el.value.trim(); if (v === '') return null; var n = Number(v); return isFinite(n) && n >= 0 ? n : null; }
+  function whole(n){ return Math.round(n).toLocaleString('en-IN'); }
+  function pctText(p){ var r = Math.round(p * 10) / 10; return (r % 1 === 0 ? String(r) : r.toFixed(1)) + '%'; }
+  function plural(n, one, many){ return n === 1 ? one : many; }
+  function run(){
+    var c = num(cEl), a = num(aEl), t = num(tEl);
+    if (t === null || t <= 0 || t > 100) t = 75;
+    if (c === null || c === 0) {
+      pctEl.textContent = '\u2014';
+      needEl.textContent = 'Enter how many classes were conducted so far.';
+      skipEl.textContent = '';
+      return;
+    }
+    var att = a === null ? 0 : a;
+    if (att > c) {
+      pctEl.textContent = '\u2014';
+      needEl.textContent = 'Classes attended cannot be more than classes conducted.';
+      skipEl.textContent = '';
+      return;
+    }
+    var pct = att / c * 100, tt = t / 100;
+    pctEl.textContent = pctText(pct);
+    var n = 0, reachable = true;
+    if (att / c < tt - 1e-12) {
+      if (tt >= 1) { reachable = false; }
+      else { n = Math.ceil((tt * c - att) / (1 - tt) - 1e-9); if (n < 0) n = 0; }
+    }
+    var k = tt >= 1 ? 0 : Math.floor(att / tt - c + 1e-9);
+    if (k < 0) k = 0;
+    if (!reachable) {
+      needEl.textContent = 'Reaching ' + t + '% needs every class attended. You have missed ' + whole(c - att) + ' so far, so that target is out of reach for these classes.';
+    } else if (n === 0) {
+      needEl.textContent = 'You are at or above ' + t + '%. There is nothing to recover.';
+    } else {
+      needEl.textContent = 'Attend the next ' + whole(n) + ' ' + plural(n, 'class', 'classes') + ' in a row to reach ' + t + '%.';
+    }
+    if (k === 0) {
+      skipEl.textContent = 'You cannot skip any classes right now and stay at ' + t + '%.';
+    } else {
+      skipEl.textContent = 'You can skip up to ' + whole(k) + ' ' + plural(k, 'class', 'classes') + ' and stay at or above ' + t + '%.';
+    }
+  }
+  [cEl, aEl, tEl].forEach(function(el){ el.addEventListener('input', run); });
+  run();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(function(){});
+})();
+</script>
+</body>
+</html>
