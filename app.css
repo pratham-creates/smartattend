@@ -422,8 +422,7 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-actrow { display: flex; gap: var(--s3); margin-top: var(--s2); } .sa-actrow .sa-btn { flex: 1 1 0; min-width: 0; padding: 0 var(--s3); white-space: nowrap; font-size: 14px; } #install-how { margin-top: 12px; }
 .sa-foot { margin: 24px 0 0; padding: 0; background: none; font-size: var(--fs-12); line-height: 1.5; color: var(--ink-3); }
 /* Share card: entry row, preview canvas and the three pickers. */
-.sa-share-entry { display: flex; align-items: center; gap: var(--s3); width: 100%; margin: var(--s5) 0 0; padding: var(--s4); border-radius: var(--r-card); border: 1px solid var(--line); background: var(--surface); text-align: left; box-shadow: var(--shadow); }
-.sa-share-entry:active { transform: scale(.99); }
+.sa-share-btn { margin: var(--s5) 0 0; }
 .sa-share-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--teal-soft); color: var(--teal-ink); flex: none; }
 .sa-share-txt { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .sa-share-txt b { font-weight: 600; }
