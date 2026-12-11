@@ -442,12 +442,11 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-size-box { display: block; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 3px; }
 .sa-size-story { width: 12px; height: 21px; } .sa-size-post { width: 16px; height: 20px; } .sa-size-square { width: 19px; height: 19px; }
 .sa-sheet.sa-share .sa-actrow { margin-top: 0; }
-/* Calculator link under the About intro: an arrow and a cue make it read as a tap target without button chrome. */
-.sa-about .sa-calc-link { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 44px; color: var(--ink); text-decoration: none; white-space: nowrap; }
-.sa-about .sa-calc-t { font-size: var(--fs-16); font-weight: 500; letter-spacing: -.01em; }
-.sa-about .sa-calc-arw { position: absolute; right: 8px; bottom: -2px; width: 96px; height: 130px; color: var(--ink-2); pointer-events: none; transition: transform var(--t-state) var(--ease); }
-.sa-about .sa-calc-link:active .sa-calc-arw { transform: translateX(3px); }
-.sa-about .sa-calc-cue { font-size: var(--fs-14); color: var(--ink-2); }
+/* Calculator: the one action in the About text, so it is a filled pill rather than a link. */
+.sa-about .sa-calc-pill { display: flex; align-items: center; justify-content: center; gap: var(--s2); width: 100%; min-height: 48px; padding: 0 var(--s4); background: var(--accent); color: var(--on-accent); border: 1px solid transparent; border-radius: 14px; font-weight: 600; font-size: var(--fs-16); letter-spacing: -.01em; text-decoration: none; white-space: nowrap; transition: background var(--t-state) var(--ease), transform var(--t-press) var(--ease); }
+.sa-about .sa-calc-pill svg { flex: none; }
+.sa-about .sa-calc-pill:active { transform: scale(.99); }
+@media (max-width: 344px) { .sa-about .sa-calc-pill { padding: 0 var(--s3); font-size: var(--fs-14); } }
 
 .sa-draft select.sa-unset { border-color: var(--amber); background: var(--amber-soft); }
 
