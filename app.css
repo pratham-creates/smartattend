@@ -421,6 +421,12 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-linkrow .sa-linkval { word-break: normal; overflow-wrap: normal; }
 .sa-actrow { display: flex; gap: var(--s3); margin-top: var(--s2); } .sa-actrow .sa-btn { flex: 1 1 0; min-width: 0; padding: 0 var(--s3); white-space: nowrap; font-size: 14px; } #install-how { margin-top: 12px; }
 .sa-foot { margin: 24px 0 0; padding: 0; background: none; font-size: var(--fs-12); line-height: 1.5; color: var(--ink-3); }
+/* Calculator link under the About intro: an arrow and a cue make it read as a tap target without button chrome. */
+.sa-about .sa-calc-link { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; color: var(--ink); text-decoration: none; }
+.sa-about .sa-calc-t { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-16); font-weight: 500; letter-spacing: -.01em; }
+.sa-about .sa-calc-arw { flex: none; color: var(--ink-2); transition: transform var(--t-state) var(--ease); }
+.sa-about .sa-calc-link:active .sa-calc-arw { transform: translateX(3px); }
+.sa-about .sa-calc-cue { font-size: var(--fs-14); color: var(--ink-2); }
 
 .sa-draft select.sa-unset { border-color: var(--amber); background: var(--amber-soft); }
 
