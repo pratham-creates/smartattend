@@ -125,6 +125,138 @@ export function mount(root, storage, opts = {}) {
   const ruleOf = s => (s && s.rule) || state.rule;
   const semName = () => (state.semesters.find(s => s.id === state.sem) || {}).name || 'Semester';
 
+  /* ---------- share card ---------- */
+  const SHARE_STYLES = {
+    colorful: { bg: '#F4EFE6', ink: '#2B1D14', soft: 'rgba(43,29,20,.58)', line: 'rgba(43,29,20,.16)', num: '#4A2F23', accent: '#1FB5A6' },
+    mono: { bg: '#FBF8F2', ink: '#2B1D14', soft: 'rgba(43,29,20,.55)', line: 'rgba(43,29,20,.2)', num: '#2B1D14', accent: '#2B1D14' },
+    duo: { bg: '#4A2F23', ink: '#F8F2E8', soft: 'rgba(248,242,232,.66)', line: 'rgba(248,242,232,.22)', num: '#F8F2E8', accent: '#1FB5A6' }
+  };
+  const SHARE_SIZES = { story: [1080, 1920], post: [1080, 1350], square: [1080, 1080] };
+  const SHARE_UI = ['colorful', 'mono', 'duo'];
+  function shareData() {
+    const rows = subjects().map(s => statsOf(s));
+    const a = rows.reduce((n, t) => n + t.attended, 0);
+    const c = rows.reduce((n, t) => n + t.conducted, 0);
+    const below = rows.filter(t => t.conducted > 0 && t.attended / t.conducted < state.target / 100).length;
+    const need = L.mustAttend(a, c, state.target / 100);
+    return { a, c, pct: c ? a / c * 100 : null, below, skip: L.safeToSkip(a, c, state.target / 100), need, subs: subjects().length, target: state.target, sem: semName(), day: todayFn() };
+  }
+  const shareDate = d => { const [y, m, dd] = d.split('-'); return `${+dd} ${MONTHS[+m - 1].slice(0, 3).toUpperCase()} ${y}`; };
+  function drawShare(cv, d, st, sz, ly) {
+    const [W, H] = SHARE_SIZES[sz] || SHARE_SIZES.post;
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'); const S = SHARE_STYLES[st] || SHARE_STYLES.colorful;
+    const ui = '"Instrument Sans", "Avenir Next", system-ui, sans-serif', ser = '"Source Serif 4", Georgia, serif';
+    const pad = Math.round(W * 0.088), sq = sz === 'square';
+    const track = px => { try { g.letterSpacing = px + 'px'; } catch (e) {} };
+    g.fillStyle = S.bg; g.fillRect(0, 0, W, H);
+    g.textBaseline = 'alphabetic';
+    const eyebrow = Math.round(W * 0.027), small = Math.round(W * 0.026), mid = Math.round(W * 0.038);
+    // header
+    track(Math.round(W * 0.004));
+    g.font = `600 ${eyebrow}px ${ui}`; g.fillStyle = S.soft;
+    g.textAlign = 'left'; g.fillText('MY ATTENDANCE JOURNEY', pad, pad + eyebrow);
+    g.textAlign = 'right'; g.fillText(shareDate(d.day), W - pad, pad + eyebrow);
+    track(0);
+    const headY = pad + eyebrow * 2.1;
+    g.strokeStyle = S.line; g.lineWidth = Math.max(1, Math.round(W * 0.0018));
+    g.beginPath(); g.moveTo(pad, headY); g.lineTo(W - pad, headY); g.stroke();
+    // block
+    const big = Math.round(W * (sq ? 0.185 : 0.235));
+    const hasLine = ly === 'skip' && d.c > 0;
+    const gapA = Math.round(mid * 1.5), gapB = Math.round(mid * 1.8), gapC = Math.round(mid * 2.3);
+    const labSize = Math.round(W * 0.0205), valSize = Math.round(W * 0.042);
+    const stripH = Math.round(labSize * 2.2 + valSize * 1.3);
+    const blockH = Math.round(big * 0.74) + gapA + (hasLine ? small * 1.5 + gapB : 0) + gapC + stripH;
+    const avail = (H - pad - headY);
+    let y = headY + Math.max(Math.round(W * 0.05), (avail - blockH) / 2);
+    // hero
+    const empty = d.pct == null;
+    const main = ly === 'skip' ? String(d.skip) : (empty ? '\u2014' : n1(d.pct) + '%');
+    const heroSize = empty ? Math.round(big * 0.42) : big;
+    g.font = `600 ${heroSize}px ${ser}`; g.fillStyle = S.num; g.textAlign = 'left';
+    g.fillText(main, pad, y + heroSize * 0.74);
+    y += Math.round(big * 0.74) + gapA;
+    const sub = empty ? 'Mark a few lectures first'
+      : ly === 'skip' ? (d.skip === 1 ? 'lecture you can skip' : 'lectures you can skip')
+      : `${d.sem} \u00b7 ${d.a} of ${d.c} lectures attended`;
+    g.font = `500 ${mid}px ${ui}`; g.fillStyle = S.soft;
+    g.fillText(sub, pad, y);
+    if (hasLine) {
+      y += Math.round(small * 1.5) + gapB;
+      const line = d.pct >= d.target ? `At ${n1(d.pct)}%, above your ${d.target}% target.` : `At ${n1(d.pct)}%. Attend ${d.need} in a row to reach ${d.target}%.`;
+      g.font = `400 ${small}px ${ui}`; g.fillStyle = S.soft;
+      g.fillText(line, pad, y);
+    }
+    // stat strip
+    const stripTop = y + gapC;
+    g.strokeStyle = S.line; g.beginPath(); g.moveTo(pad, stripTop); g.lineTo(W - pad, stripTop); g.stroke();
+    const cells = ly === 'skip'
+      ? [['ATTENDED', d.c ? `${d.a} of ${d.c}` : '\u2014'], ['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['TARGET', d.target + '%']]
+      : [['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['CAN SKIP', String(d.skip)], ['TARGET', d.target + '%']];
+    const colW = (W - pad * 2) / cells.length;
+    cells.forEach(([lab, val], i) => {
+      const x = pad + colW * i;
+      track(Math.round(W * 0.003));
+      let fs2 = labSize; g.font = `600 ${fs2}px ${ui}`;
+      while (g.measureText(lab).width > colW - W * 0.02 && fs2 > 10) { fs2 -= 1; g.font = `600 ${fs2}px ${ui}`; }
+      g.fillStyle = S.soft; g.textAlign = 'left';
+      g.fillText(lab, x, stripTop + labSize * 2.2);
+      track(0);
+      g.font = `600 ${valSize}px ${ser}`; g.fillStyle = S.ink;
+      g.fillText(val, x, stripTop + labSize * 2.2 + valSize * 1.3);
+    });
+    // footer
+    const fy = H - pad;
+    g.font = `500 ${small}px ${ui}`; g.fillStyle = S.soft; g.textAlign = 'left';
+    g.fillText('Tracked with SmartAttend', pad, fy);
+    g.beginPath(); g.arc(W - pad - small * 0.35, fy - small * 0.35, small * 0.42, 0, Math.PI * 2);
+    g.fillStyle = S.accent; g.fill();
+  }
+  function shareCanvas() { return root.querySelector('canvas.sa-share-canvas'); }
+  function paintShare() {
+    const cv = shareCanvas(); if (!cv) return;
+    const sh = ui.share || {};
+    const ready = document.fonts && document.fonts.status !== 'loaded';
+    drawShare(cv, shareData(), sh.style || 'colorful', sh.size || 'post', sh.layout || 'journey');
+    if (ready) document.fonts.ready.then(() => { const c2 = shareCanvas(); if (c2) drawShare(c2, shareData(), sh.style || 'colorful', sh.size || 'post', sh.layout || 'journey'); });
+  }
+  function shareFileName() { const d = shareData(); return `smartattend-${(d.sem || 'semester').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.day}.png`; }
+  function shareBlob() {
+    const cv = shareCanvas(); if (!cv) return Promise.resolve(null);
+    return new Promise(res => cv.toBlob(b => res(b), 'image/png'));
+  }
+  async function shareSave() {
+    const b = await shareBlob(); if (!b) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = shareFileName();
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Image saved');
+  }
+  async function shareSend() {
+    const b = await shareBlob(); if (!b) return;
+    const f = new File([b], shareFileName(), { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f], title: 'My attendance', text: 'My attendance, tracked with SmartAttend.' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    await shareSave();
+  }
+  function shareSheetHtml() {
+    const sh = ui.share || (ui.share = { style: 'colorful', size: 'post', layout: 'journey' });
+    const styles = [['colorful', 'Colorful'], ['mono', 'Mono'], ['duo', 'Duo']];
+    const sizes = [['story', 'Story', '9:16'], ['post', 'Portrait', '4:5'], ['square', 'Square', '1:1']];
+    const layouts = [['journey', 'Journey'], ['skip', 'Skip']];
+    return `<h2>Share your journey</h2>
+      <p class="small muted">A card of your attendance. Nothing leaves your phone unless you share it.</p>
+      <div class="sa-share-prev"><canvas class="sa-share-canvas" width="1080" height="1350" role="img" aria-label="Preview of your share card"></canvas></div>
+      <div class="sa-label">Layout</div>
+      <div class="sa-share-row">${layouts.map(([v, l]) => `<button type="button" class="sa-share-opt" data-act="shareLayout" data-v="${v}" aria-pressed="${sh.layout === v}">${l}</button>`).join('')}</div>
+      <div class="sa-label">Style</div>
+      <div class="sa-share-row">${styles.map(([v, l]) => `<button type="button" class="sa-share-opt sa-swatch sa-swatch-${v}" data-act="shareStyle" data-v="${v}" aria-pressed="${sh.style === v}"><span>Aa</span><em>${l}</em></button>`).join('')}</div>
+      <div class="sa-label">Size</div>
+      <div class="sa-share-row">${sizes.map(([v, l, r]) => `<button type="button" class="sa-share-opt sa-size" data-act="shareSize" data-v="${v}" aria-pressed="${sh.size === v}"><i class="sa-size-box sa-size-${v}"></i><b>${l}</b><em>${r}</em></button>`).join('')}</div>
+      <div class="sa-actrow"><button type="button" class="sa-btn" data-act="shareSave">Save image</button><button type="button" class="sa-btn primary" data-act="shareSend">Share</button></div>`;
+  }
+
   /* ---------- small view pieces ---------- */
   const wave = (p, cls = '', target) => `<div class="sa-wave ${cls} ${p === null ? '' : p >= state.target ? 'ok' : 'low'}${p !== null && p >= 100 ? ' full' : ''}" style="--p:${p === null ? 0 : Math.min(100, p).toFixed(1)};--t:${state.target}" role="img" aria-label="${p === null ? 'No classes yet' : n1(p) + ' percent attendance, target ' + state.target + ' percent'}"><i></i><b></b>${target ? '<em></em>' : ''}</div>`;
   const standing = (a, c) => {
@@ -265,7 +397,7 @@ export function mount(root, storage, opts = {}) {
     const subs = subjects();
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><button class="sa-btn primary sm" data-act="sheet" data-t="subject">${ic('plus', 18)}Add subject</button></div>
       <p class="small muted" style="margin-bottom:var(--s4)">${esc(semName())} \u00b7 ${subs.length} subjects \u00b7 ${subs.reduce((a, s) => a + (+s.credits || 0), 0)} credits</p>
-      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
+      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}${subs.length ? `<button type="button" class="sa-share-entry" data-act="shareOpen"><span class="sa-share-ico">${ic('share', 20)}</span><span class="sa-share-txt"><b>Share your journey</b><em>Make a card of your attendance</em></span><span class="sa-cue">${ic('chevR', 20)}</span></button>` : ''}</div>`;
   }
   function vSubjectDetail() {
     const s = subj(ui.subj); if (!s) { ui.subj = null; return vSubjects(); }
@@ -437,6 +569,7 @@ export function mount(root, storage, opts = {}) {
     const close = '<button type="button" class="sa-btn ghost" data-act="closeSheet">Cancel</button>';
     if (sh.t === 'confirm') return `<dialog class="sa-sheet sa-confirm" aria-label="Confirm"><div class="grab"></div><h2>${esc(sh.title)}</h2><p class="sa-confirm-msg">${esc(sh.msg)}</p><div class="sa-confirm-btns"><button type="button" class="sa-btn" data-act="confirmNo">Cancel</button><button type="button" class="sa-btn dangerfill" data-act="confirmYes">Delete</button></div></dialog>`;
     let inner = '';
+    if (sh.t === 'share') { inner = shareSheetHtml(); return `<dialog class="sa-sheet sa-share" aria-label="Share your journey"><div class="grab"></div>${inner}<button type="button" class="sa-btn ghost" data-act="closeSheet">Close</button></dialog>`; }
     if (sh.t === 'subject') { const s = sh.id ? subj(sh.id) : { name: '', code: '', faculty: '', credits: 3 };
       inner = `<h2>${sh.id ? 'Edit subject' : 'Add subject'}</h2><form class="sa-form" data-form="subject" data-id="${sh.id || ''}">${field('Name', input('name', s.name, 'required autocomplete="off"'))}${field('Short name (optional, filters only)', input('shortName', s.shortName === undefined ? (filterName(s) === s.name ? '' : filterName(s)) : s.shortName, 'autocomplete="off"'))}<div class="sa-two">${field('Code', input('code', s.code))}${field('Credits', input('credits', s.credits, 'type="number" min="0" step="0.5" inputmode="decimal"'))}</div>${field('Faculty (optional)', input('faculty', s.faculty))}${field('Semester', `<select class="sa-input" name="sem">${state.semesters.map(x => `<option value="${x.id}" ${x.id === (s.sem || state.sem) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}<div class="sa-pa"><button class="sa-btn primary" type="submit">Save</button>${close}</div></form>`; }
     if (sh.t === 'slot') { const sl = sh.id ? state.slots.find(x => x.id === sh.id) : { subjectId: subjects()[0] && subjects()[0].id, dow: sh.dow ?? ui.ttDay, start: '09:00', end: '10:00', room: '', faculty: '' };
@@ -505,6 +638,7 @@ export function mount(root, storage, opts = {}) {
     const dlg = root.querySelector('dialog.sa-sheet');
     document.documentElement.classList.toggle('sa-locked', !!dlg);
     if (dlg && !morphed) enableSheetDrag(dlg);
+    if (dlg && dlg.classList.contains('sa-share')) paintShare();
     if (dlg && !morphed) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } dlg.addEventListener('cancel', ev => { ev.preventDefault(); ui.sheet = null; render(); }); dlg.addEventListener('click', ev => { if (ev.target === dlg) { ui.sheet = null; render(); } }); const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
   }
   // Pull a bottom sheet down to close it (phones only). Starts from the top of the sheet; never fights with scrolling inside it.
@@ -600,6 +734,12 @@ export function mount(root, storage, opts = {}) {
       case 'tipShow': { ui.tipOpen = ui.tipOpen === el.dataset.k ? null : el.dataset.k; render(); break; }
       case 'tipOk': { ui.tipOpen = null; let t = {}; try { t = JSON.parse(localStorage.getItem('smartattend.tips') || '{}'); } catch (_) {} t[v] = 1; try { localStorage.setItem('smartattend.tips', JSON.stringify(t)); } catch (_) {} render(); break; }
       case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; render(); break;
+      case 'shareOpen': ui.share = ui.share || { style: 'colorful', size: 'post', layout: 'journey' }; ui.sheet = { t: 'share' }; render(); break;
+      case 'shareStyle': ui.share.style = v; render(); break;
+      case 'shareSize': ui.share.size = v; render(); break;
+      case 'shareLayout': ui.share.layout = v; render(); break;
+      case 'shareSave': shareSave(); break;
+      case 'shareSend': shareSend(); break;
       case 'tglWeekly': state.useWeekly = !state.useWeekly; done(); break;
       case 'sec': e.preventDefault(); ui.sec[v] = !ui.sec[v]; render(); break;
       case 'theme': {
