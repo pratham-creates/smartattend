@@ -192,7 +192,7 @@ export function mount(root, storage, opts = {}) {
     const stripTop = y + gapC;
     g.strokeStyle = S.line; g.beginPath(); g.moveTo(pad, stripTop); g.lineTo(W - pad, stripTop); g.stroke();
     const cells = ly === 'skip'
-      ? [['ATTENDED', d.c ? `${d.a} of ${d.c}` : '\u2014'], ['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['TARGET', d.target + '%']]
+      ? [['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['TARGET', d.target + '%']]
       : [['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['CAN SKIP', String(d.skip)], ['TARGET', d.target + '%']];
     const colW = (W - pad * 2) / cells.length;
     cells.forEach(([lab, val], i) => {
@@ -203,7 +203,9 @@ export function mount(root, storage, opts = {}) {
       g.fillStyle = S.soft; g.textAlign = 'left';
       g.fillText(lab, x, stripTop + labSize * 2.2);
       track(0);
-      g.font = `600 ${valSize}px ${ser}`; g.fillStyle = S.ink;
+      let fv = valSize; g.font = `600 ${fv}px ${ser}`;
+      while (g.measureText(val).width > colW - W * 0.045 && fv > 14) { fv -= 1; g.font = `600 ${fv}px ${ser}`; }
+      g.fillStyle = S.ink;
       g.fillText(val, x, stripTop + labSize * 2.2 + valSize * 1.3);
     });
     // footer
