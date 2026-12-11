@@ -127,9 +127,9 @@ export function mount(root, storage, opts = {}) {
 
   /* ---------- share card ---------- */
   const SHARE_STYLES = {
-    colorful: { bg: '#F4EFE6', ink: '#2B1D14', soft: 'rgba(43,29,20,.58)', line: 'rgba(43,29,20,.16)', num: '#4A2F23', accent: '#1FB5A6' },
-    mono: { bg: '#FBF8F2', ink: '#2B1D14', soft: 'rgba(43,29,20,.55)', line: 'rgba(43,29,20,.2)', num: '#2B1D14', accent: '#2B1D14' },
-    duo: { bg: '#4A2F23', ink: '#F8F2E8', soft: 'rgba(248,242,232,.66)', line: 'rgba(248,242,232,.22)', num: '#F8F2E8', accent: '#1FB5A6' }
+    colorful: { bg: '#F4EFE6', ink: '#2B1D14', soft: 'rgba(43,29,20,.58)', line: 'rgba(43,29,20,.16)', num: '#4A2F23', accent: '#1FB5A6', panel: '#EFE8DB', mark: ['#5E1F22', '#F4EFE6', '#F2A93B', '#1FB5A6'] },
+    mono: { bg: '#FBF8F2', ink: '#2B1D14', soft: 'rgba(43,29,20,.55)', line: 'rgba(43,29,20,.2)', num: '#2B1D14', accent: '#2B1D14', panel: '#F4EFE6', mark: ['#2B1D14', '#FBF8F2', '#FBF8F2', '#FBF8F2'] },
+    duo: { bg: '#4A2F23', ink: '#F8F2E8', soft: 'rgba(248,242,232,.66)', line: 'rgba(248,242,232,.22)', num: '#F8F2E8', accent: '#1FB5A6', panel: 'rgba(248,242,232,.07)', mark: ['#0F5E57', '#F8F2E8', '#F2A93B', '#F8F2E8'] }
   };
   const SHARE_SIZES = { story: [1080, 1920], post: [1080, 1350], square: [1080, 1080] };
   const SHARE_UI = ['colorful', 'mono', 'duo'];
@@ -142,55 +142,90 @@ export function mount(root, storage, opts = {}) {
     return { a, c, pct: c ? a / c * 100 : null, below, skip: L.safeToSkip(a, c, state.target / 100), need, subs: subjects().length, target: state.target, sem: semName(), day: todayFn() };
   }
   const shareDate = d => { const [y, m, dd] = d.split('-'); return `${+dd} ${MONTHS[+m - 1].slice(0, 3).toUpperCase()} ${y}`; };
+  function drawMark(g, x, y, size, tile, fg, d1, d2) {
+    const k = size / 256, rr = 56;
+    g.save(); g.translate(x, y); g.scale(k, k);
+    g.fillStyle = tile;
+    g.beginPath();
+    g.moveTo(rr, 0); g.lineTo(256 - rr, 0); g.quadraticCurveTo(256, 0, 256, rr);
+    g.lineTo(256, 256 - rr); g.quadraticCurveTo(256, 256, 256 - rr, 256);
+    g.lineTo(rr, 256); g.quadraticCurveTo(0, 256, 0, 256 - rr);
+    g.lineTo(0, rr); g.quadraticCurveTo(0, 0, rr, 0); g.closePath(); g.fill();
+    g.lineCap = 'round'; g.strokeStyle = fg;
+    g.lineWidth = 36; g.stroke(new Path2D('M128 32 A96 96 0 1 1 50.33 71.57'));
+    g.lineWidth = 24; g.beginPath(); g.moveTo(168, 86); g.lineTo(88, 170); g.stroke();
+    g.fillStyle = d1; g.beginPath(); g.arc(102, 100, 24, 0, Math.PI * 2); g.fill();
+    g.fillStyle = d2; g.beginPath(); g.arc(154, 156, 24, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
   function drawShare(cv, d, st, sz, ly) {
     const [W, H] = SHARE_SIZES[sz] || SHARE_SIZES.post;
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d'); const S = SHARE_STYLES[st] || SHARE_STYLES.colorful;
     const ui = '"Instrument Sans", "Avenir Next", system-ui, sans-serif', ser = '"Source Serif 4", Georgia, serif';
-    const pad = Math.round(W * 0.088), sq = sz === 'square';
+    const pad = Math.round(W * 0.082), sq = sz === 'square';
     const track = px => { try { g.letterSpacing = px + 'px'; } catch (e) {} };
     g.fillStyle = S.bg; g.fillRect(0, 0, W, H);
     g.textBaseline = 'alphabetic';
-    const eyebrow = Math.round(W * 0.027), small = Math.round(W * 0.026), mid = Math.round(W * 0.038);
-    // header
+    const eyebrow = Math.round(W * 0.0235), small = Math.round(W * 0.026), mid = Math.round(W * 0.038);
+    // header: the mark, the eyebrow, the date
+    const markS = Math.round(W * 0.047);
+    drawMark(g, pad, pad, markS, S.mark[0], S.mark[1], S.mark[2], S.mark[3]);
+    const hMid = Math.round(pad + markS / 2);
+    g.textBaseline = 'middle';
     track(Math.round(W * 0.004));
-    g.font = `600 ${eyebrow}px ${ui}`; g.fillStyle = S.soft;
-    g.textAlign = 'left'; g.fillText('MY ATTENDANCE JOURNEY', pad, pad + eyebrow);
-    g.textAlign = 'right'; g.fillText(shareDate(d.day), W - pad, pad + eyebrow);
+    g.font = `600 ${eyebrow}px ${ui}`; g.fillStyle = S.soft; g.textAlign = 'left';
+    g.fillText('MY ATTENDANCE JOURNEY', pad + markS + Math.round(W * 0.021), hMid);
+    g.textAlign = 'right'; g.fillText(shareDate(d.day), W - pad, hMid);
     track(0);
-    const headY = pad + eyebrow * 2.1;
-    g.strokeStyle = S.line; g.lineWidth = Math.max(1, Math.round(W * 0.0018));
+    g.textBaseline = 'alphabetic';
+    const headY = Math.round(pad + markS + W * 0.036);
+    const hair = Math.max(1, Math.round(W * 0.0018));
+    g.strokeStyle = S.line; g.lineWidth = hair;
     g.beginPath(); g.moveTo(pad, headY); g.lineTo(W - pad, headY); g.stroke();
-    // block
-    const big = Math.round(W * (sq ? 0.185 : 0.235));
+    // the block
+    const big = Math.round(W * (sq ? 0.20 : 0.25));
     const hasLine = ly === 'skip' && d.c > 0;
-    const gapA = Math.round(mid * 1.5), gapB = Math.round(mid * 1.8), gapC = Math.round(mid * 2.3);
-    const labSize = Math.round(W * 0.0205), valSize = Math.round(W * 0.042);
+    const gapA = Math.round(mid * 2.4), gapB = Math.round(mid * 1.5);
+    const labSize = Math.round(W * 0.0195), valSize = Math.round(W * 0.040);
     const stripH = Math.round(labSize * 2.2 + valSize * 1.3);
-    const blockH = Math.round(big * 0.74) + gapA + (hasLine ? small * 1.5 + gapB : 0) + gapC + stripH;
-    const avail = (H - pad - headY);
-    let y = headY + Math.max(Math.round(W * 0.05), (avail - blockH) / 2);
+    const bandX = Math.round(W * 0.05), bandY = Math.round(W * 0.055);
+    const bandH = Math.round(big * 0.74) + gapA + (hasLine ? small * 1.5 + gapB : 0) + bandY * 2, bandR = Math.round(W * 0.026);
+    const footY = H - pad;
+    const gapS = Math.round(W * 0.045);
+    const groupH = bandH + gapS + stripH;
+    const bandTop = Math.round(headY + Math.max(W * 0.04, ((footY - small * 3 - headY) - groupH) / 2));
+    g.beginPath();
+    g.moveTo(pad + bandR, bandTop); g.lineTo(W - pad - bandR, bandTop);
+    g.quadraticCurveTo(W - pad, bandTop, W - pad, bandTop + bandR);
+    g.lineTo(W - pad, bandTop + bandH - bandR); g.quadraticCurveTo(W - pad, bandTop + bandH, W - pad - bandR, bandTop + bandH);
+    g.lineTo(pad + bandR, bandTop + bandH); g.quadraticCurveTo(pad, bandTop + bandH, pad, bandTop + bandH - bandR);
+    g.lineTo(pad, bandTop + bandR); g.quadraticCurveTo(pad, bandTop, pad + bandR, bandTop);
+    g.closePath(); g.fillStyle = S.panel; g.fill();
+    const x0 = pad + bandX, x1 = W - pad - bandX;
+    let y = bandTop + bandY;
     // hero
     const empty = d.pct == null;
     const main = ly === 'skip' ? String(d.skip) : (empty ? '\u2014' : n1(d.pct) + '%');
     const heroSize = empty ? Math.round(big * 0.42) : big;
     g.font = `600 ${heroSize}px ${ser}`; g.fillStyle = S.num; g.textAlign = 'left';
-    g.fillText(main, pad, y + heroSize * 0.74);
+    g.fillText(main, x0, y + heroSize * 0.74);
     y += Math.round(big * 0.74) + gapA;
     const sub = empty ? 'Mark a few lectures first'
       : ly === 'skip' ? (d.skip === 1 ? 'lecture you can skip' : 'lectures you can skip')
       : `${d.sem} \u00b7 ${d.a} of ${d.c} lectures attended`;
     g.font = `500 ${mid}px ${ui}`; g.fillStyle = S.soft;
-    g.fillText(sub, pad, y);
+    g.fillText(sub, x0, y);
     if (hasLine) {
       y += Math.round(small * 1.5) + gapB;
       const line = d.pct >= d.target ? `At ${n1(d.pct)}%, above your ${d.target}% target.` : `At ${n1(d.pct)}%. Attend ${d.need} in a row to reach ${d.target}%.`;
       g.font = `400 ${small}px ${ui}`; g.fillStyle = S.soft;
-      g.fillText(line, pad, y);
+      g.fillText(line, x0, y);
     }
-    // stat strip
-    const stripTop = y + gapC;
-    g.strokeStyle = S.line; g.beginPath(); g.moveTo(pad, stripTop); g.lineTo(W - pad, stripTop); g.stroke();
+    // stat strip, pinned near the footer
+    const stripTop = Math.round(bandTop + bandH + gapS);
+    g.strokeStyle = S.line; g.lineWidth = hair;
+    g.beginPath(); g.moveTo(pad, stripTop); g.lineTo(W - pad, stripTop); g.stroke();
     const cells = ly === 'skip'
       ? [['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['TARGET', d.target + '%']]
       : [['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['CAN SKIP', String(d.skip)], ['TARGET', d.target + '%']];
@@ -199,20 +234,19 @@ export function mount(root, storage, opts = {}) {
       const x = pad + colW * i;
       track(Math.round(W * 0.003));
       let fs2 = labSize; g.font = `600 ${fs2}px ${ui}`;
-      while (g.measureText(lab).width > colW - W * 0.02 && fs2 > 10) { fs2 -= 1; g.font = `600 ${fs2}px ${ui}`; }
+      while (g.measureText(lab).width > colW - W * 0.018 && fs2 > 10) { fs2 -= 1; g.font = `600 ${fs2}px ${ui}`; }
       g.fillStyle = S.soft; g.textAlign = 'left';
       g.fillText(lab, x, stripTop + labSize * 2.2);
       track(0);
       let fv = valSize; g.font = `600 ${fv}px ${ser}`;
-      while (g.measureText(val).width > colW - W * 0.045 && fv > 14) { fv -= 1; g.font = `600 ${fv}px ${ser}`; }
+      while (g.measureText(val).width > colW - W * 0.03 && fv > 14) { fv -= 1; g.font = `600 ${fv}px ${ser}`; }
       g.fillStyle = S.ink;
       g.fillText(val, x, stripTop + labSize * 2.2 + valSize * 1.3);
     });
     // footer
-    const fy = H - pad;
     g.font = `500 ${small}px ${ui}`; g.fillStyle = S.soft; g.textAlign = 'left';
-    g.fillText('Tracked with SmartAttend', pad, fy);
-    g.beginPath(); g.arc(W - pad - small * 0.35, fy - small * 0.35, small * 0.42, 0, Math.PI * 2);
+    g.fillText('Tracked with SmartAttend', pad, footY);
+    g.beginPath(); g.arc(W - pad - small * 0.35, footY - small * 0.35, small * 0.42, 0, Math.PI * 2);
     g.fillStyle = S.accent; g.fill();
   }
   function shareCanvas() { return root.querySelector('canvas.sa-share-canvas'); }
