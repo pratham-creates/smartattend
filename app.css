@@ -443,11 +443,11 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-size-story { width: 12px; height: 21px; } .sa-size-post { width: 16px; height: 20px; } .sa-size-square { width: 19px; height: 19px; }
 .sa-sheet.sa-share .sa-actrow { margin-top: 0; }
 /* Calculator link under the About intro: an arrow and a cue make it read as a tap target without button chrome. */
-.sa-about .sa-calc-link { display: inline-flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 4px; min-height: 44px; color: var(--ink); text-decoration: none; white-space: nowrap; }
-.sa-about .sa-calc-t { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-16); font-weight: 500; letter-spacing: -.01em; }
-.sa-about .sa-calc-arw { flex: none; color: var(--ink-2); transition: transform var(--t-state) var(--ease); }
+.sa-about .sa-calc-link { position: relative; display: flex; align-items: baseline; width: 100%; min-height: 44px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.sa-about .sa-calc-t { font-size: var(--fs-16); font-weight: 500; letter-spacing: -.01em; }
+.sa-about .sa-calc-arw { position: absolute; right: 70px; bottom: 12px; width: 42px; height: 36px; color: var(--ink-2); transition: transform var(--t-state) var(--ease); }
 .sa-about .sa-calc-link:active .sa-calc-arw { transform: translateX(3px); }
-.sa-about .sa-calc-cue { font-size: var(--fs-12); color: var(--ink-2); }
+.sa-about .sa-calc-cue { position: relative; top: -20px; margin-left: auto; font-size: var(--fs-12); color: var(--ink-2); }
 
 .sa-draft select.sa-unset { border-color: var(--amber); background: var(--amber-soft); }
 
