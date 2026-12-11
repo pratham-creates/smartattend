@@ -127,26 +127,52 @@ export function mount(root, storage, opts = {}) {
 
   /* ---------- share card ---------- */
   const SHARE_STYLES = {
-    colorful: { bg: '#F4EFE6', ink: '#2B1D14', soft: 'rgba(43,29,20,.58)', line: 'rgba(43,29,20,.16)', num: '#4A2F23', accent: '#1FB5A6', panel: '#E9DFCE', mark: ['#5E1F22', '#F4EFE6', '#F2A93B', '#1FB5A6'] },
-    mono: { bg: '#FBF8F2', ink: '#2B1D14', soft: 'rgba(43,29,20,.55)', line: 'rgba(43,29,20,.2)', num: '#2B1D14', accent: '#2B1D14', panel: '#EDE6D6', mark: ['#2B1D14', '#FBF8F2', '#FBF8F2', '#FBF8F2'] },
-    duo: { bg: '#4A2F23', ink: '#F8F2E8', soft: 'rgba(248,242,232,.66)', line: 'rgba(248,242,232,.22)', num: '#F8F2E8', accent: '#1FB5A6', panel: 'rgba(248,242,232,.13)', mark: ['#0F5E57', '#F8F2E8', '#F2A93B', '#F8F2E8'] }
+    colorful: { bg: '#F4EFE6', ink: '#2B1D14', soft: 'rgba(43,29,20,.58)', line: 'rgba(43,29,20,.16)', num: '#4A2F23', panel: '#E9DFCE', mark: ['#5E1F22', '#F4EFE6', '#F2A93B', '#1FB5A6'] },
+    mono: { bg: '#FBF8F2', ink: '#2B1D14', soft: 'rgba(43,29,20,.55)', line: 'rgba(43,29,20,.2)', num: '#2B1D14', panel: '#EDE6D6', mark: ['#2B1D14', '#FBF8F2', '#FBF8F2', '#FBF8F2'] },
+    duo: { bg: '#4A2F23', ink: '#F8F2E8', soft: 'rgba(248,242,232,.66)', line: 'rgba(248,242,232,.22)', num: '#F8F2E8', panel: 'rgba(248,242,232,.13)', mark: ['#0F5E57', '#F8F2E8', '#F2A93B', '#F8F2E8'] }
   };
   const SHARE_SIZES = { story: [1080, 1920], post: [1080, 1350], square: [1080, 1080] };
-  const SHARE_UI = ['colorful', 'mono', 'duo'];
+  const SHARE_ACCENTS = [['teal', '#1FB5A6'], ['oxblood', '#4A2F23'], ['amber', '#C08A2D'], ['green', '#5C7A57'], ['red', '#B2402D']];
+  const SHARE_TYPES = [['journey', 'Journey', 'MY ATTENDANCE JOURNEY'], ['practice', 'Daily practice', 'MY DAILY PRACTICE'], ['chart', 'Chart', 'MY ATTENDANCE CHART']];
+  const SHARE_LEADS = {
+    journey: [['pct', 'Overall %'], ['attended', 'Lectures attended'], ['skip', 'Can skip']],
+    practice: [['streak', 'Day streak'], ['days', 'Days logged'], ['attended', 'Lectures attended']],
+    chart: [['pct', 'Overall %'], ['below', 'Below target'], ['best', 'Best subject']]
+  };
+  const SHARE_LEAD_DEF = { journey: 'pct', practice: 'streak', chart: 'pct' };
+  function shareState() {
+    const sh = ui.share || (ui.share = {});
+    sh.type = sh.type || 'journey'; sh.style = sh.style || 'colorful'; sh.size = sh.size || 'square';
+    sh.accent = sh.accent || 'teal'; sh.until = sh.until || todayFn(); sh.name = sh.name || '';
+    sh.lead = sh.lead || {}; sh.show = sh.show || { sem: 1, date: 1, foot: 1 };
+    if (!sh.lead[sh.type]) sh.lead[sh.type] = SHARE_LEAD_DEF[sh.type];
+    return sh;
+  }
   function shareData() {
-    const rows = subjects().map(s => statsOf(s));
-    const a = rows.reduce((n, t) => n + t.attended, 0);
-    const c = rows.reduce((n, t) => n + t.conducted, 0);
-    const below = rows.filter(t => t.conducted > 0 && t.attended / t.conducted < state.target / 100).length;
-    const need = L.mustAttend(a, c, state.target / 100);
-    return { a, c, pct: c ? a / c * 100 : null, below, skip: L.safeToSkip(a, c, state.target / 100), need, subs: subjects().length, target: state.target, sem: semName(), day: todayFn() };
+    const sh = shareState();
+    const until = sh.until || todayFn();
+    const subs = subjects();
+    const recs = L.allRecords(state, subs).filter(r => r.date <= until);
+    const t = L.tally(recs);
+    const a = t.attended, c = t.conducted;
+    const per = subs.map(s => { const tt = L.tally(recs.filter(r => r.subjectId === s.id)); return { name: s.name, a: tt.attended, c: tt.conducted, p: tt.conducted ? tt.attended / tt.conducted * 100 : null }; });
+    const below = per.filter(x => x.p != null && x.p < state.target - 1e-9).length;
+    const best = per.filter(x => x.p != null).sort((x, y) => y.p - x.p)[0] || null;
+    const days = [...new Set(recs.map(r => r.date))].sort();
+    const byDay = days.map(d => { const rs = recs.filter(r => r.date === d); return { d, s: rs.some(r => r.status === 'absent') ? 'absent' : rs.some(r => r.status === 'present') ? 'present' : 'none' }; });
+    let streak = 0; for (let i = byDay.length - 1; i >= 0; i--) { if (byDay[i].s === 'present') streak++; else break; }
+    let bestRun = 0, run = 0; byDay.forEach(x => { if (x.s === 'present') { run++; bestRun = Math.max(bestRun, run); } else run = 0; });
+    const last14 = []; for (let i = 13; i >= 0; i--) { const d = L.addDays(until, -i); const hit = byDay.find(x => x.d === d); last14.push({ d, s: hit ? hit.s : 'none' }); }
+    const mk = until.slice(0, 7); const mt = L.tally(recs.filter(r => (r.date || '').slice(0, 7) === mk));
+    return { a, c, pct: c ? a / c * 100 : null, below, best, per, subs: subs.length, target: state.target, sem: semName(), day: until,
+      days: byDay.length, streak, bestRun, last14, monthPct: mt.conducted ? mt.attended / mt.conducted * 100 : null,
+      skip: L.safeToSkip(a, c, state.target / 100), need: L.mustAttend(a, c, state.target / 100) };
   }
   const shareDate = d => { const [y, m, dd] = d.split('-'); return `${+dd} ${MONTHS[+m - 1].slice(0, 3).toUpperCase()} ${y}`; };
   function drawMark(g, x, y, size, tile, fg, d1, d2) {
     const k = size / 256, rr = 56;
     g.save(); g.translate(x, y); g.scale(k, k);
-    g.fillStyle = tile;
-    g.beginPath();
+    g.fillStyle = tile; g.beginPath();
     g.moveTo(rr, 0); g.lineTo(256 - rr, 0); g.quadraticCurveTo(256, 0, 256, rr);
     g.lineTo(256, 256 - rr); g.quadraticCurveTo(256, 256, 256 - rr, 256);
     g.lineTo(rr, 256); g.quadraticCurveTo(0, 256, 0, 256 - rr);
@@ -158,112 +184,188 @@ export function mount(root, storage, opts = {}) {
     g.fillStyle = d2; g.beginPath(); g.arc(154, 156, 24, 0, Math.PI * 2); g.fill();
     g.restore();
   }
-  function drawShare(cv, d, st, sz, ly) {
-    const [W, H] = SHARE_SIZES[sz] || SHARE_SIZES.post;
+  function rrect(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+  function fitText(g, text, maxW) {
+    if (g.measureText(text).width <= maxW) return text;
+    let t = text; while (t.length > 1 && g.measureText(t + '\u2026').width > maxW) t = t.slice(0, -1);
+    return t + '\u2026';
+  }
+  function drawShare(cv, d, sh) {
+    const [W, H] = SHARE_SIZES[sh.size] || SHARE_SIZES.post;
     cv.width = W; cv.height = H;
-    const g = cv.getContext('2d'); const S = SHARE_STYLES[st] || SHARE_STYLES.colorful;
-    const ui = '"Instrument Sans", "Avenir Next", system-ui, sans-serif', ser = '"Source Serif 4", Georgia, serif';
-    const pad = Math.round(W * 0.072), sq = sz === 'square';
+    const g = cv.getContext('2d');
+    const S0 = SHARE_STYLES[sh.style] || SHARE_STYLES.colorful;
+    const acc = (SHARE_ACCENTS.find(x => x[0] === sh.accent) || SHARE_ACCENTS[0])[1];
+    const mono = sh.style === 'mono';
+    const S = Object.assign({}, S0, { accent: mono ? S0.ink : acc, mark: mono ? S0.mark : [S0.mark[0], S0.mark[1], S0.mark[2], acc] });
+    const uiF = '"Instrument Sans", "Avenir Next", system-ui, sans-serif', ser = '"Source Serif 4", Georgia, serif';
+    const pad = Math.round(W * 0.072), sq = sh.size === 'square';
     const track = px => { try { g.letterSpacing = px + 'px'; } catch (e) {} };
     g.fillStyle = S.bg; g.fillRect(0, 0, W, H);
     g.textBaseline = 'alphabetic';
     const eyebrow = Math.round(W * 0.0235), small = Math.round(W * 0.026), mid = Math.round(W * 0.038);
-    // header: the mark, the eyebrow, the date
     const markS = Math.round(W * 0.072);
     drawMark(g, pad, pad, markS, S.mark[0], S.mark[1], S.mark[2], S.mark[3]);
     const hMid = Math.round(pad + markS / 2);
-    g.textBaseline = 'middle';
-    track(Math.round(W * 0.004));
-    g.font = `600 ${eyebrow}px ${ui}`; g.fillStyle = S.soft; g.textAlign = 'left';
-    g.fillText('MY ATTENDANCE JOURNEY', pad + markS + Math.round(W * 0.021), hMid);
-    g.textAlign = 'right'; g.fillText(shareDate(d.day), W - pad, hMid);
-    track(0);
-    g.textBaseline = 'alphabetic';
+    const title = (SHARE_TYPES.find(t => t[0] === sh.type) || SHARE_TYPES[0])[2];
+    g.textBaseline = 'middle'; track(Math.round(W * 0.004));
+    g.font = `600 ${eyebrow}px ${uiF}`; g.fillStyle = S.soft; g.textAlign = 'left';
+    g.fillText(title, pad + markS + Math.round(W * 0.021), hMid);
+    if (sh.show.date) { g.textAlign = 'right'; g.fillText(shareDate(d.day), W - pad, hMid); }
+    track(0); g.textBaseline = 'alphabetic';
     const headY = Math.round(pad + markS + W * 0.036);
     const hair = Math.max(1, Math.round(W * 0.0018));
     g.strokeStyle = S.line; g.lineWidth = hair;
     g.beginPath(); g.moveTo(pad, headY); g.lineTo(W - pad, headY); g.stroke();
-    // the block fills the card between the header and the footer
+    const type = sh.type;
+    const lead = (sh.lead && sh.lead[type]) || SHARE_LEAD_DEF[type];
     const big = Math.round(W * (sq ? 0.20 : 0.25));
-    const hasLine = ly === 'skip' && d.c > 0;
+    const chartBig = Math.round(W * (sq ? 0.15 : 0.17));
     const gapA = Math.round(mid * 2.4), gapB = Math.round(mid * 1.5);
     const labSize = Math.round(W * 0.0195), valSize = Math.round(W * 0.040);
-    const stripH = Math.round(labSize * 2.2 + valSize * 1.3);
-    const bandX = Math.round(W * 0.05), bandY = Math.round(W * 0.06);
-    const bandR = Math.round(W * 0.026);
+    const stripH = type === 'chart' ? 0 : Math.round(labSize * 2.2 + valSize * 1.3);
+    const bandX = Math.round(W * 0.05), bandY = Math.round(W * 0.06), bandR = Math.round(W * 0.026);
     const footY = H - pad;
     const gapC = Math.round(mid * 1.6);
+    const gapCeff = type === 'chart' ? 0 : gapC;
     const regionTop = Math.round(headY + W * 0.038);
     const regionBottom = Math.round(footY - small * 2.6);
     const regionH = regionBottom - regionTop;
-    const heroBlockH = Math.round(big * 0.74) + gapA + mid + (hasLine ? small * 1.5 + gapB : 0);
-    const contentH = heroBlockH + stripH;
-    const padFit = Math.min(Math.round(W * 0.105), Math.max(bandY, Math.round((regionH * 0.70 - contentH - gapC) / 2)));
-    const bandH = contentH + gapC + padFit * 2;
-    const bandTop = Math.round(regionTop + Math.max(0, (regionH - bandH) / 2));
-    g.beginPath();
-    g.moveTo(pad + bandR, bandTop); g.lineTo(W - pad - bandR, bandTop);
-    g.quadraticCurveTo(W - pad, bandTop, W - pad, bandTop + bandR);
-    g.lineTo(W - pad, bandTop + bandH - bandR); g.quadraticCurveTo(W - pad, bandTop + bandH, W - pad - bandR, bandTop + bandH);
-    g.lineTo(pad + bandR, bandTop + bandH); g.quadraticCurveTo(pad, bandTop + bandH, pad, bandTop + bandH - bandR);
-    g.lineTo(pad, bandTop + bandR); g.quadraticCurveTo(pad, bandTop, pad + bandR, bandTop);
-    g.closePath(); g.fillStyle = S.panel; g.fill();
-    const x0 = pad + bandX, x1 = W - pad - bandX;
-    const innerTop = bandTop + padFit;
-    const stripTop = innerTop + heroBlockH + gapC;
-    let y = innerTop;
-    // hero
-    const empty = d.pct == null;
-    const main = ly === 'skip' ? String(d.skip) : (empty ? '\u2014' : n1(d.pct) + '%');
-    const heroSize = empty ? Math.round(big * 0.42) : big;
-    g.font = `600 ${heroSize}px ${ser}`; g.fillStyle = S.num; g.textAlign = 'left';
-    g.fillText(main, x0, y + heroSize * 0.74);
-    y += Math.round(big * 0.74) + gapA;
-    const sub = empty ? 'Mark a few lectures first'
-      : ly === 'skip' ? (d.skip === 1 ? 'lecture you can skip' : 'lectures you can skip')
-      : `${d.sem} \u00b7 ${d.a} of ${d.c} lectures attended`;
-    g.font = `500 ${mid}px ${ui}`; g.fillStyle = S.soft;
-    g.fillText(sub, x0, y);
-    if (hasLine) {
-      y += Math.round(small * 1.5) + gapB;
-      const line = d.pct >= d.target ? `At ${n1(d.pct)}%, above your ${d.target}% target.` : `At ${n1(d.pct)}%. Attend ${d.need} in a row to reach ${d.target}%.`;
-      g.font = `400 ${small}px ${ui}`; g.fillStyle = S.soft;
-      g.fillText(line, x0, y);
+    const heroH = Math.round((type === 'chart' ? chartBig : big) * 0.74);
+    const squareS = Math.round(W * 0.062);
+    const barH = Math.round(W * (sq ? 0.012 : 0.014));
+    const minPad = Math.round(W * 0.04);
+    const gapA2 = type === 'chart' ? Math.round(mid * 1.6) : gapA;
+    let rowsN = Math.min(6, Math.max(1, d.per.filter(x => x.c > 0).length));
+    const availBars = Math.round(regionH * 0.72) - (heroH + gapA2 + mid + gapB + stripH + gapC) - 2 * minPad;
+    let barStep = Math.max(barH + Math.round(W * 0.012), Math.min(Math.round(W * 0.030), Math.round(availBars / Math.max(1, rowsN))));
+    let barsH = (rowsN - 1) * barStep + barH;
+    let extraH = type === 'practice' ? gapB + squareS : type === 'chart' ? gapB + barsH : 0;
+    let bodyH = heroH + gapA2 + (type === 'chart' ? 0 : mid) + extraH;
+    let contentH = bodyH + stripH;
+    let padFit = Math.min(Math.round(W * 0.105), Math.max(bandY, Math.round((regionH * 0.70 - contentH - gapCeff) / 2)));
+    while (type === 'chart' && rowsN > 3 && contentH + gapCeff + 2 * minPad > regionH) {
+      rowsN--; barsH = (rowsN - 1) * barStep + barH; extraH = gapB + barsH;
+      bodyH = heroH + gapA2 + (type === 'chart' ? 0 : mid) + extraH; contentH = bodyH + stripH;
+      padFit = Math.min(Math.round(W * 0.105), Math.max(bandY, Math.round((regionH * 0.70 - contentH - gapCeff) / 2)));
     }
-    // stat strip inside the block
+    padFit = Math.max(minPad, Math.min(padFit, Math.round((regionH - contentH - gapCeff) / 2)));
+    const bandH = contentH + gapCeff + padFit * 2;
+    const bandTop = Math.round(regionTop + Math.max(0, (regionH - bandH) / 2));
+    rrect(g, pad, bandTop, W - pad * 2, bandH, bandR);
+    g.fillStyle = S.panel; g.fill();
+    const x0 = pad + bandX, x1 = W - pad - bandX;
+    const stripTop = bandTop + padFit + bodyH + gapC;
+    let y = bandTop + padFit;
+    if (type === 'chart') {
+      let main, cap;
+      if (lead === 'below') { main = String(d.below); cap = d.below === 1 ? 'subject below target' : 'subjects below target'; }
+      else if (lead === 'best') { main = d.best ? n1(d.best.p) + '%' : '\u2014'; cap = d.best ? d.best.name : 'No lectures yet'; }
+      else { main = d.pct == null ? '\u2014' : n1(d.pct) + '%'; cap = sh.show.sem ? d.sem + ' \u00b7 overall' : 'overall'; }
+      g.font = `600 ${chartBig}px ${ser}`; g.fillStyle = S.num; g.textAlign = 'left';
+      g.fillText(main, x0, y + chartBig * 0.74);
+      y += heroH + gapA2;
+      g.font = `500 ${mid}px ${uiF}`; g.fillStyle = S.soft; g.fillText(cap, x0, y);
+    } else if (type === 'practice') {
+      const main = lead === 'days' ? String(d.days) : lead === 'attended' ? String(d.a) : String(d.streak);
+      const cap = lead === 'days' ? (d.days === 1 ? 'day logged' : 'days logged') : lead === 'attended' ? 'lectures attended' : (d.streak === 1 ? 'day in a row' : 'days in a row');
+      g.font = `600 ${big}px ${ser}`; g.fillStyle = S.num; g.textAlign = 'left';
+      g.fillText(main, x0, y + big * 0.74);
+      y += heroH + gapA;
+      g.font = `500 ${mid}px ${uiF}`; g.fillStyle = S.soft; g.fillText(cap, x0, y);
+    } else {
+      const empty = d.pct == null;
+      let main, cap;
+      if (lead === 'attended') { main = String(d.a); cap = 'lectures attended' + (sh.show.sem ? ' \u00b7 ' + d.sem : ''); }
+      else if (lead === 'skip') { main = empty ? '\u2014' : String(d.skip); cap = d.skip === 1 ? 'lecture you can skip' : 'lectures you can skip'; }
+      else { main = empty ? '\u2014' : n1(d.pct) + '%'; cap = empty ? 'Mark a few lectures first' : (sh.show.sem ? d.sem + ' \u00b7 ' : '') + d.a + ' of ' + d.c + ' lectures attended'; }
+      const hs = empty ? Math.round(big * 0.42) : big;
+      g.font = `600 ${hs}px ${ser}`; g.fillStyle = S.num; g.textAlign = 'left';
+      g.fillText(main, x0, y + big * 0.74);
+      y += heroH + gapA;
+      g.font = `500 ${mid}px ${uiF}`; g.fillStyle = S.soft; g.fillText(cap, x0, y);
+    }
+    if (type === 'practice') {
+      const n = d.last14.length, gapS = Math.round(W * 0.008);
+      const sw = (x1 - x0 - gapS * (n - 1)) / n;
+      const yy = y + gapB + Math.round(mid * 0.4);
+      d.last14.forEach((day, i) => {
+        const x = x0 + i * (sw + gapS);
+        rrect(g, x, yy, sw, sw, Math.round(sw * 0.28));
+        g.fillStyle = day.s === 'present' ? S.accent : day.s === 'absent' ? S.line : (mono ? 'rgba(43,29,20,.05)' : sh.style === 'duo' ? 'rgba(248,242,232,.07)' : 'rgba(43,29,20,.06)');
+        g.fill();
+      });
+    }
+    if (type === 'chart') {
+      const rows = d.per.filter(x => x.c > 0).sort((a, b) => a.p - b.p).slice(0, rowsN);
+      const pctW = Math.round(W * 0.085);
+      const labW = Math.round((x1 - x0) * 0.37);
+      const trackX = x0 + labW + Math.round(W * 0.012);
+      const trackW = x1 - trackX - pctW;
+      const fsz = Math.round(W * 0.019);
+      rows.forEach((r, i) => {
+        const yy = y + gapB + i * barStep;
+        g.font = `500 ${fsz}px ${uiF}`; g.fillStyle = S.soft; g.textAlign = 'left';
+        g.fillText(fitText(g, r.name, labW), x0, yy + barH);
+        g.fillStyle = mono ? 'rgba(43,29,20,.08)' : sh.style === 'duo' ? 'rgba(248,242,232,.10)' : 'rgba(43,29,20,.08)';
+        rrect(g, trackX, yy, trackW, barH, barH / 2); g.fill();
+        const w = Math.max(barH, trackW * Math.min(1, r.p / 100));
+        g.globalAlpha = r.p >= d.target ? 1 : .45;
+        g.fillStyle = S.accent; rrect(g, trackX, yy, w, barH, barH / 2); g.fill();
+        g.globalAlpha = 1;
+        const tx = trackX + trackW * (d.target / 100);
+        g.fillStyle = S.ink; g.globalAlpha = .28;
+        g.fillRect(Math.round(tx), yy - Math.round(barH * 0.35), Math.max(2, Math.round(W * 0.0022)), barH + Math.round(barH * 0.7));
+        g.globalAlpha = 1;
+        g.font = `600 ${fsz}px ${uiF}`; g.fillStyle = S.ink; g.textAlign = 'right';
+        g.fillText(n1(r.p) + '%', x1, yy + barH);
+      });
+    }
+    if (type !== 'chart') {
     g.strokeStyle = S.line; g.lineWidth = hair;
     g.beginPath(); g.moveTo(x0, stripTop); g.lineTo(x1, stripTop); g.stroke();
-    const cells = ly === 'skip'
-      ? [['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['TARGET', d.target + '%']]
-      : [['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['CAN SKIP', String(d.skip)], ['TARGET', d.target + '%']];
-    const colW = (x1 - x0) / cells.length;
-    cells.forEach(([lab, val], i) => {
+    }
+    const cells = type === 'journey'
+      ? [['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['CAN SKIP', String(d.skip)], ['TARGET', d.target + '%']]
+      : type === 'practice'
+        ? [['DAYS LOGGED', String(d.days)], ['BEST STREAK', String(d.bestRun)], ['THIS MONTH', d.monthPct == null ? '\u2014' : n1(d.monthPct) + '%']]
+        : [['SUBJECTS', String(d.subs)], ['BELOW TARGET', String(d.below)], ['TARGET', d.target + '%']];
+    const colW = (x1 - x0) / Math.max(1, cells.length);
+    if (type !== 'chart') cells.forEach(([lab, val], i) => {
       const x = x0 + colW * i;
       track(Math.round(W * 0.003));
-      let fs2 = labSize; g.font = `600 ${fs2}px ${ui}`;
-      while (g.measureText(lab).width > colW - W * 0.018 && fs2 > 10) { fs2 -= 1; g.font = `600 ${fs2}px ${ui}`; }
+      let fs2 = labSize; g.font = `600 ${fs2}px ${uiF}`;
+      while (g.measureText(lab).width > colW - W * 0.018 && fs2 > 10) { fs2 -= 1; g.font = `600 ${fs2}px ${uiF}`; }
       g.fillStyle = S.soft; g.textAlign = 'left';
       g.fillText(lab, x, stripTop + labSize * 2.2);
       track(0);
       let fv = valSize; g.font = `600 ${fv}px ${ser}`;
       while (g.measureText(val).width > colW - W * 0.03 && fv > 14) { fv -= 1; g.font = `600 ${fv}px ${ser}`; }
-      g.fillStyle = S.ink;
+      g.fillStyle = S.ink; g.textAlign = 'left';
       g.fillText(val, x, stripTop + labSize * 2.2 + valSize * 1.3);
     });
-    // footer
-    g.font = `500 ${small}px ${ui}`; g.fillStyle = S.soft; g.textAlign = 'left';
-    drawMark(g, pad, footY - small * 0.98, small * 0.9, S.mark[0], S.mark[1], S.mark[2], S.mark[3]);
-    g.fillText('Tracked with SmartAttend', pad + small * 1.35, footY);
+    g.font = `500 ${small}px ${uiF}`; g.fillStyle = S.soft; g.textAlign = 'left';
+    if (sh.show.foot) {
+      drawMark(g, pad, footY - small * 0.98, small * 0.9, S.mark[0], S.mark[1], S.mark[2], S.mark[3]);
+      g.fillText('Tracked with SmartAttend', pad + small * 1.35, footY);
+    }
+    if (sh.name) { g.textAlign = 'right'; g.fillStyle = S.ink; g.font = `600 ${small}px ${uiF}`; g.fillText(fitText(g, sh.name, W * 0.5), W - pad, footY); }
   }
-  function shareCanvas() { return root.querySelector('canvas.sa-share-canvas'); }
+  function shareCanvas() { const sh = shareState(); return root.querySelector('canvas.sa-share-canvas[data-type="' + sh.type + '"]'); }
   function paintShare() {
-    const cv = shareCanvas(); if (!cv) return;
-    const sh = ui.share || {};
-    const ready = document.fonts && document.fonts.status !== 'loaded';
-    drawShare(cv, shareData(), sh.style || 'colorful', sh.size || 'post', sh.layout || 'journey');
-    if (ready) document.fonts.ready.then(() => { const c2 = shareCanvas(); if (c2) drawShare(c2, shareData(), sh.style || 'colorful', sh.size || 'post', sh.layout || 'journey'); });
+    const sh = shareState(); const d = shareData();
+    root.querySelectorAll('canvas.sa-share-canvas').forEach(cv => {
+      drawShare(cv, d, Object.assign({}, sh, { type: cv.dataset.type || 'journey' }));
+    });
+    if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (root.querySelector('canvas.sa-share-canvas')) paintShare(); });
   }
-  function shareFileName() { const d = shareData(); return `smartattend-${(d.sem || 'semester').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.day}.png`; }
+  function shareFileName() { const d = shareData(); const t = shareState().type; return `smartattend-${t}-${(d.sem || 'semester').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.day}.png`; }
   function shareBlob() {
     const cv = shareCanvas(); if (!cv) return Promise.resolve(null);
     return new Promise(res => cv.toBlob(b => res(b), 'image/png'));
@@ -282,21 +384,59 @@ export function mount(root, storage, opts = {}) {
     }
     await shareSave();
   }
+  const SH_SIZE_ICONS = {
+    story: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7.5" y="2.5" width="9" height="19" rx="1.6"/></svg>',
+    post: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="1.8"/></svg>',
+    square: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1.8"/></svg>'
+  };
   function shareSheetHtml() {
-    const sh = ui.share || (ui.share = { style: 'colorful', size: 'post', layout: 'journey' });
-    const styles = [['colorful', 'Colorful'], ['mono', 'Mono'], ['duo', 'Duo']];
+    const sh = shareState();
     const sizes = [['story', 'Story', '9:16'], ['post', 'Portrait', '4:5'], ['square', 'Square', '1:1']];
-    const layouts = [['journey', 'Journey'], ['skip', 'Skip']];
-    return `<h2>Share your journey</h2>
-      <p class="small muted">A card of your attendance. Nothing leaves your phone unless you share it.</p>
-      <div class="sa-share-prev"><canvas class="sa-share-canvas" width="1080" height="1350" role="img" aria-label="Preview of your share card"></canvas></div>
-      <div class="sa-label">Layout</div>
-      <div class="sa-share-row">${layouts.map(([v, l]) => `<button type="button" class="sa-share-opt" data-act="shareLayout" data-v="${v}" aria-pressed="${sh.layout === v}">${l}</button>`).join('')}</div>
+    const styles = [['colorful', 'Colorful'], ['mono', 'Mono'], ['duo', 'Duo']];
+    const leads = SHARE_LEADS[sh.type] || [];
+    const cur = sh.lead[sh.type];
+    return `<h2>Share your card</h2>
+      <p class="small muted">Nothing leaves your phone unless you share it.</p>
+      <div class="sa-car" data-car>${SHARE_TYPES.map(([v, label]) => `<div class="sa-car-slide" data-slide="${v}" data-active="${v === sh.type}"><canvas class="sa-share-canvas" data-type="${v}" width="1080" height="1350" role="img" aria-label="${label} card preview"></canvas><span class="sa-car-name">${label}</span></div>`).join('')}</div>
+      <div class="sa-dots" role="tablist" aria-label="Card type">${SHARE_TYPES.map(([v, label]) => `<button type="button" class="sa-dot2${v === sh.type ? ' on' : ''}" data-act="shareType" data-v="${v}" role="tab" aria-selected="${v === sh.type}" aria-label="${label}"></button>`).join('')}</div>
       <div class="sa-label">Style</div>
-      <div class="sa-share-row">${styles.map(([v, l]) => `<button type="button" class="sa-share-opt sa-swatch sa-swatch-${v}" data-act="shareStyle" data-v="${v}" aria-pressed="${sh.style === v}"><span>Aa</span><em>${l}</em></button>`).join('')}</div>
+      <div class="sa-tiles">${styles.map(([v, l]) => `<button type="button" class="sa-tile sa-tile-${v}" data-act="shareStyle" data-v="${v}" aria-pressed="${sh.style === v}"><span class="aa"><i>Aa</i><b></b></span><em>${l}</em></button>`).join('')}</div>
+      <div class="sa-dotrow" role="group" aria-label="Accent colour">${SHARE_ACCENTS.map(([v, c]) => `<button type="button" class="sa-acc" data-act="shareAccent" data-v="${v}" style="--c:${c}" aria-label="Accent ${v}" aria-pressed="${sh.accent === v}"></button>`).join('')}</div>
       <div class="sa-label">Size</div>
-      <div class="sa-share-row">${sizes.map(([v, l, r]) => `<button type="button" class="sa-share-opt sa-size" data-act="shareSize" data-v="${v}" aria-pressed="${sh.size === v}"><i class="sa-size-box sa-size-${v}"></i><b>${l}</b><em>${r}</em></button>`).join('')}</div>
-      <div class="sa-actrow"><button type="button" class="sa-btn" data-act="shareSave">Save image</button><button type="button" class="sa-btn primary" data-act="shareSend">Share</button></div>`;
+      <div class="sa-tiles">${sizes.map(([v, l, r]) => `<button type="button" class="sa-tile sa-tile-size" data-act="shareSize" data-v="${v}" aria-pressed="${sh.size === v}">${SH_SIZE_ICONS[v]}<em>${l}</em><b>${r}</b></button>`).join('')}</div>
+      <div class="sa-cfg">
+        <label class="sa-cfg-row"><span>Leads with</span><select data-in="shareLead" aria-label="Number the card leads with">${leads.map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="sa-cfg-row"><span>Up to</span><input type="date" data-share="until" value="${sh.until}" aria-label="Count lectures up to this date"></label>
+        <label class="sa-cfg-row"><span>Your name</span><input type="text" data-share="name" value="${esc(sh.name)}" placeholder="Optional" maxlength="24" aria-label="Name on the card"></label>
+        <div class="sa-cfg-row"><span>Shows</span><div class="sa-cfg-chips">${[['sem', 'Semester'], ['date', 'Date'], ['foot', 'Footer']].map(([k, l]) => `<button type="button" class="sa-cfg-chip" data-act="shareShow" data-v="${k}" aria-pressed="${!!sh.show[k]}">${l}</button>`).join('')}</div></div>
+      </div>
+      <div class="sa-actrow sa-actrow-3"><button type="button" class="sa-btn" data-act="shareSave">Save</button><button type="button" class="sa-btn primary" data-act="shareSend">Share</button><button type="button" class="sa-btn" data-act="shareStory">Story</button></div>`;
+  }
+  function syncShareUi() {
+    const sh = shareState();
+    root.querySelectorAll('[data-act="shareStyle"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === sh.style)));
+    root.querySelectorAll('[data-act="shareSize"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === sh.size)));
+    root.querySelectorAll('[data-act="shareAccent"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === sh.accent)));
+    root.querySelectorAll('[data-act="shareShow"]').forEach(b => b.setAttribute('aria-pressed', String(!!sh.show[b.dataset.v])));
+    root.querySelectorAll('.sa-dot2').forEach(b => { const on = b.dataset.v === sh.type; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+    root.querySelectorAll('.sa-car-slide').forEach(s => { s.dataset.active = String(s.dataset.slide === sh.type); });
+    const sel = root.querySelector('select[data-in="shareLead"]');
+    if (sel) { const leads = SHARE_LEADS[sh.type] || []; sel.innerHTML = leads.map(([v, l]) => `<option value="${v}" ${sh.lead[sh.type] === v ? 'selected' : ''}>${l}</option>`).join(''); }
+    paintShare();
+  }
+  function wireShareSheet(dlg) {
+    const car = dlg.querySelector('.sa-car'); if (!car) return;
+    const slides = [...car.querySelectorAll('.sa-car-slide')];
+    const pick = () => {
+      const mid = car.scrollLeft + car.clientWidth / 2;
+      let best = 0, bd = Infinity;
+      slides.forEach((s, i) => { const c = s.offsetLeft + s.offsetWidth / 2; const d2 = Math.abs(c - mid); if (d2 < bd) { bd = d2; best = i; } });
+      const t = slides[best] && slides[best].dataset.slide;
+      if (t && shareState().type !== t) { shareState().type = t; syncShareUi(); }
+    };
+    car.addEventListener('scroll', () => { clearTimeout(car._st); car._st = setTimeout(pick, 100); }, { passive: true });
+    const cur = slides.find(s => s.dataset.slide === shareState().type);
+    if (cur) car.scrollLeft = Math.max(0, cur.offsetLeft - (car.clientWidth - cur.offsetWidth) / 2);
   }
 
   /* ---------- small view pieces ---------- */
@@ -680,7 +820,7 @@ export function mount(root, storage, opts = {}) {
     const dlg = root.querySelector('dialog.sa-sheet');
     document.documentElement.classList.toggle('sa-locked', !!dlg);
     if (dlg && !morphed) enableSheetDrag(dlg);
-    if (dlg && dlg.classList.contains('sa-share')) paintShare();
+    if (dlg && dlg.classList.contains('sa-share')) { paintShare(); if (!morphed) wireShareSheet(dlg); }
     if (dlg && !morphed) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } dlg.addEventListener('cancel', ev => { ev.preventDefault(); ui.sheet = null; render(); }); dlg.addEventListener('click', ev => { if (ev.target === dlg) { ui.sheet = null; render(); } }); const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
   }
   // Pull a bottom sheet down to close it (phones only). Starts from the top of the sheet; never fights with scrolling inside it.
@@ -776,12 +916,15 @@ export function mount(root, storage, opts = {}) {
       case 'tipShow': { ui.tipOpen = ui.tipOpen === el.dataset.k ? null : el.dataset.k; render(); break; }
       case 'tipOk': { ui.tipOpen = null; let t = {}; try { t = JSON.parse(localStorage.getItem('smartattend.tips') || '{}'); } catch (_) {} t[v] = 1; try { localStorage.setItem('smartattend.tips', JSON.stringify(t)); } catch (_) {} render(); break; }
       case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; render(); break;
-      case 'shareOpen': ui.share = ui.share || { style: 'colorful', size: 'post', layout: 'journey' }; ui.sheet = { t: 'share' }; render(); break;
-      case 'shareStyle': ui.share.style = v; render(); break;
-      case 'shareSize': ui.share.size = v; render(); break;
-      case 'shareLayout': ui.share.layout = v; render(); break;
+      case 'shareOpen': ui.share = ui.share || { style: 'colorful', size: 'square', type: 'journey' }; ui.share.name = ''; ui.sheet = { t: 'share' }; render(); break;
+      case 'shareStyle': shareState().style = v; syncShareUi(); break;
+      case 'shareSize': shareState().size = v; syncShareUi(); break;
+      case 'shareAccent': shareState().accent = v; syncShareUi(); break;
+      case 'shareShow': { const sh2 = shareState(); sh2.show[v] = sh2.show[v] ? 0 : 1; syncShareUi(); break; }
+      case 'shareType': { const sh3 = shareState(); sh3.type = v; syncShareUi(); const car = root.querySelector('.sa-car'); const sl = car && car.querySelector('.sa-car-slide[data-slide="' + v + '"]'); if (sl) car.scrollTo({ left: Math.max(0, sl.offsetLeft - (car.clientWidth - sl.offsetWidth) / 2), behavior: 'smooth' }); break; }
       case 'shareSave': shareSave(); break;
       case 'shareSend': shareSend(); break;
+      case 'shareStory': { const sh4 = shareState(); sh4.size = 'story'; syncShareUi(); shareSend(); break; }
       case 'tglWeekly': state.useWeekly = !state.useWeekly; done(); break;
       case 'sec': e.preventDefault(); ui.sec[v] = !ui.sec[v]; render(); break;
       case 'theme': {
@@ -839,7 +982,11 @@ export function mount(root, storage, opts = {}) {
     }
   }
   function onInput(e) {
-    const el = e.target; const k = el.dataset && el.dataset.in; if (!k) return;
+    const el = e.target;
+    const sk = el.dataset && el.dataset.share;
+    if (sk) { const sh = shareState(); if (sk === 'name') sh.name = el.value.slice(0, 24); else if (sk === 'until') { if (!el.value) return; sh.until = el.value; } paintShare(); return; }
+    if (el.dataset && el.dataset.in === 'shareLead') { const sh = shareState(); sh.lead[sh.type] = el.value; paintShare(); return; }
+    const k = el.dataset && el.dataset.in; if (!k) return;
     if (k === 'siteUrl') { state.siteUrl = el.value.trim(); save(); const w = root.querySelector('.sa-qr-wrap'); const l = siteLink(); if (w) w.innerHTML = l ? qrSvg(l) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'; const ll = root.querySelector('.sa-linkline'); if (ll) ll.textContent = l; return; }
     if (k === 'dmy') { const b = el.closest('.sa-datebox'); const t = b && b.querySelector('.sa-datetxt'); if (t && el.value) t.textContent = dmy(el.value); return; }
     if (k === 'dayDate') { if (!el.value || !ui.sheet || ui.sheet.d === el.value) return; const o = ui.sheet; const pd = o.pd || {}, od = o.od || {}; const nd = el.value; ui.sheet = { t: 'day', d: nd, draft: dayEntries(nd), pd, od, photoOnly: o.photoOnly, photo: (nd in pd) ? pd[nd] : undefined, ocr: od[nd] || null }; render(); return; }
