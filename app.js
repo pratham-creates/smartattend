@@ -399,7 +399,7 @@ export function mount(root, storage, opts = {}) {
     const subs = subjects();
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><button class="sa-btn primary sm" data-act="sheet" data-t="subject">${ic('plus', 18)}Add subject</button></div>
       <p class="small muted" style="margin-bottom:var(--s4)">${esc(semName())} \u00b7 ${subs.length} subjects \u00b7 ${subs.reduce((a, s) => a + (+s.credits || 0), 0)} credits</p>
-      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}${subs.length ? `<button type="button" class="sa-share-entry" data-act="shareOpen"><span class="sa-share-ico">${ic('share', 20)}</span><span class="sa-share-txt"><b>Share your journey</b><em>Make a card of your attendance</em></span><span class="sa-cue">${ic('chevR', 20)}</span></button>` : ''}</div>`;
+      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}${subs.length ? `<button type="button" class="sa-btn primary sm block sa-share-btn" data-act="shareOpen">${ic('share', 18)}Share your journey</button>` : ''}</div>`;
   }
   function vSubjectDetail() {
     const s = subj(ui.subj); if (!s) { ui.subj = null; return vSubjects(); }
