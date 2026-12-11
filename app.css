@@ -8,7 +8,7 @@
   --f-ui: "Instrument Sans", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
   --f-num: "Source Serif 4", "Iowan Old Style", Georgia, serif;
   --fs-12: 12px; --fs-14: 14px; --fs-16: 16px; --fs-20: 20px; --fs-28: 28px; --fs-40: 40px;
-  --canvas: #F4EFE6; --surface: #FBF8F2; --surface-2: #EFE8DB; --ink: #2B1D14; --ink-2: rgb(43 29 20 / .68); --ink-3: rgb(43 29 20 / .46);
+  --canvas: #F4EFE6; --surface: #FBF8F2; --surface-2: #EFE8DB; --ink: #2B1D14; --ink-2: rgb(43 29 20 / .68); --ink-3: rgb(43 29 20 / .46); --ink-micro: rgb(43 29 20 / .66);
   --line: rgb(43 29 20 / .12); --line-strong: rgb(43 29 20 / .24);
   --accent: #4A2F23; --on-accent: #F8F2E8; --teal: #1FB5A6; --teal-ink: #0F6E65; --teal-soft: rgb(31 181 166 / .16);
   --red: #B2402D; --red-soft: rgb(178 64 45 / .12); --grey: rgb(43 29 20 / .38); --hol: #C08A2D;
@@ -21,7 +21,7 @@
   color-scheme: light;
 }
 .sa[data-theme="night"], .sa-about[data-theme="night"] {
-  --canvas: #121417; --surface: #1C1F24; --surface-2: #262A31; --ink: #E6E8EB; --ink-2: #A0A6AE; --ink-3: rgb(160 166 174 / .62);
+  --canvas: #121417; --surface: #1C1F24; --surface-2: #262A31; --ink: #E6E8EB; --ink-2: #A0A6AE; --ink-3: rgb(160 166 174 / .62); --ink-micro: rgb(160 166 174 / .86);
   --line: rgb(230 232 235 / .09); --line-strong: rgb(230 232 235 / .2);
   --accent: #1FB5A6; --on-accent: #06231F; --teal: #2FB3A6; --teal-ink: #5FD3C6; --teal-soft: rgb(47 179 166 / .18);
   --red: #E0735F; --red-soft: rgb(224 115 95 / .15); --grey: rgb(160 166 174 / .5); --hol: #D9AC5E;
@@ -42,9 +42,11 @@
 .sa .num { font-family: var(--f-num); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.01em; }
 .sa .tab-num { font-variant-numeric: tabular-nums; }
 .sa .muted { color: var(--ink-2); } .sa .faint { color: var(--ink-3); }
-.sa .small { font-size: var(--fs-14); } .sa .micro { font-size: var(--fs-12); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); font-weight: 500; }
+.sa .small { font-size: var(--fs-14); } .sa .micro { font-size: var(--fs-12); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-micro); font-weight: 500; }
 
 /* shell */
+/* Hold the app's height before it mounts, so the static About block below it never jumps a screen down (CLS). Matches .sa-shell. */
+#root:empty { min-height: 100dvh; }
 .sa-shell { display: grid; grid-template-columns: 1fr; min-height: 100dvh; }
 .sa-main { padding: var(--s4); padding-bottom: calc(168px + var(--s5) + env(safe-area-inset-bottom)); max-width: 1040px; width: 100%; margin: 0 auto; min-width: 0; }
 .sa-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0 var(--s4); transition: transform var(--t-move) var(--ease); }
