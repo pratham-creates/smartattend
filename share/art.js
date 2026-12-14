@@ -186,8 +186,8 @@ export function paintCard(canvas,type,editor,d){
    if(d.show.pct&&d.show.a&&d.current.c)label(`${showCount} classes`,right,y(.774),{align:'right',size:22});}
  function year(){if(C)lead(left,y(.246),'left',142);if(M){lead(right,y(.247),'right',143);label('12-month activity atlas',left,y(.213),{max:430});line(left,y(.318),right,y(.318),ink,5);}if(D){poly([[0,y(.152)],[1080,y(.152)],[1080,y(.313)],[0,y(.35)]],{fill:block,close:true});lead(left,y(.245),'left',137,paper);}
   const cols=M?2:C?3:4,dx=930/cols,dy=y(.365)/Math.ceil(12/cols),count=M?16:7;
-  d.months.forEach((m,i)=>{const x=left+i%cols*dx,v=y(.392)+Math.floor(i/cols)*dy,cw=M?15:C?19:16,ch=Math.min(cw-3,(dy-35)/Math.ceil(31/count)-3);label(d.show.date?`${m.label} ${m.date.slice(2,4)}`:`Month ${i+1}`,x,v,{size:21,max:dx-17});
+  d.months.forEach((m,i)=>{const x=left+i%cols*dx,v=y(.392)+Math.floor(i/cols)*dy,cw=M?15:C?19:16,ch=Math.min(cw-3,(dy-35)/Math.ceil(31/count)-3);const lab=d.show.date?`${m.label} ${m.date.slice(2,4)}`:`Month ${i+1}`;label(lab,x,v,{size:21,max:dx-17});
     if(heatOn)m.cells.forEach((s,i)=>rect(x+(i%count)*cw,v+17+Math.floor(i/count)*(ch+3),cw-3,Math.max(3,ch),heat(s)));
-    if(d.show.a&&m.c)text(`${m.a}/${m.c}`,x+84,v,{align:'left',size:20,max:120});});if(heatOn)legend(y(.777));else label('Activity hidden',left,y(.777));}
+    if(d.show.a&&m.c){c.save();c.font=`500 21px ${F.sans}`;try{c.letterSpacing='0px';}catch(e){}const lw=c.measureText(lab).width;c.restore();text(`${m.a}/${m.c}`,x+lw+18,v,{align:'left',size:20,max:Math.max(80,dx-lw-30)});}});if(heatOn)legend(y(.777));else label('Activity hidden',left,y(.777));}
  base();({journey,milestone,practice,words,identity,chart,weekly,year})[type]();footer();
 }
