@@ -125,7 +125,7 @@ export function paintCard(canvas,type,editor,d){
     hero(number,center,capY-y(.040),{size:hSize,align:'center',max:700});
     text(caption,center,capY,{size:Math.min(28,y(.021)),weight:520,align:'center',color:muted,max:640});}
   if(M){[left,309,541,774,right].forEach(x=>line(x,y(.196),x,y(.70),surface));lead(left,y(.357),'left',241);line(left,y(.449),right,y(.449),ink,4);if(d.show.pct){label('Progress toward target',left,y(.553));track(y(.608));}}
-  if(D){let cut=y(.300),top=y(.178);rect(0,top,1080,cut-top,block);circle(908,cut,133,{fill:block});circle(908,cut,90,{stroke:paper});line(left,cut,right,cut,paper);label(title,left,y(.243),{color:paper});if(raw!=null)hero(number,left,y(.578),{size:225,color:ink,max:695});if(raw==null)hero(number,left,y(.560),{size:152,color:ink});label('Overall attendance',left,y(.622));track(y(.668));}
+  if(D){let cut=y(.300),top=y(.178);rect(0,top,1080,cut-top,block);circle(908,cut,133,{fill:block});circle(908,cut,90,{stroke:paper});line(left,cut,right,cut,paper);if(raw!=null)hero(number,left,y(.578),{size:225,color:ink,max:695});if(raw==null)hero(number,left,y(.560),{size:152,color:ink});label('Overall attendance',left,y(.622));track(y(.668));}
   panel([[showCount,'Attended'],[d.values.days,'Days logged'],[goal,'Target'],[d.values.subs,'Subjects']],{top:D?y(.700):(C?y(.730):y(.672)),height:D?y(.108):y(.115)});}
  function milestone(){const v=y(.432);
   const award=d.conf.lead==='milestone'?(raw?'Milestone reached':'No milestone yet'):d.conf.lead==='target'?(raw?'Target reached':'Target not reached'):title;
