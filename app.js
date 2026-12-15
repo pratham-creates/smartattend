@@ -185,12 +185,17 @@ export function mount(root, storage, opts = {}) {
   /* ---------- reminders as a notification ---------- */
   const NOTIF_KEY = 'smartattend.notify';
   const notifOn = () => { try { return localStorage.getItem(NOTIF_KEY) === 'on' && 'Notification' in window && Notification.permission === 'granted'; } catch (e) { return false; } };
+  /* reminder-guard v1: the service worker cannot read localStorage, so the switch is mirrored
+     into the cache it can read. Turning the switch off also empties the queue and stops the check. */
+  async function setNotifFlag(on) { try { const c = await caches.open('sa-notify'); await c.put('enabled', new Response(on ? '1' : '0', { headers: { 'content-type': 'text/plain' } })); } catch (e) {} }
+  async function clearPending() { try { const c = await caches.open('sa-notify'); await c.delete('pending'); } catch (e) {} }
+  async function stopChecks() { try { const reg = await navigator.serviceWorker.ready; if (reg && 'periodicSync' in reg) await reg.periodicSync.unregister('attendance-check'); } catch (e) {} }
   async function askNotify() {
     if (!('Notification' in window)) { toast('This browser cannot show notifications'); return; }
     let p = 'denied';
     try { p = await Notification.requestPermission(); } catch (e) {}
-    if (p === 'granted') { localStorage.setItem(NOTIF_KEY, 'on'); toast('Reminders on'); registerChecks(); checkReminders(); }
-    else { localStorage.setItem(NOTIF_KEY, 'off'); toast('Reminders off. You can turn them on here any time.'); }
+    if (p === 'granted') { localStorage.setItem(NOTIF_KEY, 'on'); await setNotifFlag(true); toast('Reminders on'); registerChecks(); checkReminders(); }
+    else { localStorage.setItem(NOTIF_KEY, 'off'); await setNotifFlag(false); await clearPending(); stopChecks(); toast('Reminders off. You can turn them on here any time.'); }
     render();
   }
   async function registerChecks() {
@@ -217,7 +222,11 @@ export function mount(root, storage, opts = {}) {
     }
     Object.keys(risk).forEach(id => { if (!live.has(id)) delete risk[id]; });
     await saveRisk(risk);
-    try { const c = await caches.open('sa-notify'); await c.put('pending', new Response(JSON.stringify({ day, items: due }), { headers: { 'content-type': 'application/json' } })); } catch (e) {}
+    /* nothing is queued for the background check while the switch is off */
+    if (notifOn()) {
+      await setNotifFlag(true);
+      try { const c = await caches.open('sa-notify'); await c.put('pending', new Response(JSON.stringify({ day, items: due }), { headers: { 'content-type': 'application/json' } })); } catch (e) {}
+    } else { await setNotifFlag(false); await clearPending(); }
     return { day, due, risk };
   }
   async function checkReminders() {
@@ -662,7 +671,7 @@ export function mount(root, storage, opts = {}) {
       case 'gpaMode': ui.gpaMode = +v; render(); break;
       case 'calManual': { if (v === '1') { const sv = ui.calc.manual; ui.calc.manual = false; const x = calcBase(); ui.calc.manual = sv; ui.calc.a = x.a; ui.calc.c = x.c; } ui.calc.manual = v === '1'; render(); break; }
       case 'openSubj': ui.subj = el.dataset.id; ui.tab = 'subjects'; rerender(); break;
-      case 'tglNotify': { if (notifOn()) { localStorage.setItem('smartattend.notify', 'off'); toast('Reminders off'); done(); } else { askNotify(); } break; }
+      case 'tglNotify': { if (notifOn()) { localStorage.setItem('smartattend.notify', 'off'); setNotifFlag(false); clearPending(); stopChecks(); toast('Reminders off'); done(); } else { askNotify(); } break; }
       case 'closeSubj': ui.subj = null; ui.confirm = null; rerender(); break;
       case 'delSubj': { const sb = subj(el.dataset.id); ui.sheet = { t: 'confirm', title: 'Delete this subject?', msg: (sb ? sb.name : 'This subject') + ' and all of its lectures and attendance records are removed.', act: 'delSubj', id: el.dataset.id }; ui.fab = false; render(); break; }
       case 'confirmYes': { const sh = ui.sheet; if (!sh || sh.t !== 'confirm') break; const a = sh.act, id = sh.id, back = sh.back; if (a === 'sampleLoad') { switchSample(true); break; } if (a === 'sampleClear') { switchSample(false,true); break; } if (a === 'delSubj') { state.subjects = state.subjects.filter(s => s.id !== id); state.slots = state.slots.filter(s => s.subjectId !== id); Object.keys(state.records).forEach(k => { if (state.records[k].subjectId === id) delete state.records[k]; }); ui.subj = null; ui.sheet = null; toast('Subject deleted'); done(); break; } if (a === 'delSlot') { ui.sheet = null; L.deleteSlot(state, id, todayFn()); toast('Removed from today onward'); done(); break; } if (a === 'delCourse') { ui.sheet = null; state.gpa.courses = state.gpa.courses.filter(c => c.id !== id); done(); break; } if (a === 'delPrev') { ui.sheet = null; state.gpa.prev = state.gpa.prev.filter(x => x.id !== id); done(); break; } break; }
@@ -813,6 +822,7 @@ export function mount(root, storage, opts = {}) {
   { const sp = new URLSearchParams(location.search).get('subject'); if (sp && state.subjects.some(s => s.id === sp)) { ui.subj = sp; ui.tab = 'subjects'; } }
   document.addEventListener('visibilitychange', () => { if (document.hidden) checkReminders(); });
   try { navigator.serviceWorker.addEventListener('message', e => { const id = e.data && e.data.subject; if (id && state.subjects.some(s => s.id === id)) { ui.subj = id; ui.tab = 'subjects'; render(); } }); } catch (e) {}
+  setNotifFlag(notifOn());
   setTimeout(checkReminders, 1200);
   render();
   return { state: () => state, ui, render };
