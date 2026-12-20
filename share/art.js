@@ -1115,15 +1115,10 @@ export function paintCard(ctx, card, opts = {}) {
       }
       ctx.restore();
     }
-  } else if (shell && (card.style === 'colorful' || card.style === 'duo') && !duoShipped
-    && card.kind !== 'day' && card.kind !== 'practice') {
-    // His call, 20 Dec (1797769212122): no gradient on Colorful or Duo, on any card. One
-    // flat accent surface: the accent itself on Colorful, the pale paper on Duo.
-    // Correction, 20 Dec (1797769891794): "colours ki vat lagadi..bs structure change karna
-    // tha". The Day and Daily Practice cards keep the surface they had before this round -
-    // gradient, scrim, vignette and grain - and take only the structural change.
-    ctx.fillStyle = card.style === 'duo' ? cssColor(ref && ref.paper ? ref.paper : pal.paper) : cssColor(card.accent || pal.accent);
-    ctx.fillRect(0, 0, w, h);
+  // His call, 20 Dec 6:17pm: "mene plz.. colours change nahi karne the..kuch bhi karke vo firse
+  // lao". The flat accent surface is gone for good. Every card reads its background choice
+  // again, exactly as it did before that round: gradient, mesh or solid, on Colorful and Duo
+  // alike. The Gradient tile stays out of the picker; the surface itself is back.
   } else if (shell && duoFlat) {
     // v191 filled the Duo card with one flat periwinkle; the rebuild takes the paper
     // off the accent's own scale, so the shipped state keeps the measured constant.
