@@ -896,6 +896,12 @@ function weekdayBars(ctx, x, y, w, h, days, pal) {
   });
 }
 
+// His call, 20 Dec (1797769391373): one short line under every chart saying what its marks
+// are, so the card explains itself. Small, muted, centred, the same on every card.
+function chartLegend(ctx, cx, y, text, pal, scale) {
+  drawText(ctx, text, cx, y, { f: font(8.6 * scale, SANS, 500), color: pal.inkTertiary, align: 'center' });
+}
+
 function monthStrands(ctx, x, y, w, h, months, pal) {
   // His rule, 20 Dec (1797764087613): one line only, no staggered rows. Few bars get wider
   // bars so they use the space; a medium or large count keeps just the first letter of the
@@ -1602,10 +1608,26 @@ function buildBlocks(ctx, card, d, { pal, markPal, w, t, scale, format, layer, r
           } else mandala(ctx, cx, y + s / 2, s, v.weeks, markPal);
         }
         else if (v.type === 'ring') progressRing(ctx, cx, y + s / 2, s, v.progress, pal, v.centre, layer, v.bold);
-        else if (v.type === 'pills') pillBars(ctx, x, y, W, s, v.values, pal);
-        else if (v.type === 'line') growthLine(ctx, x, y + 4, W, s - 8, v.values, pal);
-        else if (v.type === 'weekday') weekdayBars(ctx, x, y, W, s - 22, v.days, pal);
-        else if (v.type === 'strands') monthStrands(ctx, x, y, W, s - 22, v.months, pal);
+        else if (v.type === 'pills') {
+          const lg = v.legend ? 17 * scale : 0;
+          pillBars(ctx, x, y, W, s - lg, v.values, pal);
+          if (lg) chartLegend(ctx, x + W / 2, y + s - 3 * scale, v.legend, pal, scale);
+        }
+        else if (v.type === 'line') {
+          const lg = v.legend ? 17 * scale : 0;
+          growthLine(ctx, x, y + 4, W, s - 8 - lg, v.values, pal);
+          if (lg) chartLegend(ctx, x + W / 2, y + s - 3 * scale, v.legend, pal, scale);
+        }
+        else if (v.type === 'weekday') {
+          const lg = v.legend ? 17 * scale : 0;
+          weekdayBars(ctx, x, y, W, s - 22 - lg, v.days, pal);
+          if (lg) chartLegend(ctx, x + W / 2, y + s - 3 * scale, v.legend, pal, scale);
+        }
+        else if (v.type === 'strands') {
+          const lg = v.legend ? 17 * scale : 0;
+          monthStrands(ctx, x, y, W, s - 22 - lg, v.months, pal);
+          if (lg) chartLegend(ctx, x + W / 2, y + s - 3 * scale, v.legend, pal, scale);
+        }
       },
     };
   }

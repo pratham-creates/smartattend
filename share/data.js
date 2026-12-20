@@ -443,7 +443,7 @@ export function snapshot(state, subs, studio, kind) {
       const progress = target != null ? Math.min(1, (todayRow.p || 0) / target) : 1;
       return { type: 'ring', aspect: 1, maxH: 240, progress, centre: { value: value[mainMetric] || fmt(todayRow.a) || '0', caption: captions[mainMetric] || `${fmt(todayRow.a)} today` } };
     }
-    if (kind === 'practice') return { type: 'pills', aspect: 5.5, maxH: 58, values: practice.map((d) => (d.c ? d.a / Math.max(1, d.c) : 0)) };
+    if (kind === 'practice') return { type: 'pills', aspect: 5.5, maxH: 58, values: practice.map((d) => (d.c ? d.a / Math.max(1, d.c) : 0)), legend: 'each day, attended' };
     if (kind === 'naam') {
       const sub = pickedSubject;
       const subPct = sub ? sub.p : (allSubjects ? overallPct : null);
@@ -458,8 +458,12 @@ export function snapshot(state, subs, studio, kind) {
         centre: { value: subPct != null ? subPct + '%' : '—' },
       };
     }
-    if (kind === 'chart') return card.trend === 'total' ? { type: 'line', aspect: 2.1, maxH: 160, values: chartSeries } : { type: 'pills', aspect: 2.1, maxH: 160, values: chartSeries };
-    if (kind === 'rhythm') return { type: 'weekday', aspect: 2, maxH: 160, days: weekdays,
+    // His call, 20 Dec (1797769391373): every chart says what its marks are, in a few words
+    // under the strip, so the card explains itself without a key elsewhere.
+    if (kind === 'chart') return card.trend === 'total'
+      ? { type: 'line', aspect: 2.1, maxH: 160, values: chartSeries, legend: 'running total, % attended' }
+      : { type: 'pills', aspect: 2.1, maxH: 160, values: chartSeries, legend: 'each day, % attended' };
+    if (kind === 'rhythm') return { type: 'weekday', aspect: 2, maxH: 160, days: weekdays, legend: 'average per weekday',
       // the same 28 days the card is about, day by day, so alternative charts draw the
       // real record and not a summary of it
       recent: practice.map((d) => (d.c ? d.a / Math.max(1, d.c) : 0)),
@@ -467,7 +471,7 @@ export function snapshot(state, subs, studio, kind) {
     // His rule, 20 Dec: a month where no class was held is not a month on this card. Empty
     // months drop out of the strip entirely, label and all, the same way empty days drop out
     // of the range cards.
-    if (kind === 'year') return { type: 'strands', aspect: 1.65, maxH: 190, months: months.filter((m) => m.c > 0).map((m) => ({ label: m.long || m.label, short: m.label, value: m.a })) };
+    if (kind === 'year') return { type: 'strands', aspect: 1.65, maxH: 190, legend: 'classes per month', months: months.filter((m) => m.c > 0).map((m) => ({ label: m.long || m.label, short: m.label, value: m.a })) };
     return null;
   })();
 
