@@ -76,6 +76,12 @@ export function matchSubject(code, subjects, codeMap = {}) {
   // name is a practical with the same number, so it works for any practical, not just one row.
   // Nothing here guesses between two practicals: an unclear one still opens the picker.
   const pracId = (() => {
+    // His rule, 20 Dec: "Lab, lab-1, lab-2, upto 5 = practical -4". A sheet writes the practical
+    // as LAB, LAB 1, LAB-1, LAB1 and so on up to 5, and every one of those is his one subject
+    // whose name has Practical in it, whatever number the sheet prints. Two subjects with
+    // Practical in the name means the picker still asks; never a guess between them.
+    const lab = /^\s*lab\s*[-\u2013\u2014.]?\s*([1-5])?\s*$/i.test(String(code || ''));
+    if (lab) { const pracs2 = subjects.filter(s => /practical/i.test(String(s.name || ''))); return pracs2.length === 1 ? pracs2[0].id : ''; }
     if (!/^\s*(lab|practical|prac)\b/i.test(String(code || ''))) return '';
     const num = (String(code || '').match(/(\d{1,2})\s*$/) || [])[1] || '';
     const pracs = subjects.filter(s => /^\s*practical\b/i.test(String(s.name || '')));
