@@ -1113,9 +1113,13 @@ export function paintCard(ctx, card, opts = {}) {
       }
       ctx.restore();
     }
-  } else if (shell && (card.style === 'colorful' || card.style === 'duo') && !duoShipped) {
+  } else if (shell && (card.style === 'colorful' || card.style === 'duo') && !duoShipped
+    && card.kind !== 'day' && card.kind !== 'practice') {
     // His call, 20 Dec (1797769212122): no gradient on Colorful or Duo, on any card. One
     // flat accent surface: the accent itself on Colorful, the pale paper on Duo.
+    // Correction, 20 Dec (1797769891794): "colours ki vat lagadi..bs structure change karna
+    // tha". The Day and Daily Practice cards keep the surface they had before this round -
+    // gradient, scrim, vignette and grain - and take only the structural change.
     ctx.fillStyle = card.style === 'duo' ? cssColor(ref && ref.paper ? ref.paper : pal.paper) : cssColor(card.accent || pal.accent);
     ctx.fillRect(0, 0, w, h);
   } else if (shell && duoFlat) {

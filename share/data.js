@@ -443,7 +443,7 @@ export function snapshot(state, subs, studio, kind) {
       const progress = target != null ? Math.min(1, (todayRow.p || 0) / target) : 1;
       return { type: 'ring', aspect: 1, maxH: 240, progress, centre: { value: value[mainMetric] || fmt(todayRow.a) || '0', caption: captions[mainMetric] || `${fmt(todayRow.a)} today` } };
     }
-    if (kind === 'practice') return { type: 'pills', aspect: 5.5, maxH: 58, values: practice.map((d) => (d.c ? d.a / Math.max(1, d.c) : 0)), legend: 'each day, attended' };
+    if (kind === 'practice') return { type: 'pills', aspect: 5.5, maxH: 58, values: practice.map((d) => (d.c ? d.a / Math.max(1, d.c) : 0)), };
     if (kind === 'naam') {
       const sub = pickedSubject;
       const subPct = sub ? sub.p : (allSubjects ? overallPct : null);
