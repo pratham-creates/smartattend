@@ -438,8 +438,12 @@ export function journeyReference(style, pal, accent) {
       // the rays, the ticks and the dotted arc all take it, not the accent.
       // His call, 20 Dec: a dark translucent disc with a fine light dotted ring on its edge
       // and the accent dot at its centre, the way his own card draws it.
-      discCore: '#0B0817',
-      discAlpha: 0.34,
+      // His call, 20 Dec 6:34pm: the dark disc read as an empty ring on the card. The field
+      // inside the ring is the card's own off-white again - the accent's palest step mixed
+      // into white - so the ring, the rays and the dot all read on it, as they did on the
+      // card he approved on 1 Dec.
+      discCore: mixHex('#FFFDF6', a[2], 0.18),
+      discAlpha: 1,
       discInk: mixHex('#FFFDF6', a[2], 0.18),
       grip: mixHex('#FFFDF6', a[2], 0.18),
       // On the pale Duo card a saturated wash reads as a spot of pigment, not light, so

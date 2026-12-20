@@ -206,12 +206,12 @@ function backdropBase(ctx, w, h, pal, variant) {
   ctx.restore();
 }
 
-// His call, 20 Dec (app chat 6:07pm): "not gradiant bg. (Vo abhi ke abhi delete maro)".
-// Gradient is no longer a choice. The renderer still knows the value so a saved design
-// that carries it keeps drawing, but the row offers Mesh and Solid only.
+// His call, 20 Dec 6:35pm: "Gradient ki remove nahi karna tha..bs 1 row me set karna tha".
+// Gradient is a choice again, next to Mesh and Solid, all three on one row.
 export const BACKGROUNDS = [
   ['mesh', 'Mesh'],
   ['solid', 'Solid'],
+  ['gradient', 'Gradient'],
 ];
 
 // Gradient is the backdrop the cards shipped with; the other five are quieter variants of it.
