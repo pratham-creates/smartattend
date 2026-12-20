@@ -357,6 +357,22 @@ export function ringStudy(accent, n) {
   }
 }
 
+// The Colorful surface, measured off his 1 Dec card. The recording's frames give the
+// ramp's shape (brightest two thirds down, then a hard fall at the bottom); his card sits
+// darker than those frames, so each stop is pulled toward a deep ink by the factor that
+// lands on his own pixels at the same four heights: 10%, 34%, 66% and 90% of the card.
+// Every Colorful card takes this ramp, so the surface is one thing across the set.
+export function colourfulGradient(accent) {
+  const hue = hueFor(accent);
+  const family = GRADIENT_FAMILY[hue] || 'amber';
+  const raw = VIDEO_GRADIENT[family];
+  const hueBase = raw[0];
+  const DEEP = '#150E33';
+  const K = [0.62, 0.42, 0.42, 0.80];
+  const stops = raw.map((c, i) => mixHex(i < 2 ? c : mixHex(c, hueBase, 0.75), DEEP, K[i]));
+  return { stops, at: [0.10, 0.34, 0.66, 0.90] };
+}
+
 export function journeyReference(style, pal, accent) {
   const hue = hueFor(accent);
   const neutral = style === 'mono';
@@ -397,15 +413,16 @@ export function journeyReference(style, pal, accent) {
       // His call, 20 Dec: the card carries a visible gradient, bright at the top and
       // deeper at the bottom, so the lower stops are pulled toward a deep ink as well
       // as back to the accent's own hue.
-      : raw.map((c, i) => (i < 2 ? mixHex(c, '#1A1140', 0.40) : mixHex(mixHex(c, hueBase, 0.75), '#1A1140', 0.62)));
+      : colourfulGradient(accent).stops;
     const text = light ? a[11] : '#FFFFFF';
     const soft = light ? withAlpha(a[11], 0.70) : 'rgba(255,255,255,0.86)';
     return {
       paper,
       surface,
-      // His call, 20 Dec: a flat accent surface instead of the gradient. Colorful takes the
-      // accent itself; Duo keeps its pale paper, since it is the light card of the two.
-      flat: light ? paper : accent,
+      // His call, 20 Dec 6:52pm: the darker purple gradient is back on Colorful. The flat
+      // accent surface read as dead colour. Duo keeps its pale paper, since it is the light
+      // card of the two.
+      flat: light ? paper : null,
       // The sampled heights: 10%, 34%, 66% and 90% of the card.
       surfaceAt: light ? null : [0.10, 0.34, 0.66, 0.90],
       ink: text,

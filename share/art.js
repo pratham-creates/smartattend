@@ -1,7 +1,7 @@
 // Share Your Journey card kit.
 // Nine templates, three styles, three formats, laid out on a 360-wide canvas and
 // exported at 3x, following the Naam Jap Counter card system.
-import { paletteFor, adjustColor, BLOB_VARIANTS, whiteA, journeyReference, journeyPalette, APP_THEME_ACCENT, ringAlpha, colourGap,
+import { paletteFor, adjustColor, BLOB_VARIANTS, whiteA, journeyReference, journeyPalette, colourfulGradient, APP_THEME_ACCENT, ringAlpha, colourGap,
   DUO_AS_SHIPPED,
 } from './palette.js';
 // The Duo card exactly as v191 shipped it, kept whole so "Duo unchanged" is the same
@@ -733,11 +733,16 @@ function duoMandala(ctx, cx, cy, side, weeks, pal, strokeSide = side, opts = {})
     // His call, 20 Dec: the disc is a dark translucent field, so the card's own gradient
     // shows through it. discAlpha carries that translucency.
     const discAlpha = opts.discAlpha != null ? opts.discAlpha : 1;
-    ctx.save();
-    ctx.globalAlpha = discAlpha;
-    ctx.fillStyle = field;
-    ctx.beginPath(); ctx.arc(cx, cy, fieldR, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+    // His card, 1 Dec, confirmed again 20 Dec: there is no field inside the ring at all.
+    // The card's own gradient shows through and the dotted ring is the only edge. The
+    // palette has always carried noField for this; the painter now honours it.
+    if (!opts.noField) {
+      ctx.save();
+      ctx.globalAlpha = discAlpha;
+      ctx.fillStyle = field;
+      ctx.beginPath(); ctx.arc(cx, cy, fieldR, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
     if (opts.blush) {
       // Quiet: the accent softened, staying well inside the disc.
       const blushR = fieldR * .58;
@@ -777,7 +782,9 @@ function duoMandala(ctx, cx, cy, side, weeks, pal, strokeSide = side, opts = {})
     const [deg, ratio, prominence] = shapes[i];
     const amount = Math.sqrt(average / peak);
     const a = deg * Math.PI / 180, x = Math.cos(a), y = Math.sin(a);
-    const from = r * .352, to = from + ringRadius * ratio;
+    // Measured off his 1 Dec card: the rays begin 0.19 of the ring radius outside the
+    // dotted ring, so the near end sits at 0.395 of the mark radius.
+    const from = r * .395, to = from + ringRadius * ratio;
     // Reference ink runs 0.53-0.98 alpha: a high floor keeps a quiet week's ray
     // dark instead of washing it out, attendance still shades the top of the range.
     const alpha = opts.paper ? ringAlpha(ringPaper, ink, .52 + .46 * prominence * amount, 30) : .52 + .46 * prominence * amount;
@@ -840,11 +847,17 @@ function pillBars(ctx, x, y, w, h, values, pal) {
     rr(ctx, bx, y, bw, h, Math.min(bw / 2, 3));
     ctx.fillStyle = cssColor(pal.unlit);
     ctx.fill();
-    const bh = Math.max(2, h * clamp(v, 0, 1));
-    const g = ctx.createLinearGradient(0, y + h - bh, 0, y + h);
+    // His call, 20 Dec 6:56pm: a day with nothing attended keeps only its track. The 2px
+    // floor drew a bright nub at the base of every empty day, and on the dark surface the
+    // track around it recedes, so the nub read as a piece cut off the bars. A real but
+    // tiny value still takes the floor so it stays visible.
+    const bh = h * clamp(v, 0, 1);
+    if (bh <= 0) return;
+    const bh2 = Math.max(2, bh);
+    const g = ctx.createLinearGradient(0, y + h - bh2, 0, y + h);
     g.addColorStop(0, cssColor(pal.accent));
     g.addColorStop(1, cssColor(pal.accentEnd));
-    rr(ctx, bx, y + h - bh, bw, bh, Math.min(bw / 2, 3));
+    rr(ctx, bx, y + h - bh2, bw, bh2, Math.min(bw / 2, 3));
     ctx.fillStyle = g;
     ctx.fill();
   });
@@ -887,11 +900,15 @@ function weekdayBars(ctx, x, y, w, h, days, pal) {
     rr(ctx, bx, y, bw, h, Math.min(bw / 2, 3));
     ctx.fillStyle = cssColor(pal.unlit);
     ctx.fill();
-    const bh = Math.max(2, h * (d.value / max));
-    const g = ctx.createLinearGradient(0, y + h - bh, 0, y + h);
+    // Same rule as the pills: a weekday with no classes keeps only its track, so the
+    // chart never shows a bright nub standing in for a value of zero.
+    const bh = h * (d.value / max);
+    if (bh <= 0) return;
+    const bh2 = Math.max(2, bh);
+    const g = ctx.createLinearGradient(0, y + h - bh2, 0, y + h);
     g.addColorStop(0, cssColor(withAlphaHex(pal.accent, 0.55)));
     g.addColorStop(1, cssColor(pal.accentEnd));
-    rr(ctx, bx, y + h - bh, bw, bh, bw / 2);
+    rr(ctx, bx, y + h - bh2, bw, bh2, bw / 2);
     ctx.fillStyle = g;
     ctx.fill();
     drawText(ctx, d.label, bx + bw / 2, y + h + 11, { f: font(10, SANS, d.hot ? 700 : 500), color: d.hot ? pal.ink : pal.inkTertiary, align: 'center' });
@@ -1123,6 +1140,21 @@ export function paintCard(ctx, card, opts = {}) {
     // v191 filled the Duo card with one flat periwinkle; the rebuild takes the paper
     // off the accent's own scale, so the shipped state keeps the measured constant.
     ctx.fillStyle = duoShipped ? '#E6E7FB' : ref.paper;
+    ctx.fillRect(0, 0, w, h);
+  } else if (shell && card.style === 'colorful' && (!card.background || card.background === 'gradient')) {
+    // His call, 20 Dec 6:53pm: the darker purple gradient is back, on every Colorful card
+    // and not just the first one, so the set reads as one surface. Mesh and Solid keep
+    // their own painters below.
+    const ramp = colourfulGradient(card.accent);
+    const rg = ctx.createLinearGradient(0, 0, 0, h);
+    ramp.stops.forEach((c, i) => rg.addColorStop(ramp.at[i], c));
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, w, h);
+    const rv = ctx.createRadialGradient(w * 0.5, h * 0.42, Math.min(w, h) * 0.25, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+    rv.addColorStop(0, 'rgba(0,0,0,0)');
+    rv.addColorStop(0.62, 'rgba(0,0,0,0.05)');
+    rv.addColorStop(1, 'rgba(0,0,0,0.26)');
+    ctx.fillStyle = rv;
     ctx.fillRect(0, 0, w, h);
   } else if (shell && surface) paintDuoSurface(ctx, w, h, surface, card.background, pal);
   else if (shell) backdrop(ctx, w, h, pal, KIND_BLOBS[card.kind] != null ? KIND_BLOBS[card.kind] : 0, card.background);
@@ -1603,7 +1635,7 @@ function buildBlocks(ctx, card, d, { pal, markPal, w, t, scale, format, layer, r
               // v191 passed no disc, no blush colour and no ink overrides: the mark took
               // its fixed lavender disc and the accent's own deep dot.
               ? { whiteGlow: true }
-              : { whiteGlow: true, blush: true, disc: ref.disc, discCarriesBlush: ref.discCarriesBlush, blush: ref.blush, paper: ref.paper, rays: ref.rays, dot: ref.dot, dotted: ref.dotted, ringInk: ref.ringInk, ringAlphas: ref.ringAlphas, arcAlpha: ref.arcAlpha, discCore: ref.discCore, discAlpha: ref.discAlpha, discInk: ref.discInk, blushLight: ref.blushLight, blushDot: ref.blushDot });
+              : { whiteGlow: true, blush: true, disc: ref.disc, discCarriesBlush: ref.discCarriesBlush, blush: ref.blush, paper: ref.paper, rays: ref.rays, dot: ref.dot, dotted: ref.dotted, ringInk: ref.ringInk, ringAlphas: ref.ringAlphas, arcAlpha: ref.arcAlpha, discCore: ref.discCore, discAlpha: ref.discAlpha, discInk: ref.discInk, blushLight: ref.blushLight, blushDot: ref.blushDot, noField: ref.noField });
           } else if (card.kind === 'journey' && card.style === 'duo') {
             duoMandala(ctx, cx, y + s / 2, s, v.weeks, markPal, s);
           } else mandala(ctx, cx, y + s / 2, s, v.weeks, markPal);
