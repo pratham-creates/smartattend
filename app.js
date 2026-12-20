@@ -28,7 +28,7 @@ const MARK_SRC = { paper: 'icons/mark-oxblood.svg', night: 'icons/mark-dark.svg'
 const mkImg = (src, sz, cls) => '<img class="sa-mark-img ' + cls + '" src="' + src + '" width="' + sz + '" height="' + sz + '" alt="" decoding="sync" style="width:' + sz + 'px;height:' + sz + 'px">';
 const mkMark = (sz, th) => mkImg(MARK_SRC[th] || MARK_SRC.paper, sz, 'sa-mark-on');
 const MARK_HDR = mkImg(MARK_SRC.paper, 32, 'sa-mark-light') + mkImg(MARK_SRC.night, 32, 'sa-mark-dark');
-const MARK_SPLASH = th => mkMark(72, th);
+const MARK_SPLASH = th => '<img class="sa-mark-img sa-mark-on sa-mark-splash" src="' + (MARK_SRC[th] || MARK_SRC.paper) + '" alt="" decoding="sync">';
 const tick = '<span class="tick"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
 const cross = '<span class="cross"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>';
 const n1 = L.fmtPct;
@@ -67,7 +67,7 @@ export function mount(root, storage, opts = {}) {
     } catch (e) { toast('Could not switch data in this browser'); return; }
     sampleMode = on;
     Object.keys(pcache).forEach(key => delete pcache[key]);
-    ui.sheet = null; ui.subj = null; ui.confirm = null; ui.fab = false; ui.more = null; ui.marksSubj = 'all'; ui.calc.subj = 'all';
+    ui.sheet = null; ui.pick = null; ui.subj = null; ui.confirm = null; ui.fab = false; ui.more = null; ui.marksSubj = 'all'; ui.calc.subj = 'all';
     ui.backupText = false; toast(on ? 'Showing sample data' : clear ? 'Sample data cleared' : 'Showing your real data'); render();
   };
   const ui = { tab: opts.tab || 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, splash: !opts.noSplash };
@@ -295,7 +295,15 @@ export function mount(root, storage, opts = {}) {
     const subs = subjects();
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><button class="sa-btn primary sm" data-act="sheet" data-t="subject">${ic('plus', 18)}Add subject</button></div>
       <p class="small muted" style="margin-bottom:var(--s4)">${esc(semName())} \u00b7 ${subs.length} subjects \u00b7 ${subs.reduce((a, s) => a + (+s.credits || 0), 0)} credits</p>
-      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}${subs.length ? `<button type="button" class="sa-btn primary sm block sa-share-btn" data-act="shareOpen">${ic('share', 18)}Share your journey</button>` : ''}</div>`;
+      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}${subs.length ? `<button type="button" class="sa-journey-entry" data-act="shareOpen" aria-label="Share your journey" aria-describedby="sa-journey-entry-caption">
+        <svg class="sa-journey-entry-art" viewBox="0 0 96 80" aria-hidden="true" focusable="false">
+          <g transform="rotate(-14 26 41)"><rect x="6" y="9" width="41" height="63" rx="8" fill="var(--jc-a)" stroke="var(--jc-a-edge)" stroke-opacity=".85"/><circle cx="26" cy="34" r="9" fill="none" stroke="var(--jc-a-ink)" stroke-opacity=".8" stroke-width="1.5" stroke-dasharray="1 2.6"/><path d="M15 48h22m-18 7h14" stroke="var(--jc-a-ink)" stroke-opacity=".7" stroke-width="2.7" stroke-linecap="round"/></g>
+          <g transform="rotate(14 70 41)"><rect x="49" y="9" width="41" height="63" rx="8" fill="var(--jc-b)" stroke="var(--jc-b-edge)" stroke-opacity=".85"/><circle cx="70" cy="34" r="9" fill="none" stroke="var(--jc-b-ink)" stroke-width="1.5" stroke-dasharray="1 2.6"/><path d="M59 48h22m-18 7h14" stroke="var(--jc-b-ink)" stroke-width="2.7" stroke-linecap="round"/></g>
+          <g><rect x="28" y="8" width="40" height="63" rx="8" fill="var(--jc-c)" stroke="var(--jc-c-edge)" stroke-opacity=".9"/><circle cx="48" cy="33" r="9" fill="none" stroke="var(--jc-c-ink)" stroke-width="1.5" stroke-dasharray="1 2.6"/><path d="M38 47h20m-16 7h12" stroke="var(--jc-c-ink)" stroke-width="2.7" stroke-linecap="round"/></g>
+        </svg>
+        <span class="sa-journey-entry-copy"><span class="sa-journey-entry-title">Share Your<br>Journey</span><span class="sa-journey-entry-caption" id="sa-journey-entry-caption">Make a card that might inspire someone to begin.</span></span>
+        <svg class="sa-journey-entry-arrow" width="14" height="18" viewBox="0 0 14 18" aria-hidden="true" focusable="false"><path d="m4 4 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>` : ''}</div>`;
   }
   function vSubjectDetail() {
     const s = subj(ui.subj); if (!s) { ui.subj = null; return vSubjects(); }
@@ -463,6 +471,38 @@ export function mount(root, storage, opts = {}) {
   }
 
   /* sheets */
+  // His call, 20 Dec: the subject field opens a box under itself, the way the Share studio's
+  // Subject row does, instead of sliding a sheet up over the page. Same rows, same tick, same
+  // hairlines, same "Add as a new subject" row. It sits inside the day sheet's scroll area, so
+  // it travels with the field when the sheet scrolls.
+  // Keeps the open subject box fully inside the visible part of the sheet and the screen, even
+  // after the sheet scrolls under it: whatever is left over becomes the box's own scroll area.
+  function placePick(root) {
+    const menu = root.querySelector('.sa-pickmenu'); if (!menu || !ui.pick) return;
+    const dlg = menu.closest('dialog');
+    const dr = dlg ? dlg.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const topLimit = Math.max(dr.top, 0) + 8;
+    const botLimit = Math.min(dr.bottom, window.innerHeight) - 8;
+    const box = menu.parentElement;
+    const boxTop = box ? box.getBoundingClientRect().top : 0;
+    let r = menu.getBoundingClientRect();
+    const room = Math.max(80, botLimit - topLimit);
+    if (r.height > room) { menu.style.maxHeight = Math.round(room) + 'px'; r = menu.getBoundingClientRect(); }
+    if (r.bottom > botLimit) menu.style.top = Math.round(r.top - boxTop - (r.bottom - botLimit)) + 'px';
+    r = menu.getBoundingClientRect();
+    if (r.top < topLimit) menu.style.top = Math.round(r.top - boxTop + (topLimit - r.top)) + 'px';
+  }
+  function pickMenuHtml() {
+    const p = ui.pick; if (!p || !p.entry) return '';
+    const e = p.entry;
+    // His reference (Naam Jap Counter, 20 Dec): a thin, plain check sitting left of the chosen
+    // row's label, not a heavy glyph on the right.
+    const check = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.6l5 5 11-11.2"/></svg>';
+    const row = (x) => `<button type="button" class="sa-pickrow" data-act="pickSubj" data-id="${x.id}" ${x.id === e.subjectId ? 'aria-current="true"' : ''}><span class="sa-picklead">${x.id === e.subjectId ? check : ''}</span><span class="sa-pickname">${esc(x.name)}</span></button>`;
+    const addRow = e.code ? `<button type="button" class="sa-pickrow sa-picknew" data-act="pickNew"><span class="sa-picklead"></span><span class="sa-pickname">Add as a new subject</span><span class="sa-picktick">${ic('plus', 18)}</span></button>` : '';
+    const pos = p.openUp ? `bottom:${Math.round(p.bottom)}px;top:auto` : `top:${Math.round(p.top)}px;bottom:auto`;
+    return `<div class="sa-pickmenu" role="listbox" aria-label="Subject choices" style="${pos};left:${Math.round(p.left)}px;width:${Math.round(p.width)}px;max-height:${Math.round(p.maxH || 320)}px">${subjects().map(row).join('')}${addRow}</div>`;
+  }
   function sheetHtml() {
     const sh = ui.sheet; if (!sh) return '';
     const close = '<button type="button" class="sa-btn ghost" data-act="closeSheet">Cancel</button>';
@@ -486,7 +526,7 @@ export function mount(root, storage, opts = {}) {
       const photoBits = `${pic ? `<img class="sa-photo" src="${pic}" alt="Timetable photo to copy from">` : ''}
         <div class="sa-wrapchips"><label class="sa-btn sm teal">${ic('image', 18)}${pic ? 'Replace photo' : 'Add photo'}<input class="sa-file" type="file" accept="image/*" data-in="dayPhoto"></label>${pic ? `<button type="button" class="sa-btn sm ghost" data-act="ddPhotoDel">Remove photo</button>` : ''}</div>
         ${sh.ocr ? `<p class="small muted" role="status">${sh.ocr.state === 'reading' ? 'Reading the photo' + (sh.ocr.pct ? ' ' + sh.ocr.pct + '%' : '...') : esc(sh.ocr.msg)}</p>` : ''}`;
-      const draftBits = `<div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><select class="sa-input${e.subjectId ? '' : ' sa-unset'}" data-in="dd:${i}:subjectId" aria-label="Subject">${e.subjectId ? '' : `<option value="" selected disabled>Choose subject${e.code ? ' for ' + esc(e.code) : ''}</option>`}${subjectOptions(e.subjectId)}${e.code ? '<option value="__new">Add as a new subject</option>' : ''}</select><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 16)}</button>${(() => { const m = entMark(sh.d, e); return `<div class="sa-pa2" role="group" aria-label="Attendance"><button type="button" data-act="ddMark" data-i="${i}" data-s="present" class="${m === 'present' ? 'onp' : ''}" aria-pressed="${m === 'present'}" aria-label="Present">P</button><button type="button" data-act="ddMark" data-i="${i}" data-s="absent" class="${m === 'absent' ? 'ona' : ''}" aria-pressed="${m === 'absent'}" aria-label="Absent">A</button></div>`; })()}</div>`).join('') : `<p class="small muted">${sh.photoOnly ? 'The lectures read from the photo show here.' : 'Tap a subject or copy another day.'}</p>`}</div>`;
+      const draftBits = `<div class="sa-drafts">${sh.draft.length ? sh.draft.map((e, i) => `<div class="sa-draft"><button type="button" class="sa-input sa-picksub${e.subjectId ? '' : ' sa-unset'}" data-act="ddPick" data-i="${i}" aria-haspopup="listbox" aria-expanded="${ui.pick && ui.pick.i === i ? 'true' : 'false'}" aria-label="Subject">${esc(e.subjectId ? subjName(e.subjectId) : 'Choose subject' + (e.code ? ' for ' + e.code : ''))}</button><input class="sa-input" type="time" value="${e.start}" data-in="dd:${i}:start" aria-label="Starts" required><input class="sa-input" type="time" value="${e.end}" data-in="dd:${i}:end" aria-label="Ends" required><button type="button" class="sa-icon-btn" data-act="ddDel" data-i="${i}" aria-label="Remove lecture">${ic('x', 16)}</button>${(() => { const m = entMark(sh.d, e); return `<div class="sa-pa2" role="group" aria-label="Attendance"><button type="button" data-act="ddMark" data-i="${i}" data-s="present" class="${m === 'present' ? 'onp' : ''}" aria-pressed="${m === 'present'}" aria-label="Present">P</button><button type="button" data-act="ddMark" data-i="${i}" data-s="absent" class="${m === 'absent' ? 'ona' : ''}" aria-pressed="${m === 'absent'}" aria-label="Absent">A</button></div>`; })()}</div>`).join('') : `<p class="small muted">${sh.photoOnly ? 'The lectures read from the photo show here.' : 'Tap a subject or copy another day.'}</p>`}${pickMenuHtml()}</div>`;
       const errBits = (() => { const u = sh.draft.filter(e => !e.subjectId).length; return sh.err === 'unset' && u ? `<p class="sa-note bad" role="alert" data-err="1">Pick a subject for ${u === 1 ? '1 lecture' : u + ' lectures'} to save. They are marked above.</p>` : sh.err === 'time' ? '<p class="sa-note bad" role="alert" data-err="1">Each lecture needs an end time after its start.</p>' : sh.err === 'dupe' && sh.errDupe ? `<p class="sa-note bad" role="alert" data-err="1">${esc(subjName(sh.errDupe.subjectId))}, ${t12(sh.errDupe.start)} to ${t12(sh.errDupe.end)}, is in this plan twice. Remove one of them.</p>` : ''; })();
       const saveBits = `<div class="sa-pa"><button class="sa-btn primary" type="submit">Save day</button>${close}</div>`;
       inner = sh.photoOnly ? `<h2>Timetable photo</h2><form class="sa-form" data-form="day"><p class="small muted">${shortDate(d)}</p>${photoBits}${draftBits}${errBits}${saveBits}</form>` : `<h2>Plan a day</h2><form class="sa-form" data-form="day">${field('Date', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}</div>${input('date', d, 'type="date" required data-in="dayDate" aria-label="Date"')}</div>`)}
@@ -500,7 +540,7 @@ export function mount(root, storage, opts = {}) {
         ${draftBits}
         ${errBits}
         ${saveBits}${had ? `<button type="button" class="sa-link" data-act="ddReset">${state.useWeekly ? 'Go back to the weekly timetable for this date' : 'Remove the plan for this date'}</button>` : ''}</form>`; }
-    return `<dialog class="sa-sheet" aria-label="Form"><div class="grab"></div>${inner}</dialog>`;
+    return `<dialog class="sa-sheet" aria-label="Form" tabindex="-1"><div class="grab"></div>${inner}</dialog>`;
   }
 
   /* ---------- shell ---------- */
@@ -531,6 +571,7 @@ export function mount(root, storage, opts = {}) {
     lastSig = sig;
     tagAnalytics(root);
     ui.splash = false;
+    placePick(root);
     const spEl = root.querySelector('.sa-splash');
     if (spEl) { const dropSplash = () => { if (spEl.isConnected) spEl.remove(); }; spEl.addEventListener('animationend', dropSplash, { once: true }); setTimeout(dropSplash, 2400); }
     if (!morphed) root.style.setProperty('--wphase', ((document.timeline.currentTime / 1000) % 1.6).toFixed(3) + 's');
@@ -539,7 +580,9 @@ export function mount(root, storage, opts = {}) {
     const dlg = root.querySelector('dialog.sa-sheet');
     document.documentElement.classList.toggle('sa-locked', !!dlg);
     if (dlg && !morphed) enableSheetDrag(dlg);
-    if (dlg && !morphed) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } dlg.addEventListener('cancel', ev => { ev.preventDefault(); ui.sheet = null; render(); }); dlg.addEventListener('click', ev => { if (ev.target === dlg) { ui.sheet = null; render(); } }); const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
+    if (dlg && !morphed) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } dlg.addEventListener('cancel', ev => { ev.preventDefault(); if (ui.pick) { ui.pick = null; render(); return; } ui.sheet = null; render(); });
+      dlg.addEventListener('click', ev => { if (ev.target === dlg) { ui.sheet = null; ui.pick = null; render(); return; } if (!ui.pick) return; if (ev.target.closest && (ev.target.closest('.sa-pickmenu') || ev.target.closest('[data-act=\"ddPick\"]'))) return; ui.pick = null; render(); });
+      const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
   }
   // Pull a bottom sheet down to close it (phones only). Starts from the top of the sheet; never fights with scrolling inside it.
   function enableSheetDrag(dlg) {
@@ -681,6 +724,35 @@ export function mount(root, storage, opts = {}) {
       case 'ddAdd': { const sh = ui.sheet; const t = L.nextTimes(sh.draft); sh.draft.push({ subjectId: el.dataset.id, ...t }); render(); break; }
       case 'ddMark': { const sh = ui.sheet; const e = sh.draft[+el.dataset.i]; if (!e) break; e.mark = entMark(sh.d, e) === el.dataset.s ? null : el.dataset.s; render(); break; }
       case 'ddDel': ui.sheet.draft.splice(+el.dataset.i, 1); render(); break;
+      case 'ddPick': { const sh = ui.sheet; if (!sh || sh.t !== 'day') break; const i = +el.dataset.i; const e = sh.draft[i]; if (!e) break;
+        // already open on this row: a second tap closes it, the way a menu behaves
+        if (ui.pick && ui.pick.i === i) { ui.pick = null; render(); break; }
+        const box = el.closest('.sa-drafts'); if (!box) break;
+        // Measured against the drafts container, so the box lands exactly under the field and
+        // travels with it when the sheet scrolls.
+        const br = box.getBoundingClientRect(); const fr = el.getBoundingClientRect();
+        const dlgEl = el.closest('dialog');
+        const dr = dlgEl ? dlgEl.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+        // The box may never leave the visible part of the sheet, or the screen: its height is
+        // capped to the room on the side it opens, and it scrolls inside itself when the list
+        // is longer. The side is the one with more room, so it is never half cut off.
+        const topLimit = Math.max(dr.top, 0) + 8;
+        const botLimit = Math.min(dr.bottom, window.innerHeight) - 8;
+        // His call, 20 Dec: show the whole list when there is room for it, and only scroll when
+        // the list genuinely cannot fit. Rows are a fixed 62px, two lines at most.
+        const rows = subjects().length + (e.code ? 1 : 0);
+        const contentH = rows * 62 + 10;
+        const below = botLimit - fr.bottom - 6;
+        const above = fr.top - topLimit - 6;
+        const openUp = below < contentH && above > below;
+        const maxH = Math.max(96, Math.min(contentH, openUp ? above : below));
+        ui.pick = { i, entry: e, width: fr.width, openUp, maxH,
+          top: fr.bottom - br.top + box.scrollTop + 6,
+          bottom: br.bottom - fr.top + 6,
+          left: fr.left - br.left + box.scrollLeft };
+        render(); break; }
+      case 'pickSubj': { const sh = ui.sheet; const p = ui.pick; if (!sh || sh.t !== 'day' || !p) break; const e = p.entry; e.subjectId = el.dataset.id; if (e.code) (state.codeMap = state.codeMap || {})[normCode(e.code)] = e.subjectId; if (sh.err === 'unset' && sh.draft.filter(x => !x.subjectId).length === 0) sh.err = ''; ui.pick = null; save(); render(); break; }
+      case 'pickNew': { const sh = ui.sheet; const p = ui.pick; if (!sh || sh.t !== 'day' || !p) break; const e = p.entry; const nm = (e.code || '').trim().replace(/\s+/g, ' '); if (!nm) { ui.pick = null; render(); break; } let sb = subjects().find(x => (x.name || '').trim().toLowerCase() === nm.toLowerCase()); if (!sb) { sb = { id: L.uid(), name: nm, shortName: '', code: '', faculty: '', credits: 0, sem: state.sem }; state.subjects.push(sb); } e.subjectId = sb.id; (state.codeMap = state.codeMap || {})[normCode(e.code)] = sb.id; if (sh.err === 'unset' && sh.draft.filter(x => !x.subjectId).length === 0) sh.err = ''; ui.pick = null; save(); toast('Added ' + sb.name); render(); break; }
       case 'ddCopy': { const e = L.entriesFrom(state, el.dataset.d); if (!e.length) { toast('No lectures on that day to copy'); break; } ui.sheet.draft = e; render(); break; }
       case 'ddWeekly': { const d = ui.sheet.d; ui.sheet.draft = state.slots.filter(sl => L.slotActive(sl, d)).sort((a, b) => a.start.localeCompare(b.start)).map(sl => ({ subjectId: sl.subjectId, start: sl.start, end: sl.end, room: sl.room })); if (!ui.sheet.draft.length) toast('Weekly timetable is empty for that day'); render(); break; }
       case 'ddPhotoDel': { const b = ui.sheet; if (!b || b.t !== 'day') break; b.photo = null; b.ocrKey = ''; b.ocr = null; b.ocrRun = (b.ocrRun || 0) + 1; const pd = b.pd || (b.pd = {}), od = b.od || (b.od = {}); pd[b.d] = null; od[b.d] = null; ui.sheet = b; render(); toast('Photo removed'); break; }

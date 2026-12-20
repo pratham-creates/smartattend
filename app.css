@@ -244,7 +244,7 @@ dialog.sa-sheet::backdrop { background: rgb(18 12 8 / .46); animation: sa-fade v
 @keyframes sa-toast-in { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
 @keyframes sa-toast-out { from { opacity: 1; } to { opacity: 0; } }
 .sa-splash { position: fixed; inset: 0; background: var(--splash-bg); color: var(--splash-ink); display: grid; place-items: center; z-index: 100; animation: sa-out 1.2s var(--ease) forwards; pointer-events: none; }
-.sa-splash svg, .sa-splash img { width: 72px; height: 72px; } .sa-splash path.draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: sa-draw 600ms var(--ease) 200ms forwards; }
+.sa-splash svg, .sa-splash img { width: 83vw; height: 83vw; max-width: 340px; max-height: 340px; } .sa-splash path.draw { stroke-dasharray: 30; stroke-dashoffset: 30; animation: sa-draw 600ms var(--ease) 200ms forwards; }
 @keyframes sa-draw { to { stroke-dashoffset: 0; } } @keyframes sa-out { 0%, 65% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 .sa[data-theme="night"] .sa-splash { animation-name: sa-out-night; animation-duration: 1.5s; }
 @keyframes sa-out-night { 0%, 73% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
@@ -318,6 +318,29 @@ label.sa-btn:has(.sa-file:focus-visible) { outline: 2px solid var(--teal); outli
 .sa-drafts { display: grid; gap: 0; }
 .sa-draft { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "s s x" "a b p"; gap: var(--s2); column-gap: 6px; padding: var(--s3) 0; border-top: 1px solid var(--line); }
 .sa-draft select { grid-area: s; }
+/* The subject picker reads as a field, but opens a sheet of rows instead of a native menu. */
+.sa-draft .sa-picksub { grid-area: s; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 500; }
+.sa-draft .sa-picksub::after { content: ""; flex: none; width: 7px; height: 7px; margin-right: 2px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg) translateY(-1px); opacity: .5; }
+dialog.sa-sheet:focus, dialog.sa-sheet:focus-visible { outline: none; }
+/* His call, 20 Dec: the subject field opens a box under itself, not a sheet. Same rows, tick
+   and hairlines as the Share studio's Subject menu, in the app's own colours. */
+.sa-drafts { position: relative; }
+.sa-pickmenu { position: absolute; z-index: 7; padding: 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 16px 34px rgb(20 12 6 / .28), 0 2px 6px rgb(20 12 6 / .12); max-height: 320px; overflow-y: auto; }
+.sa[data-theme="night"] .sa-pickmenu { box-shadow: 0 16px 34px rgb(0 0 0 / .6), 0 2px 6px rgb(0 0 0 / .4); }
+.sa-pickmenu .sa-pickrow { padding: 11px 10px; font-size: 14.5px; border-radius: 8px; border-top: 0; height: 62px; }
+.sa-pickmenu .sa-pickname { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sa-pickmenu .sa-pickrow + .sa-pickrow { border-top: 1px solid var(--line); border-radius: 0; }
+.sa-pickmenu .sa-pickrow:active { background: var(--surface-2); }
+.sa-picklist { display: grid; margin: 0 calc(var(--s4) * -1) var(--s4); }
+.sa-pickrow { display: grid; grid-template-columns: 18px minmax(0, 1fr) 22px; align-items: center; gap: 10px; width: 100%; padding: 14px var(--s4); border-top: 1px solid var(--line); background: none; color: var(--ink); font-size: 15px; text-align: left; }
+.sa-pickrow:first-child { border-top: 0; }
+.sa-pickrow[aria-current="true"] .sa-pickname { font-weight: 600; }
+.sa-pickrow:active { background: var(--surface-2); }
+.sa-pickname { overflow-wrap: anywhere; }
+.sa-picktick { display: grid; place-items: center; color: var(--teal-ink); }
+.sa-picklead { display: grid; place-items: center; width: 16px; height: 16px; color: var(--ink); }
+.sa-picknew .sa-pickname { color: var(--ink-2); }
+.sa-picknew .sa-picktick { color: var(--ink-3); }
 .sa-draft input[type=time]:first-of-type { grid-area: a; }
 .sa-draft input[type=time]:last-of-type { grid-area: b; }
 .sa-draft .sa-icon-btn { grid-area: x; justify-self: end; align-self: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; background: rgb(192 138 45 / .18); color: #A9741F; }
@@ -569,7 +592,6 @@ button.sa-chip[data-act=tipShow] { border: 0; font-family: inherit; cursor: poin
 .sa-logo .sa-mark-dark{display:none}
 .sa[data-theme="night"] .sa-logo .sa-mark-light{display:none}
 .sa[data-theme="night"] .sa-logo .sa-mark-dark{display:block}
-.sa-splash svg{width:auto;height:auto}
 
 /* day row: the arrow pair sits flush with the card edge instead of 72px short */
 .sa:has(.sa-fab-wrap) .sa-section .sa-h:has(> .sa-top-actions) { padding-right: 0; }
@@ -642,3 +664,21 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-remind-ok { display: flex; gap: var(--s3); align-items: flex-start; }
 .sa-remind-ok p { margin: 0; }
 .sa-remind .sa-row-top { align-items: baseline; }
+
+/* Press bounce, from his reference recording (20 Dec): the control dips on touch and springs
+   back with a small overshoot instead of snapping. ~90ms down, ~210ms back; 4.5% dip. Off for
+   anyone who asks the system to reduce motion. */
+@media (prefers-reduced-motion: no-preference) {
+  button, .sa-chip, .sa-tile, .sa-pickrow, .sa-swap, .sa-logo {
+    transition: transform 210ms cubic-bezier(.2, 1.35, .35, 1), background-color 140ms var(--ease), color 140ms var(--ease);
+    transform-origin: center;
+  }
+  button:active:not(:disabled), .sa-chip:active, .sa-tile:active, .sa-pickrow:active {
+    transform: scale(.955);
+    transition: transform 90ms cubic-bezier(.3, 0, .2, 1), background-color 90ms var(--ease);
+  }
+  @keyframes sa-pop { 0% { transform: scale(.955); } 62% { transform: scale(1.018); } 100% { transform: scale(1); } }
+  .sa-pickrow[aria-current="true"], .sa-chip[aria-pressed="true"], .sa-tile[aria-pressed="true"], [data-act="tab"][aria-current="page"] {
+    animation: sa-pop 260ms cubic-bezier(.2, 1.3, .35, 1);
+  }
+}
