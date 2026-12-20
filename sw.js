@@ -1,4 +1,4 @@
-const V = 'smartattend-v264';
+const V = 'smartattend-v265';
 const FILES = ['./', 'index.html', 'app.js', 'sample-data.js', 'share/editor.js', 'share/editor.css', 'share/palette.js', 'share/data.js', 'share/art.js', 'share/markfill.js', 'share/art-v191.js', 'share/scales.js', 'share/fonts/dm-sans.woff2', 'share/fonts/fraunces.woff2', 'logic.js', 'ocr.js', 'qr.js', 'config.js', 'app.css', 'fonts.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/mark-oxblood.svg', 'icons/mark-dark.svg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
