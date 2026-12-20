@@ -260,7 +260,7 @@ export function mount(root, storage, opts = {}) {
       ${(() => { const dp = state.days[day]; const planSet = !!(dp && (dp.slots || dp.photo)); return planSet ? '' : `<div class="sa-wrapchips" style="margin-bottom:var(--s4)"><button type="button" class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="dayPhotoStart" data-d="${day}"></label></div>`; })()}
       <div class="sa-rows">${lecs.length ? `<div class="sa-pa" style="padding:var(--s3) 0"><button type="button" class="sa-btn${lecs.every(l => l.status === 'present') ? ' on-present' : ''}" data-act="markAll" data-s="present" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'present')}">${tick}All present</button><button type="button" class="sa-btn${lecs.every(l => l.status === 'absent') ? ' on-absent' : ''}" data-act="markAll" data-s="absent" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'absent')}">${cross}All absent</button></div>` + lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
     const banner = (!opts.hosted && !standalone() && !state.installHide && (deferred || isIOS || opts.showInstall)) ? `<div class="sa-banner"><div><b>Install SmartAttend</b><span class="small muted">Works offline from your home screen.</span></div><div class="sa-wrapchips"><button type="button" class="sa-btn sm primary" data-act="install">Install</button><button type="button" class="sa-icon-btn" data-act="installHide" aria-label="Dismiss">${ic('x', 18)}</button></div></div>` : '';
-    return `<div class="sa-view">${banner}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div></div>`;
+    return `<div class="sa-view">${banner}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
   }
 
   function monthCells(ym) {
@@ -290,20 +290,24 @@ export function mount(root, storage, opts = {}) {
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Calendar</h2>${seg('calView', [['grid', 'Month'], ['agenda', 'History']], ui.calView)}</div>${filters}<p class="small muted tab-num" style="margin-top:var(--s2)">${MONTHS[m - 1]}: ${mt.attended} present, ${mt.missed} absent${mt.cancelled + mt.holiday ? `, ${mt.cancelled + mt.holiday} cancelled or holiday` : ''}.</p>${body}</div>`;
   }
 
-  function vSubjects() {
-    if (ui.subj) return vSubjectDetail();
-    const subs = subjects();
-    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><button class="sa-btn primary sm" data-act="sheet" data-t="subject">${ic('plus', 18)}Add subject</button></div>
-      <p class="small muted" style="margin-bottom:var(--s4)">${esc(semName())} \u00b7 ${subs.length} subjects \u00b7 ${subs.reduce((a, s) => a + (+s.credits || 0), 0)} credits</p>
-      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}${subs.length ? `<button type="button" class="sa-journey-entry" data-act="shareOpen" aria-label="Share your journey" aria-describedby="sa-journey-entry-caption">
+  // His call, 20 Dec 6:42pm: the same Share Your Journey entry on the first tab as on the
+  // third. One component, used twice, so the two cannot drift apart.
+  const journeyEntry = (capId) => `<button type="button" class="sa-journey-entry" data-act="shareOpen" aria-label="Share your journey" aria-describedby="${capId}">
         <svg class="sa-journey-entry-art" viewBox="0 0 96 80" aria-hidden="true" focusable="false">
           <g transform="rotate(-14 26 41)"><rect x="6" y="9" width="41" height="63" rx="8" fill="var(--jc-a)" stroke="var(--jc-a-edge)" stroke-opacity=".85"/><circle cx="26" cy="34" r="9" fill="none" stroke="var(--jc-a-ink)" stroke-opacity=".8" stroke-width="1.5" stroke-dasharray="1 2.6"/><path d="M15 48h22m-18 7h14" stroke="var(--jc-a-ink)" stroke-opacity=".7" stroke-width="2.7" stroke-linecap="round"/></g>
           <g transform="rotate(14 70 41)"><rect x="49" y="9" width="41" height="63" rx="8" fill="var(--jc-b)" stroke="var(--jc-b-edge)" stroke-opacity=".85"/><circle cx="70" cy="34" r="9" fill="none" stroke="var(--jc-b-ink)" stroke-width="1.5" stroke-dasharray="1 2.6"/><path d="M59 48h22m-18 7h14" stroke="var(--jc-b-ink)" stroke-width="2.7" stroke-linecap="round"/></g>
           <g><rect x="28" y="8" width="40" height="63" rx="8" fill="var(--jc-c)" stroke="var(--jc-c-edge)" stroke-opacity=".9"/><circle cx="48" cy="33" r="9" fill="none" stroke="var(--jc-c-ink)" stroke-width="1.5" stroke-dasharray="1 2.6"/><path d="M38 47h20m-16 7h12" stroke="var(--jc-c-ink)" stroke-width="2.7" stroke-linecap="round"/></g>
         </svg>
-        <span class="sa-journey-entry-copy"><span class="sa-journey-entry-title">Share Your<br>Journey</span><span class="sa-journey-entry-caption" id="sa-journey-entry-caption">Make a card that might inspire someone to begin.</span></span>
+        <span class="sa-journey-entry-copy"><span class="sa-journey-entry-title">Share Your<br>Journey</span><span class="sa-journey-entry-caption" id="${capId}">Make a card that might inspire someone to begin.</span></span>
         <svg class="sa-journey-entry-arrow" width="14" height="18" viewBox="0 0 14 18" aria-hidden="true" focusable="false"><path d="m4 4 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>` : ''}</div>`;
+      </button>`;
+
+  function vSubjects() {
+    if (ui.subj) return vSubjectDetail();
+    const subs = subjects();
+    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><button class="sa-btn primary sm" data-act="sheet" data-t="subject">${ic('plus', 18)}Add subject</button></div>
+      <p class="small muted" style="margin-bottom:var(--s4)">${esc(semName())} \u00b7 ${subs.length} subjects \u00b7 ${subs.reduce((a, s) => a + (+s.credits || 0), 0)} credits</p>
+      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}${subs.length ? journeyEntry('sa-journey-entry-caption') : ''}</div>`;
   }
   function vSubjectDetail() {
     const s = subj(ui.subj); if (!s) { ui.subj = null; return vSubjects(); }
