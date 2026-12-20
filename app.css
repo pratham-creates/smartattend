@@ -682,3 +682,30 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
     animation: sa-pop 260ms cubic-bezier(.2, 1.3, .35, 1);
   }
 }
+
+/* One-time Share Your Journey intro, 20 Dec: the option he picked, the stat strip. Tokens
+   only, so it follows both themes exactly as it was rendered. The overlay carries the .sa
+   class so it inherits the app's own palette, and it sits above everything else. */
+.sa.sa-intro { position: fixed; inset: 0; z-index: 90; min-height: 0; background: transparent; overflow: hidden;
+  --intro-divider: rgb(43 29 20 / .18); }
+.sa.sa-intro[data-theme="night"] { --intro-divider: rgb(230 232 235 / .16); }
+.sa-intro .sa-intro-scrim { position: absolute; inset: 0; background: rgb(28 20 14 / .36); opacity: 0; transition: opacity var(--t-state) var(--ease); }
+.sa-intro[data-theme="night"] .sa-intro-scrim { background: rgb(8 9 11 / .52); }
+.sa-intro.on .sa-intro-scrim { opacity: 1; }
+.sa-intro .sa-intro-card { position: absolute; left: 50%; top: 50%; width: calc(100% - 32px); max-width: 358px;
+  transform: translate(-50%, -50%) translateY(8px); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 20px; padding: 22px 22px 18px; box-shadow: 0 22px 50px -20px rgb(0 0 0 / .55); opacity: 0;
+  transition: opacity var(--t-state) var(--ease), transform var(--t-state) var(--ease); }
+.sa-intro .sa-intro-card:focus { outline: none; }
+.sa-intro.on .sa-intro-card { opacity: 1; transform: translate(-50%, -50%); }
+@media (prefers-reduced-motion: reduce) { .sa-intro .sa-intro-card, .sa-intro .sa-intro-scrim { transition: none; } }
+.sa-intro .sa-intro-eyebrow { margin: 0 0 10px; font-size: 10.5px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--ink-3); }
+.sa-intro .sa-intro-h { margin: 0 0 16px; font-family: var(--f-num); font-weight: 400; font-size: 23px; line-height: 1.22; letter-spacing: -.012em; color: var(--ink); }
+.sa-intro .sa-intro-strip { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface-2); border-radius: 14px; padding: 13px 0; margin-bottom: 16px; }
+.sa-intro .sa-intro-strip div { text-align: center; border-left: 1px solid var(--intro-divider); }
+.sa-intro .sa-intro-strip div:first-child { border-left: 0; }
+.sa-intro .sa-intro-strip b { display: block; font-family: var(--f-num); font-weight: 400; font-size: 26px; line-height: 1.05; color: var(--ink); }
+.sa-intro .sa-intro-strip span { display: block; margin-top: 6px; font-size: 9.5px; font-weight: 600; letter-spacing: .11em; text-transform: uppercase; color: var(--ink-3); }
+.sa-intro .sa-intro-line { margin: 0 0 16px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.sa-intro .sa-intro-go { display: block; width: 100%; height: 46px; border: 1px solid transparent; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-family: var(--f-ui); font-size: 15px; font-weight: 600; cursor: pointer; }
+.sa-intro .sa-intro-not { display: block; width: 100%; margin-top: 10px; padding: 8px 0; border: 0; background: transparent; font-family: var(--f-ui); font-size: 13.5px; font-weight: 500; color: var(--ink-3); cursor: pointer; }

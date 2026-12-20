@@ -900,6 +900,63 @@ export function mount(root, storage, opts = {}) {
   try { navigator.serviceWorker.addEventListener('message', e => { const id = e.data && e.data.subject; if (id && state.subjects.some(s => s.id === id)) { ui.subj = id; ui.tab = 'subjects'; render(); } }); } catch (e) {}
   setNotifFlag(notifOn());
   setTimeout(checkReminders, 1200);
+  // ---- one-time Share Your Journey intro -------------------------------------------
+  // His call, 20 Dec 7:23pm: the intro he picked from the five options, built to match the
+  // renders. It shows once per device, only to someone who already has numbers recorded, and
+  // either choice retires it for good. It is appended after the first paint so it can never
+  // hold the app up, and its motion is CSS only.
+  const INTRO_KEY = 'smartattend.intro.v1';
+  function journeyFigures() {
+    const recs = Object.values(state.records || {});
+    const ordered = [...recs].sort((a, b) => (a.date === b.date ? String(a.start || '').localeCompare(String(b.start || '')) : a.date.localeCompare(b.date)));
+    let classes = 0, run = 0, best = 0;
+    const days = new Set();
+    for (const r of ordered) {
+      if (r.status === 'present') { classes += 1; days.add(r.date); run += 1; if (run > best) best = run; }
+      else if (r.status === 'absent') run = 0;
+    }
+    return { classes, days: days.size, best };
+  }
+  function showJourneyIntro() {
+    let seen = null;
+    try { seen = localStorage.getItem(INTRO_KEY); } catch (e) { return; }
+    if (seen) return;
+    const f = journeyFigures();
+    if (!f.classes) return;
+    const mark = () => { try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) {} };
+    const el = document.createElement('div');
+    el.className = 'sa sa-intro';
+    el.setAttribute('data-theme', state.theme === 'night' ? 'night' : 'light');
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'sa-intro-h');
+    el.innerHTML = `
+      <div class="sa-intro-scrim"></div>
+      <div class="sa-intro-card">
+        <p class="sa-intro-eyebrow">Your numbers</p>
+        <h2 class="sa-intro-h" id="sa-intro-h">${f.classes} ${f.classes === 1 ? 'class' : 'classes'} is already a story</h2>
+        <div class="sa-intro-strip">
+          <div><b>${f.classes}</b><span>Classes</span></div>
+          <div><b>${f.days}</b><span>Days</span></div>
+          <div><b>${f.best}</b><span>Best streak</span></div>
+        </div>
+        <p class="sa-intro-line">Turn them into a card for your story, status or snap.</p>
+        <button type="button" class="sa-intro-go">See my card</button>
+        <button type="button" class="sa-intro-not">Not now</button>
+      </div>`;
+    document.body.append(el);
+    el.querySelector('.sa-intro-card').setAttribute('tabindex', '-1');
+    requestAnimationFrame(() => el.classList.add('on'));
+    const go = el.querySelector('.sa-intro-go');
+    const not = el.querySelector('.sa-intro-not');
+    const close = () => { mark(); el.classList.remove('on'); setTimeout(() => el.remove(), 240); };
+    go.addEventListener('click', () => { mark(); el.remove(); openJourney({ state, subjects: subjects(), today: todayFn() }); });
+    not.addEventListener('click', close);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    el.querySelector('.sa-intro-card').focus({ preventScroll: true });
+  }
+  setTimeout(showJourneyIntro, 600);
+
   render();
   return { state: () => state, ui, render };
                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
