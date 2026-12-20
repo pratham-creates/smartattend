@@ -144,13 +144,27 @@ export function parseTimetable(text, subjects = [], codeMap = {}) {
   const rows = raw.map(r => ({ ...r, start: to24(r.h1, r.m1, mode, r.pm, r.am), end: to24(r.h2, r.m2, mode, r.pm2, r.am2) }));
   // A start time that could not be read: the lecture usually starts when the one before it ended.
   rows.forEach((r, i) => { if (!r.start && i > 0 && rows[i - 1].end) { r.start = rows[i - 1].end; r.guess = true; } });
+  // A break in the day is not a lecture. A sheet prints it as a word (BREAK, LUNCH, RECESS,
+  // INTERVAL, a free slot) or leaves the subject cell empty for a short gap.
+  // His rule, 20 Dec: "Break ko ye subject count nahi karna chahiye" - the row is skipped whole,
+  // so it never becomes a lecture and never asks him to pick or add a subject for it. The rows
+  // after it keep their own times, because each row reads its own start and end.
+  const minsOf = (a, b) => { const t = s => +String(s).slice(0, 2) * 60 + +String(s).slice(3); return t(b) - t(a); };
+  const isGap = r => {
+    const c = String(r.code || '').toUpperCase().replace(/^8(?=[A-Z])/, 'B');
+    if (c && /^(BREAK|BREAKS|BRK|LUNCH|RECESS|INTERVAL|GAP|FREE|SHORT\s*BREAK|TEA\s*BREAK|COFFEE\s*BREAK|SNACK\s*BREAK|REFRESHMENTS?|PRAYER|ASSEMBLY|SPORTS?\s*BREAK)\b/.test(c)) return true;
+    if (!r.code && r.start && r.end) { const d = minsOf(r.start, r.end); return d > 0 && d <= 30; }
+    return false;
+  };
+  const kept = rows.filter(r => !isGap(r));
   const ok = r => !r.free && r.code && r.start && r.end && r.end > r.start;
-  const out = rows.filter(ok).map(r => ({ start: r.start, end: r.end, code: r.code, guess: !!r.guess, subjectId: '', how: '' }));
+  const out = kept.filter(ok).map(r => ({ start: r.start, end: r.end, code: r.code, guess: !!r.guess, subjectId: '', how: '' }));
   out.forEach(r => { const id = matchSubject(r.code, subjects, codeMap); if (id) { r.subjectId = id; r.how = 'code'; } });
   return {
     date, rows: out,
     free: rows.filter(r => r.free).length,
-    unreadable: rows.filter(r => !r.free && !ok(r)).length,
+    gaps: rows.filter(isGap).length,
+    unreadable: kept.filter(r => !r.free && !ok(r)).length,
   };
 }
 
