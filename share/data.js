@@ -352,7 +352,10 @@ export function snapshot(state, subs, studio, kind) {
     dailyAverage: rangeAttended.length ? one(current.a / rangeAttended.length) : null,
     bestDay: dailies.length ? fmt(bestDay) : null,
     dayCount: todayRow.c ? fmt(todayRow.a) : null,
-    dayGoal: target != null && todayRow.c ? Math.min(99, Math.round(((todayRow.p || 0) / target) * 100)) + '%' : null,
+    // His call, 20 Dec (1797769212122): the 99 cap was the whole reason a met target read
+    // 99%. Progress toward the target now runs to 100 and stops there, because the card
+    // says "progress" and progress past the target is not a bigger number.
+    dayGoal: target != null && todayRow.c ? Math.min(100, Math.round(((todayRow.p || 0) / target) * 100)) + '%' : null,
     currentStreak: dailies.length ? fmt(run) : null,
     bestStreak: dailies.length ? fmt(bestRun) : null,
     recentDays: practice.some((d) => d.a) ? fmt(practice.filter((d) => d.a).length) : null,
@@ -376,7 +379,8 @@ export function snapshot(state, subs, studio, kind) {
     daysChanted: `${unit(attendedDays.length, 'day', 'days')} I attended`,
     dailyAverage: 'a day, on average',
     bestDay: bestDayDate ? `on my best day, ${dateText(bestDayDate)}` : '',
-    dayCount: dayIsToday ? 'today' : `on ${dateText(until)}`,
+    // His call, 20 Dec: the Day card's number says what it counts, not a bare digit.
+    dayCount: dayIsToday ? 'classes today' : `classes on ${dateText(until)}`,
     dayGoal: target != null ? `of the ${target}% target${dayIsToday ? ' today' : ' on ' + dateText(until)}` : '',
     currentStreak: `${unit(run, 'class', 'classes')} in a row`,
     bestStreak: `${unit(bestRun, 'class', 'classes')} in a row, my longest streak`,

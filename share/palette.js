@@ -403,6 +403,9 @@ export function journeyReference(style, pal, accent) {
     return {
       paper,
       surface,
+      // His call, 20 Dec: a flat accent surface instead of the gradient. Colorful takes the
+      // accent itself; Duo keeps its pale paper, since it is the light card of the two.
+      flat: light ? paper : accent,
       // The sampled heights: 10%, 34%, 66% and 90% of the card.
       surfaceAt: light ? null : [0.10, 0.34, 0.66, 0.90],
       ink: text,

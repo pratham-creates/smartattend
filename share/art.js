@@ -1064,7 +1064,12 @@ export function paintCard(ctx, card, opts = {}) {
   // Only Duo takes the reference's flat paper. Every other style keeps the surface it
   // already had; the layout is what travels, not the background.
   const duoFlat = duoJourney && (!card.background || card.background === 'gradient');
-  if (shell && journeyRef && ref.surface && !duoShipped) {
+  // His call, 20 Dec (1797769212122): no gradient on Colorful or Duo. The card is one flat
+  // accent surface; the scrim, the vignette and the grain all go with the gradient.
+  if (shell && journeyRef && ref.flat && !duoShipped) {
+    ctx.fillStyle = ref.flat;
+    ctx.fillRect(0, 0, w, h);
+  } else if (shell && journeyRef && ref.surface && !duoShipped) {
     // Full bleed: bright at the top, deep at the bottom, no paper under it, and no
     // backdrop on top of it.
     const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -1102,6 +1107,11 @@ export function paintCard(ctx, card, opts = {}) {
       }
       ctx.restore();
     }
+  } else if (shell && (card.style === 'colorful' || card.style === 'duo') && !duoShipped) {
+    // His call, 20 Dec (1797769212122): no gradient on Colorful or Duo, on any card. One
+    // flat accent surface: the accent itself on Colorful, the pale paper on Duo.
+    ctx.fillStyle = card.style === 'duo' ? cssColor(ref && ref.paper ? ref.paper : pal.paper) : cssColor(card.accent || pal.accent);
+    ctx.fillRect(0, 0, w, h);
   } else if (shell && duoFlat) {
     // v191 filled the Duo card with one flat periwinkle; the rebuild takes the paper
     // off the accent's own scale, so the shipped state keeps the measured constant.
