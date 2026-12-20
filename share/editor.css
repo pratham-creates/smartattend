@@ -114,8 +114,11 @@
 .nj-tiles { display: grid; gap: 8px; }
 .nj-styles, .nj-sizes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .nj-styles { gap: 32px; }
-/* the background row has two options, so they share the full width with a wider gap */
-.nj-bg2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px; }
+/* His call, 20 Dec 6:29pm: "Bg ko 1 row me lelo..abhi vo 2 row me hai". One row, always,
+   whatever the number of choices: the tiles share the width evenly and shrink to fit rather
+   than wrapping to a second row. The swatch keeps its height, so the tap target stays big. */
+.nj-bg2 { display: flex; gap: 14px; }
+.nj-bg2 > button { flex: 1 1 0; min-width: 0; }
 /* the subject picker sits in the sheet like the date pill, not as a system control */
 .nj-date-pill select { appearance: none; -webkit-appearance: none; background: transparent; border: 0; color: #fff; font: inherit; padding: 2px 0; max-width: 100%; }
 .nj-date-pill select option { background: #202024; color: #fff; }
