@@ -263,7 +263,11 @@ export function snapshot(state, subs, studio, kind) {
     if (d.a > rangeBestDay) { rangeBestDay = d.a; rangeBestDayDate = d.date; }
   }
 
-  const practice = days(until, 28, logged);
+  // His rule, 20 Dec (1797769273591): the strip starts at the semester's first lecture, not
+  // a fixed 28-day window, so it never opens with a run of empty days. Capped at 120 days so
+  // a long semester still reads as a strip instead of a hairline barcode.
+  const practiceSpan = Math.min(120, Math.max(1, Math.round((Date.parse(until) - Date.parse(first)) / 86400000) + 1));
+  const practice = days(until, practiceSpan, logged);
   const weeks = [];
   const weeksCount = Math.min(16, Math.max(1, Math.ceil(dailies.length / 7)));
   for (let i = weeksCount - 1; i >= 0; i--) {
@@ -384,7 +388,7 @@ export function snapshot(state, subs, studio, kind) {
     dayGoal: target != null ? `of the ${target}% target${dayIsToday ? ' today' : ' on ' + dateText(until)}` : '',
     currentStreak: `${unit(run, 'class', 'classes')} in a row`,
     bestStreak: `${unit(bestRun, 'class', 'classes')} in a row, my longest streak`,
-    recentDays: `${unit(practice.filter((d) => d.a).length, 'day', 'days')} I attended in the last 4 weeks`,
+    recentDays: `${unit(practice.filter((d) => d.a).length, 'day', 'days')} I attended ${practiceSpan > 28 ? 'since my first class' : 'in the last 4 weeks'}`,
     yearDays: `in the last 12 months`,
     yearTotal: 'attended in the last 12 months',
     rangeTotal: rangeLabel === 'All records' ? 'in total' : rangeLabel.startsWith('Last ') ? `in the ${rangeLabel.toLowerCase()}` : 'in this range',
