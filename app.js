@@ -274,6 +274,35 @@ export function mount(root, storage, opts = {}) {
     if (document.querySelector('.sa-intro')) return false;
     return true;
   }
+  // His ask, 21 Dec (second wave): a short progress line for a new user, the three steps ticked
+  // off as they are done, gone for good once a lecture is marked. It takes the nudge's place, so
+  // the two never stack: one first-run card, and the intro popup still stands down while it is up.
+  function setupSteps() {
+    const subs = subjects().length > 0;
+    const slots = (state.slots || []).length > 0 || Object.values(state.days || {}).some(d => d && Array.isArray(d.slots) && d.slots.length);
+    const marks = Object.keys(state.records || {}).length > 0;
+    return { subs, slots, marks, done: [subs, slots, marks].filter(Boolean).length };
+  }
+  function setupWanted() {
+    try { if (localStorage.getItem(NUDGE_KEY)) return false; } catch (e) { return false; }
+    const st = setupSteps();
+    if (st.marks) return false;
+    if (document.querySelector('.sa-intro')) return false;
+    return true;
+  }
+  function setupHtml() {
+    const st = setupSteps();
+    const mark = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    const row = (ok, label) => `<li class="sa-setup-row${ok ? ' is-done' : ''}"><span class="sa-setup-tick" aria-hidden="true">${ok ? mark : ''}</span><span>${label}</span></li>`;
+    return `<div class="sa-setup" role="status">
+      <div class="sa-setup-top"><b>Getting started</b><span class="small muted">${st.done} of 3</span><button type="button" class="sa-icon-btn" data-act="nudgeOff" aria-label="Dismiss this">${ic('x', 18)}</button></div>
+      <ul class="sa-setup-list">
+        ${row(st.subs, 'Subjects added')}
+        ${row(st.slots, 'Lectures added to your timetable')}
+        ${row(st.marks, 'Mark a lecture as present or absent')}
+      </ul>
+    </div>`;
+  }
   function nudgeHtml(hasToday) {
     return `<div class="sa-nudge" role="status">
       <div class="sa-nudge-txt"><b>Mark your first lecture</b><span class="small muted">${hasToday ? 'Tap P or A on any lecture below and the app starts working.' : 'Add your timetable, then tap P or A on a lecture.'}</span></div>
@@ -296,7 +325,7 @@ export function mount(root, storage, opts = {}) {
       ${(() => { const dp = state.days[day]; const planSet = !!(dp && (dp.slots || dp.photo)); return planSet ? '' : `<div class="sa-wrapchips" style="margin-bottom:var(--s4)"><button type="button" class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="dayPhotoStart" data-d="${day}"></label></div>`; })()}
       <div class="sa-rows">${lecs.length ? `<div class="sa-pa" style="padding:var(--s3) 0"><button type="button" class="sa-btn${lecs.every(l => l.status === 'present') ? ' on-present' : ''}" data-act="markAll" data-s="present" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'present')}">${tick}All present</button><button type="button" class="sa-btn${lecs.every(l => l.status === 'absent') ? ' on-absent' : ''}" data-act="markAll" data-s="absent" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'absent')}">${cross}All absent</button></div>` + lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
     const banner = (!opts.hosted && !standalone() && !state.installHide && (deferred || isIOS || opts.showInstall)) ? `<div class="sa-banner"><div><b>Install SmartAttend</b><span class="small muted">Works offline from your home screen.</span></div><div class="sa-wrapchips"><button type="button" class="sa-btn sm primary" data-act="install">Install</button><button type="button" class="sa-icon-btn" data-act="installHide" aria-label="Dismiss">${ic('x', 18)}</button></div></div>` : '';
-    return `<div class="sa-view">${banner}${nudgeWanted() ? nudgeHtml(lecs.length > 0) : ''}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
+    return `<div class="sa-view">${banner}${setupWanted() ? setupHtml() : (nudgeWanted() ? nudgeHtml(lecs.length > 0) : '')}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
   }
 
   function monthCells(ym) {
@@ -958,7 +987,7 @@ export function mount(root, storage, opts = {}) {
     let seen = null;
     try { seen = localStorage.getItem(INTRO_KEY); } catch (e) { return; }
     if (seen) return;
-    if (document.querySelector('.sa-nudge')) return;
+    if (document.querySelector('.sa-nudge') || document.querySelector('.sa-setup')) return;
     const f = journeyFigures();
     if (!f.classes) return;
     const mark = () => { try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) {} };

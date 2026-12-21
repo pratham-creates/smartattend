@@ -716,3 +716,17 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-nudge-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
 .sa-nudge-txt b{font-size:15px}
 .sa-nudge .sa-icon-btn{flex:0 0 auto;margin:-4px -4px 0 0}
+
+/* Getting started: the three setup steps, ticked off as they are done. One quiet card, no modal,
+   and it is gone for good the moment a lecture is marked. */
+.sa-setup{margin:0 0 var(--s4);padding:var(--s4);border-radius:var(--r-card);background:var(--surface-2);border:1px solid var(--line)}
+.sa-setup-top{display:flex;align-items:center;gap:var(--s2)}
+.sa-setup-top b{font-size:15px}
+.sa-setup-top .small{margin-right:auto}
+.sa-setup-top .sa-icon-btn{margin:-6px -6px -6px 0}
+.sa-setup-list{list-style:none;margin:var(--s3) 0 0;padding:0;display:grid;gap:6px}
+.sa-setup-row{display:flex;align-items:center;gap:var(--s2);font-size:14px;color:var(--ink-2)}
+.sa-setup-row.is-done{color:var(--ink-3)}
+.sa-setup-tick{flex:0 0 auto;width:18px;height:18px;display:grid;place-items:center;border-radius:999px;border:1.5px solid var(--line-strong);color:var(--accent)}
+.sa-setup-row.is-done .sa-setup-tick{border-color:transparent;background:var(--accent);color:var(--on-accent)}
+.sa-setup-tick svg{width:12px;height:12px}
