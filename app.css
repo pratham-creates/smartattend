@@ -734,3 +734,15 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 /* Sunday's one line: the week's real numbers, quiet, no praise. */
 .sa-week{margin:0 0 var(--s4);padding:12px var(--s4);border-radius:var(--r-inner);background:var(--surface);border:1px solid var(--line);font-size:14px;color:var(--ink-2)}
 .sa-week b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* Tap targets, 21 Dec: every control a thumb has to hit is at least 44px tall.
+   Sizes only; nothing here changes colour, type or the spacing between cards. */
+.sa .sa-filter, .sa [data-act="calView"], .sa [data-act="ttDay"] { min-height: 44px; }
+.sa .sa-intro-not, .sa .sa-tip-ok { min-height: 44px; }
+.sa .sa-tip-ok { min-width: 44px; padding: 0 12px; }
+.sa .sa-btn.sm.ghost, .sa .sa-btn.sm.ghost.sa-del { min-width: 44px; min-height: 44px; }
+.sa button[data-act="sheet"] { min-height: 44px; }
+/* The timetable and filter rows scroll sideways on a phone; keep the flick native on Android
+   Chrome, and stop the page itself from scrolling sideways. */
+.sa .sa-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.sa, body { max-width: 100%; overflow-x: hidden; }
