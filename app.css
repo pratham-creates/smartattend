@@ -709,3 +709,10 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-intro .sa-intro-line { margin: 0 0 16px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
 .sa-intro .sa-intro-go { display: block; width: 100%; height: 46px; border: 1px solid transparent; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-family: var(--f-ui); font-size: 15px; font-weight: 600; cursor: pointer; }
 .sa-intro .sa-intro-not { display: block; width: 100%; margin-top: 10px; padding: 8px 0; border: 0; background: transparent; font-family: var(--f-ui); font-size: 13.5px; font-weight: 500; color: var(--ink-3); cursor: pointer; }
+
+/* First-run nudge: one quiet line on Today for someone with subjects and nothing marked.
+   It disappears for good after either choice, and the intro popup never shows at the same time. */
+.sa-nudge{display:flex;align-items:flex-start;gap:var(--s3);margin:0 0 var(--s4);padding:var(--s4);border-radius:var(--r-card);background:var(--surface-2);border:1px solid var(--line)}
+.sa-nudge-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sa-nudge-txt b{font-size:15px}
+.sa-nudge .sa-icon-btn{flex:0 0 auto;margin:-4px -4px 0 0}

@@ -260,6 +260,26 @@ export function mount(root, storage, opts = {}) {
     await saveRisk(risk);
   }
   /* ---------- views ---------- */
+  // ---- first-run activation nudge ----------------------------------------------------
+  // The numbers say people open Subjects and never mark anything (177 subject views against
+  // 3 marks). His ask, 21 Dec: one nudge, for exactly that person, pointing at marking a
+  // lecture. It shows once, either choice retires it, and it never appears for anyone who
+  // already has a mark. It also stands down whenever the Share Your Journey intro is up, so
+  // the two can never be on screen together.
+  const NUDGE_KEY = 'smartattend.nudge.v1';
+  function nudgeWanted() {
+    try { if (localStorage.getItem(NUDGE_KEY)) return false; } catch (e) { return false; }
+    if (!subjects().length) return false;
+    if (Object.keys(state.records || {}).length) return false;
+    if (document.querySelector('.sa-intro')) return false;
+    return true;
+  }
+  function nudgeHtml(hasToday) {
+    return `<div class="sa-nudge" role="status">
+      <div class="sa-nudge-txt"><b>Mark your first lecture</b><span class="small muted">${hasToday ? 'Tap P or A on any lecture below and the app starts working.' : 'Add your timetable, then tap P or A on a lecture.'}</span></div>
+      <button type="button" class="sa-icon-btn" data-act="nudgeOff" aria-label="Dismiss this">${ic('x', 18)}</button>
+    </div>`;
+  }
   function vToday() {
     const t = overall(); const p = L.pct(t.attended, t.conducted);
     const subs = subjects(); const day = ui.day; const isToday = day === todayFn();
@@ -276,7 +296,7 @@ export function mount(root, storage, opts = {}) {
       ${(() => { const dp = state.days[day]; const planSet = !!(dp && (dp.slots || dp.photo)); return planSet ? '' : `<div class="sa-wrapchips" style="margin-bottom:var(--s4)"><button type="button" class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="dayPhotoStart" data-d="${day}"></label></div>`; })()}
       <div class="sa-rows">${lecs.length ? `<div class="sa-pa" style="padding:var(--s3) 0"><button type="button" class="sa-btn${lecs.every(l => l.status === 'present') ? ' on-present' : ''}" data-act="markAll" data-s="present" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'present')}">${tick}All present</button><button type="button" class="sa-btn${lecs.every(l => l.status === 'absent') ? ' on-absent' : ''}" data-act="markAll" data-s="absent" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'absent')}">${cross}All absent</button></div>` + lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
     const banner = (!opts.hosted && !standalone() && !state.installHide && (deferred || isIOS || opts.showInstall)) ? `<div class="sa-banner"><div><b>Install SmartAttend</b><span class="small muted">Works offline from your home screen.</span></div><div class="sa-wrapchips"><button type="button" class="sa-btn sm primary" data-act="install">Install</button><button type="button" class="sa-icon-btn" data-act="installHide" aria-label="Dismiss">${ic('x', 18)}</button></div></div>` : '';
-    return `<div class="sa-view">${banner}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
+    return `<div class="sa-view">${banner}${nudgeWanted() ? nudgeHtml(lecs.length > 0) : ''}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
   }
 
   function monthCells(ym) {
@@ -771,6 +791,7 @@ export function mount(root, storage, opts = {}) {
           bottom: br.bottom - fr.top + 6,
           left: fr.left - br.left + box.scrollLeft };
         render(); break; }
+      case 'nudgeOff': { try { localStorage.setItem(NUDGE_KEY, '1'); } catch (e) {} render(); break; }
       case 'pickSubj': { const sh = ui.sheet; const p = ui.pick; if (!sh || sh.t !== 'day' || !p) break; const e = p.entry; e.subjectId = el.dataset.id; if (e.code) (state.codeMap = state.codeMap || {})[normCode(e.code)] = e.subjectId; if (sh.err === 'unset' && sh.draft.filter(x => !x.subjectId).length === 0) sh.err = ''; ui.pick = null; save(); render(); break; }
       case 'pickNew': { const sh = ui.sheet; const p = ui.pick; if (!sh || sh.t !== 'day' || !p) break; const e = p.entry; const nm = (e.code || '').trim().replace(/\s+/g, ' '); if (!nm) { ui.pick = null; render(); break; } let sb = subjects().find(x => (x.name || '').trim().toLowerCase() === nm.toLowerCase()); if (!sb) { sb = { id: L.uid(), name: nm, shortName: '', code: '', faculty: '', credits: 0, sem: state.sem }; state.subjects.push(sb); } e.subjectId = sb.id; (state.codeMap = state.codeMap || {})[normCode(e.code)] = sb.id; if (sh.err === 'unset' && sh.draft.filter(x => !x.subjectId).length === 0) sh.err = ''; ui.pick = null; save(); toast('Added ' + sb.name); render(); break; }
       case 'ddCopy': { const e = L.entriesFrom(state, el.dataset.d); if (!e.length) { toast('No lectures on that day to copy'); break; } ui.sheet.draft = e; render(); break; }
@@ -937,6 +958,7 @@ export function mount(root, storage, opts = {}) {
     let seen = null;
     try { seen = localStorage.getItem(INTRO_KEY); } catch (e) { return; }
     if (seen) return;
+    if (document.querySelector('.sa-nudge')) return;
     const f = journeyFigures();
     if (!f.classes) return;
     const mark = () => { try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) {} };
