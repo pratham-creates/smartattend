@@ -116,6 +116,22 @@ export function mount(root, storage, opts = {}) {
   }
 
   const save = () => { try { if (sampleMode) localStorage.setItem(SAMPLE_KEY, JSON.stringify(state)); else storage.save(JSON.stringify(state)); } catch (e) { toast('Could not save in this browser'); } };
+  // ---- analytics: one random id per install ------------------------------------------
+  // His ask, 21 Dec: retention has to be countable per person, and posthog.identify was never
+  // called, so every visitor looked new. The id is made here on the device, random, and kept
+  // with his own data: it survives a reload and travels in the backup file. It carries no email,
+  // no name and nothing that points at a person, and clearing site data just means a new one.
+  (function identifyInstall() {
+    try {
+      let id = state.installId;
+      if (!id) {
+        id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+        state.installId = id;
+        save();
+      }
+      if (window.posthog && typeof window.posthog.identify === 'function') window.posthog.identify(id);
+    } catch (e) { /* analytics never breaks the app */ }
+  })();
   const hideToast = () => { clearTimeout(toast.t); const d = root.querySelector('.sa-toast'); if (!d || d.classList.contains('is-out')) { ui.toast = ''; return; } d.classList.add('is-out'); clearTimeout(toast.o); toast.o = setTimeout(() => { ui.toast = ''; paintToast(); }, 200); };
   const toast = msg => { clearTimeout(toast.t); clearTimeout(toast.o); const live = root.querySelector('.sa-toast'); if (msg === ui.toast && live && !live.classList.contains('is-out')) { toast.t = setTimeout(hideToast, 2600); return; } ui.toast = msg; paintToast(); toast.t = setTimeout(hideToast, 2600); };
   const paintToast = () => { const old = root.querySelector('.sa-toast'); const host = root.querySelector('.sa'); if (!ui.toast || !host) { if (old) old.remove(); return; } if (old && old.dataset.msg === ui.toast && !old.classList.contains('is-out')) return; if (old) old.remove(); const d = document.createElement('div'); d.className = 'sa-toast'; d.setAttribute('role', 'status'); d.dataset.msg = ui.toast; d.textContent = ui.toast; host.appendChild(d); };
