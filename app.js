@@ -303,6 +303,25 @@ export function mount(root, storage, opts = {}) {
       </ul>
     </div>`;
   }
+  // His ask, 21 Dec (second wave): weekend use is lower because nothing calls people back, so on
+  // a Sunday Today carries one line of real numbers for the week that just ended. No praise, no
+  // invented progress: only what he actually marked, and nothing at all if no lecture was held.
+  function weekSummary() {
+    const today = todayFn();
+    if (L.dow(today) !== 6) return null;
+    const start = L.addDays(today, -6);
+    const subs = subjects();
+    const recs = Object.values(state.records || {}).filter(r => r.date >= start && r.date <= today && subs.some(s => s.id === r.subjectId));
+    let att = 0, con = 0;
+    for (const r of recs) { if (r.status === 'present') { att += 1; con += 1; } else if (r.status === 'absent') { con += 1; } }
+    if (!con) return null;
+    return { att, con };
+  }
+  function weekSummaryHtml() {
+    const w = weekSummary();
+    if (!w) return '';
+    return `<div class="sa-week">This week you attended <b>${w.att}</b> of <b>${w.con}</b> lecture${w.con === 1 ? '' : 's'}.</div>`;
+  }
   function nudgeHtml(hasToday) {
     return `<div class="sa-nudge" role="status">
       <div class="sa-nudge-txt"><b>Mark your first lecture</b><span class="small muted">${hasToday ? 'Tap P or A on any lecture below and the app starts working.' : 'Add your timetable, then tap P or A on a lecture.'}</span></div>
@@ -325,7 +344,7 @@ export function mount(root, storage, opts = {}) {
       ${(() => { const dp = state.days[day]; const planSet = !!(dp && (dp.slots || dp.photo)); return planSet ? '' : `<div class="sa-wrapchips" style="margin-bottom:var(--s4)"><button type="button" class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="dayPhotoStart" data-d="${day}"></label></div>`; })()}
       <div class="sa-rows">${lecs.length ? `<div class="sa-pa" style="padding:var(--s3) 0"><button type="button" class="sa-btn${lecs.every(l => l.status === 'present') ? ' on-present' : ''}" data-act="markAll" data-s="present" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'present')}">${tick}All present</button><button type="button" class="sa-btn${lecs.every(l => l.status === 'absent') ? ' on-absent' : ''}" data-act="markAll" data-s="absent" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'absent')}">${cross}All absent</button></div>` + lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
     const banner = (!opts.hosted && !standalone() && !state.installHide && (deferred || isIOS || opts.showInstall)) ? `<div class="sa-banner"><div><b>Install SmartAttend</b><span class="small muted">Works offline from your home screen.</span></div><div class="sa-wrapchips"><button type="button" class="sa-btn sm primary" data-act="install">Install</button><button type="button" class="sa-icon-btn" data-act="installHide" aria-label="Dismiss">${ic('x', 18)}</button></div></div>` : '';
-    return `<div class="sa-view">${banner}${setupWanted() ? setupHtml() : (nudgeWanted() ? nudgeHtml(lecs.length > 0) : '')}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
+    return `<div class="sa-view">${banner}${setupWanted() ? setupHtml() : (nudgeWanted() ? nudgeHtml(lecs.length > 0) : '')}${weekSummaryHtml()}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
   }
 
   function monthCells(ym) {

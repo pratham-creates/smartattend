@@ -730,3 +730,7 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-setup-tick{flex:0 0 auto;width:18px;height:18px;display:grid;place-items:center;border-radius:999px;border:1.5px solid var(--line-strong);color:var(--accent)}
 .sa-setup-row.is-done .sa-setup-tick{border-color:transparent;background:var(--accent);color:var(--on-accent)}
 .sa-setup-tick svg{width:12px;height:12px}
+
+/* Sunday's one line: the week's real numbers, quiet, no praise. */
+.sa-week{margin:0 0 var(--s4);padding:12px var(--s4);border-radius:var(--r-inner);background:var(--surface);border:1px solid var(--line);font-size:14px;color:var(--ink-2)}
+.sa-week b{color:var(--ink);font-variant-numeric:tabular-nums}
