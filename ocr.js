@@ -96,6 +96,9 @@ export function matchSubject(code, subjects, codeMap = {}) {
     const iot = subjects.filter(s => /\biot\b/i.test(String(s.name || '')) || /^iot$/i.test(String(s.shortName || '').trim()));
     if (iot.length === 1) return iot[0].id;
   }
+  // A code the student mapped by hand always wins, and one code maps to at most one subject.
+  { const own = subjects.filter(s => (Array.isArray(s.aliases) ? s.aliases : []).some(a => normCode(a) === n));
+    if (own.length === 1) return own[0].id; }
   const al = ALIAS[n]; if (al) { const hit = subjects.filter(s => normCode(s.code) === al); if (hit.length === 1) return hit[0].id; }
   const sc = subjectCodeFor(code); if (sc) { const hit = subjects.filter(s => normCode(s.code) === sc); if (hit.length === 1) return hit[0].id; }
   const lead = (n.match(/^\d{2,3}/) || [])[0];
@@ -224,6 +227,14 @@ async function getWorker(onProgress) {
     return w;
   })().catch(e => { workerP = null; throw e; });
   return workerP;
+}
+
+// Plain text of a picture, for a subject list or syllabus page.
+export async function readText(file, onProgress) {
+  const canvas = await prepare(file);
+  const w = await getWorker(onProgress);
+  const { data } = await w.recognize(canvas);
+  return data.text;
 }
 
 export async function readPhoto(file, subjects, codeMap, onProgress) {
