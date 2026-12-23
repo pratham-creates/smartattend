@@ -532,6 +532,7 @@ export function openJourney({ state, subjects, today }) {
     setText($('.nj-current'), name);
     renderRows();
     renderSelectors();
+    syncShareReady();
     if (previews) paintPreviews({ motion, colour });
   }
 
@@ -565,14 +566,31 @@ export function openJourney({ state, subjects, today }) {
   const blobKey = () => JSON.stringify([studio.kind, studio.format, studio.style, studio.background || '', studio.accent, customHex(),
     studio.cards[studio.kind], studio.metrics[studio.kind] || '', studio.hidden || [], studio.name, studio.quote,
     studio.subject, studio.badges || [], studio.customAccent || '']);
+  // His fix, 23 Dec: Share and Story stay disabled until a file for the card on screen exists,
+  // so a tap that cannot open a sheet is not possible. A settings change invalidates the key and
+  // disables them again until the new card is ready.
+  function setShareReady(on) {
+    for (const sel of ['[data-command="share"]', '[data-command="story"]']) {
+      const b = $(sel);
+      if (!b) continue;
+      b.disabled = !on;
+      b.setAttribute('aria-disabled', on ? 'false' : 'true');
+    }
+  }
+  // Readiness follows the card on screen only. A file kept for the previous settings is a
+  // different card, so it must not re-enable the buttons: sharing it would post the design the
+  // person just left. The cache holds one card, keyed by everything that changes how it looks.
+  function syncShareReady() { setShareReady(blobCache.has(blobKey())); }
   function warmBlob() {
     const key = blobKey();
-    if (blobCache.has(key)) return;
-    blobFor(studio.kind).then((blob) => {
+    if (blobCache.has(key)) { syncShareReady(); return Promise.resolve(blobCache.get(key)); }
+    setShareReady(false);
+    return blobFor(studio.kind).then((blob) => {
       // keep only the current card: an older render is dead weight on a phone
-      blobCache.clear();
-      blobCache.set(key, blob);
-    }).catch(() => {});
+      if (key === blobKey()) { blobCache.clear(); blobCache.set(key, blob); }
+      syncShareReady();
+      return blob;
+    }).catch(() => { syncShareReady(); return null; });
   }
   function scheduleWarm() {
     clearTimeout(warmTimer);
@@ -592,7 +610,6 @@ export function openJourney({ state, subjects, today }) {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(APP_LINK);
-        toast('App link copied');
         return true;
       }
     } catch (err) { /* fall through to the selection copy */ }
@@ -608,7 +625,7 @@ export function openJourney({ state, subjects, today }) {
       ta.setSelectionRange(0, APP_LINK.length);
       const ok = document.execCommand('copy');
       ta.remove();
-      if (ok) { toast('App link copied'); return true; }
+      if (ok) { return true; }
     } catch (err) { /* fall through to the message */ }
     toast('Copy the link: ' + APP_LINK);
     return false;
@@ -618,14 +635,26 @@ export function openJourney({ state, subjects, today }) {
   // link already on the clipboard, because no web page can hand an image to a named app
   // directly and no share carries our link with it. The clipboard is the part that helps:
   // on Instagram the link sticker becomes a paste suggestion instead of typing.
+  // Where a downloaded image actually lands, per platform. Saying "Photos" sent people to
+  // their gallery to find nothing, which is the dead end in his recordings.
+  function savedLine(linkCopied) {
+    const ua = navigator.userAgent || '';
+    const head = /Android/i.test(ua) ? 'Image saved to Downloads.'
+      : /iPhone|iPad|iPod/i.test(ua) ? 'Image saved. Find it in Files, or in the download sheet.'
+      : 'Image saved to your downloads.';
+    return head + (linkCopied ? ' The app link is copied.' : '');
+  }
   async function shareCard() {
     // Everything before navigator.share is synchronous when the card is warm, so the sheet
     // opens inside the same tap. Nothing is awaited before the share call.
     const key = blobKey();
     const ready = blobCache.get(key) || null;
-    copyAppLink();
-    const file = ready ? new File([ready], `smartattend-${studio.kind}.png`, { type: 'image/png' }) : null;
-    const canShareFiles = !!(navigator.canShare && file && navigator.canShare({ files: [file] }));
+    // The button is disabled until a card exists; this stays as the last guard, and it says
+    // something instead of doing nothing.
+    if (!ready) { warmBlob(); toast('Getting the card ready. Tap again in a second.'); return; }
+    const file = new File([ready], `smartattend-${studio.kind}.png`, { type: 'image/png' });
+    const canShareFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    const copied = copyAppLink();
     if (canShareFiles) {
       try {
         await navigator.share({ files: [file], title: 'Share Your Journey', text: 'Tracked with SmartAttend.' });
@@ -635,18 +664,12 @@ export function openJourney({ state, subjects, today }) {
         if (err && err.name === 'AbortError') return;
       }
     }
-    // Honest fallback: the image is saved and the message says what happened, rather than
-    // a line that sounds like the app is broken.
+    // No sheet: the image is saved and the message says exactly where it went.
     try {
-      const blob = ready || await blobFor(studio.kind);
-      const name = `smartattend-${studio.kind}.png`;
-      if (canShareFiles || !navigator.share) {
-        await saveBlob(blob, name);
-        toast('Image saved. Post it from Photos.');
-        return;
-      }
-      await saveBlob(blob, name);
-      toast('Image saved. Post it from Photos.');
+      await saveBlob(ready, `smartattend-${studio.kind}.png`);
+      let linkCopied = false;
+      try { linkCopied = await copied; } catch (err) { linkCopied = false; }
+      toast(savedLine(linkCopied));
     } catch (err) {
       toast("The card couldn't be prepared.");
     }
@@ -987,5 +1010,9 @@ export function openJourney({ state, subjects, today }) {
 
   refresh();
   select('journey', { scroll: false });
+  // warm the card straight away: the first tap should already have a file to hand over.
+  // It runs after refresh() because warmBlob() reads blobKey/blobCache, which are declared
+  // further down: calling it next to showModal() threw a TDZ error and killed the whole sheet.
+  warmBlob();
   setTimeout(() => dlg.classList.add('is-ready'), 20);
 }
