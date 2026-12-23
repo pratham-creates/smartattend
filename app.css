@@ -374,6 +374,7 @@ dialog.sa-sheet { scrollbar-width: none; } dialog.sa-sheet::-webkit-scrollbar { 
   .sa-today-cols > .sa-tl { display: contents; }
   .sa-today-cols .sa-hero { order: 1; }
   .sa-today-cols .sa-remind { order: 2; }
+  .sa-today-cols .sa-skip { order: 2; }
   .sa-today-cols > .sa-tr { order: 3; }
   .sa-today-cols .sa-tl > .sa-section { order: 4; }
 }
@@ -746,3 +747,41 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
    Chrome, and stop the page itself from scrolling sideways. */
 .sa .sa-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 .sa, body { max-width: 100%; overflow-x: hidden; }
+/* undo in the toast */
+.sa-toast-undo { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; min-height: 44px; margin: -12px -8px -12px var(--s3); padding: 0 8px; cursor: pointer; }
+/* "Can I skip tomorrow?" */
+.sa-skip { margin-top: var(--s4); }
+.sa-skip summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); list-style: none; cursor: pointer; min-height: 44px; }
+.sa-skip summary::-webkit-details-marker { display: none; }
+.sa-skip summary b { display: block; font-size: var(--fs-20); margin-top: var(--s1); }
+.sa-skip summary svg { flex: none; transition: transform 180ms var(--ease); }
+.sa-skip[open] summary svg { transform: rotate(90deg); }
+.sa-skip ul { list-style: none; margin: var(--s3) 0; padding: 0; }
+.sa-skip li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.sa-skip-name { min-width: 0; font-weight: 600; }
+.sa-skip-name small { display: block; font-weight: 400; color: var(--ink-2); }
+.sa-skip .sa-chip { flex: none; }
+/* first launch */
+.sa-welcome { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s3); padding-top: var(--s5); }
+.sa-welcome h2 { font-size: 28px; line-height: 1.15; }
+.sa-welcome > .sa-link { align-self: flex-start; min-height: 44px; }
+.sa-welcome .sa-setup-text { width: 100%; min-height: 160px; padding-top: var(--s3); line-height: 1.6; }
+.sa-found { list-style: none; margin: var(--s2) 0 var(--s4); padding: 0; }
+.sa-found li { padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.sa-found small { display: block; color: var(--ink-2); }
+/* the guide */
+.sa-coach { position: fixed; z-index: 70; left: var(--s4); right: var(--s4); max-width: 440px; margin: 0 auto; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); max-height: 56vh; overflow-y: auto; background: var(--surface); color: inherit; border: 2px solid var(--accent); border-radius: 20px; padding: var(--s3) var(--s4) var(--s4); box-shadow: 0 12px 32px rgba(0,0,0,.22); }
+.sa-coach-top { display: flex; justify-content: space-between; align-items: center; }
+.sa-coach-top .sa-link { min-height: 44px; margin-top: -8px; }
+.sa-coach > b { display: block; font-size: var(--fs-20); }
+.sa-coach p { margin: var(--s1) 0 var(--s3); }
+.sa-coach-btns { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s3); }
+.sa-coach.is-mini { left: auto; border: 0; padding: 0; background: none; box-shadow: none; }
+.sa-coach-target { outline: 3px solid var(--accent); outline-offset: 6px; border-radius: 16px; }
+.sa-coach-btns { position: sticky; bottom: calc(-1 * var(--s4)); background: var(--surface); padding: var(--s2) 0; }
+.sa-coach-two { display: grid; gap: var(--s3); }
+.sa-coach-time { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin: var(--s2) 0 var(--s3); font-size: var(--fs-14); }
+.sa-coach-time .sa-input { width: 140px; }
+.sa-coach-list { list-style: none; margin: var(--s3) 0 0; padding: 0; }
+.sa-coach-list li { display: flex; align-items: center; gap: var(--s3); border-top: 1px solid var(--line); padding: var(--s1) 0; }
+.sa-coach-list b { flex: 1; min-width: 0; }
