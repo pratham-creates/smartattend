@@ -81,7 +81,7 @@ export function mount(root, storage, opts = {}) {
     ui.sheet = null; ui.pick = null; ui.subj = null; ui.confirm = null; ui.fab = false; ui.more = null; ui.marksSubj = 'all'; ui.calc.subj = 'all';
     ui.backupText = false; toast(on ? 'Showing sample data' : clear ? 'Sample data cleared' : 'Showing your real data'); render();
   };
-  const ui = { setup: null, setupText: '', setupMsg: '', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, splash: !opts.noSplash };
+  const ui = { setup: null, setupText: '', setupMsg: '', repCard: 'teacher', repState: 'stack', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings', 'report'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, splash: !opts.noSplash };
   const realPhotos = opts.photos || memPhotos();
   const photos = Object.fromEntries(['get','put','del'].map(key => [key,(...args)=>sampleMode ? Promise.resolve(null) : realPhotos[key](...args)]));
   const pcache = {}; const loadPhoto = d => { if (d in pcache || sampleMode) return; pcache[d] = null; const activeState = state; photos.get(d).then(u => { if (u && state === activeState) { pcache[d] = u; render(); } }).catch(() => {}); };
@@ -685,6 +685,40 @@ export function mount(root, storage, opts = {}) {
     }
     return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}</div>`;
   }
+  // His call, 24 Dec: a report is a card you pick, not a set of switches. Two cards, one page and
+  // three pages. The file is made by the browser's own print-to-PDF from the page in
+  // print-report.html, so nothing new is downloaded and nothing new has to be cached.
+  const REPORTS = [
+    { k: 'summary', title: 'Summary only', pages: 1, tone: 'teal', inside: ['Overall attendance and the target', 'Every subject with its bar', 'Lectures by month'] },
+    { k: 'teacher', title: 'For a teacher', pages: 3, tone: 'ink', inside: ['Summary and every subject', 'Attendance marks by subject', 'Lectures by month'] },
+  ];
+  function vReport() {
+    const t = L.tally(Object.values(state.records || {}));
+    const p = L.pct(t.attended, t.conducted);
+    const pr = REPORTS.find(x => x.k === ui.repCard) || REPORTS[1];
+    const back = `<button class="sa-link" data-act="reportBack">Settings</button>`;
+    if (!t.conducted) return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Report</h2></div>${back}
+      <div class="sa-stack" style="margin-top:16px">${REPORTS.map(x => `<div class="sa-preset off"><div class="sa-row-top"><div class="sa-row-title">${x.title}<div class="sa-row-sub">${x.pages} page${x.pages > 1 ? 's' : ''}</div></div><span class="sa-chip dash">Locked</span></div></div>`).join('')}</div>
+      <p class="sa-note" style="margin-top:16px">None of these can be made yet. Every card needs at least one marked lecture, and you have none.</p>
+      <div style="margin-top:16px"><button class="sa-btn primary block" data-act="tab" data-v="today">Mark a lecture</button></div></div>`;
+    if (ui.repState === 'ready') return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Report ready</h2></div>${back}
+      <p class="small muted" style="margin-top:8px">${pr.title} \u00b7 ${pr.pages} page${pr.pages > 1 ? 's' : ''}.</p>
+      <section class="sa-card" style="margin-top:16px"><div class="sa-filetile"><span class="ico">${ic('note', 22)}</span><div><b style="display:block;overflow-wrap:break-word;font-size:14px">SmartAttend-${pr.k}.pdf</b><span class="small muted">${pr.pages} page${pr.pages > 1 ? 's' : ''} \u00b7 A4</span></div></div>
+        <div class="sa-wrapchips" style="margin-top:16px"><button class="sa-btn primary" data-act="reportPrint">${ic('share', 18)}Print again</button></div>
+        <p class="small muted" style="margin-top:8px">The browser's print sheet makes the file: choose Save as PDF. Android puts it in Downloads. On iPhone, Share then Save to Files.</p></section>
+      <section class="sa-section" style="margin-top:16px"><div class="sa-h"><h2>What went in</h2></div>
+        <div class="sa-rows">${pr.inside.map(x => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${x}</div><span class="sa-chip ok">In</span></div></div>`).join('')}</div></section>
+      <button class="sa-link" style="margin-top:16px" data-act="reportBack">Make another</button></div>`;
+    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Report</h2></div>${back}
+      <p class="small muted" style="margin-top:8px">Pick a card. Each one is a finished report, not a set of switches.</p>
+      <div class="sa-stack" style="margin-top:16px">${REPORTS.map(x => `<button class="sa-preset${x.k === ui.repCard ? ' sel' : ''} ${x.tone}" data-act="reportPick" data-v="${x.k}" aria-pressed="${x.k === ui.repCard}">
+        <div class="sa-row-top"><div class="sa-row-title">${x.title}<div class="sa-row-sub">${x.pages} page${x.pages > 1 ? 's' : ''} \u00b7 A4</div></div>${x.k === ui.repCard ? '<span class="sa-chip ok">Chosen</span>' : '<span class="sa-chip dash">Pick</span>'}</div>
+        ${x.k === ui.repCard ? `<ul class="sa-preset-list">${x.inside.map(i => `<li>${i}</li>`).join('')}</ul>` : ''}
+      </button>`).join('')}</div>
+      <div style="margin-top:16px"><button class="sa-btn primary block" data-act="reportPrint">Make this report</button></div>
+      <p class="small muted" style="margin-top:8px">${p === null ? 'No lectures marked yet.' : L.fmtPct(p) + '% overall this semester.'} The card decides what is printed, nothing else.</p></div>`;
+  }
+
   function vSettings() {
     const sampleSettings = `<section class="sa-card" aria-label="Attendance data" style="margin:16px 0"><div class="sa-form"><div><h3 style="margin-bottom:6px">Attendance data</h3><p class="small muted">Showing ${sampleMode ? 'sample data' : 'your real data'}. Switching keeps both sets of records.</p></div>${seg('sampleSelect', [['real','Real data'],['sample','Sample data']], sampleMode ? 'sample' : 'real', 'pressed', 'full')}${!sampleMode && !readSampleState() ? '<button type="button" class="sa-btn primary" data-act="sampleLoad">Load sample data</button>' : ''}${sampleMode ? '<button type="button" class="sa-btn" data-act="sampleClear">Clear sample data</button>' : ''}</div></section>`;
     const sec = (key, title, hint, inner) => `<details class="sa-collapse" ${ui.sec[key] ? 'open' : ''}><summary data-act="sec" data-v="${key}"><span class="sa-collapse-t"><b>${title}</b><span class="small muted">${hint}</span></span><span class="sa-collapse-chev">${ic('chevR', 18)}</span></summary><div class="sa-collapse-body">${inner}</div></details>`;
@@ -708,6 +742,7 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-field"><label for="restore-file">Restore from a backup file</label><input id="restore-file" class="sa-input" style="padding-top:var(--s3)" type="file" accept="application/json,.json" data-in="restoreFile"></div>
         <div class="sa-field"><label for="restore-text">Or paste backup text</label><textarea id="restore-text" class="sa-input" placeholder="Paste backup JSON here"></textarea></div>
         <button class="sa-btn" data-act="restoreText">Restore from pasted text</button></div>`)}
+      ${sampleMode ? '' : `<div class="sa-card" style="margin:16px 0"><div class="sa-row"><div class="sa-row-title">Report<div class="sa-row-sub">Two cards, one tap each</div></div><div class="sa-presets-mini">${REPORTS.map(x => `<button type="button" class="${x.tone}" data-act="reportOpen" data-v="${x.k}"><b>${x.title}</b><span>${x.pages} page${x.pages > 1 ? 's' : ''}</span></button>`).join('')}</div></div></div>`}
       ${sampleMode ? '' : sec('data', 'Erase data', 'Erase everything on this device', `<div class="sa-wrapchips"><button class="sa-btn danger" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase all data'}</button></div>`)}${sampleSettings}${syncCard()}</div>`;
   }
 
@@ -794,7 +829,7 @@ export function mount(root, storage, opts = {}) {
   /* ---------- shell ---------- */
   const TABS = [['today', 'Today', 'today'], ['timetable', 'Timetable', 'clock'], ['subjects', 'Subjects', 'book'], ['calendar', 'Calendar', 'calendar'], ['tools', 'Plan', 'calc']];
   function theme() { return state.theme === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'paper') : state.theme; }
-  function view() { return { today: vToday, calendar: vCalendar, subjects: vSubjects, timetable: vTimetable, tools: vTools, settings: vSettings }[ui.tab](); }
+  function view() { return { today: vToday, calendar: vCalendar, subjects: vSubjects, timetable: vTimetable, tools: vTools, settings: vSettings, report: vReport }[ui.tab](); }
   // Android paints the status bar and the navigation bar from theme-color, so both are kept on
   // the app's own canvas colour for the theme in use: Canvas in light, night canvas in dark.
   function paintChrome(th) {
@@ -926,6 +961,10 @@ export function mount(root, storage, opts = {}) {
       case 'tipShow': { ui.tipOpen = ui.tipOpen === el.dataset.k ? null : el.dataset.k; render(); break; }
       case 'tipOk': { ui.tipOpen = null; let t = {}; try { t = JSON.parse(localStorage.getItem('smartattend.tips') || '{}'); } catch (_) {} t[v] = 1; try { localStorage.setItem('smartattend.tips', JSON.stringify(t)); } catch (_) {} render(); break; }
       case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; render(); break;
+      case 'reportOpen': ui.tab = 'report'; ui.repCard = REPORTS.some(x => x.k === v) ? v : 'teacher'; ui.repState = 'stack'; ui.subj = null; ui.fab = false; render(); break;
+      case 'reportBack': ui.tab = 'settings'; ui.repState = 'stack'; render(); break;
+      case 'reportPick': ui.repCard = REPORTS.some(x => x.k === v) ? v : ui.repCard; ui.repState = 'stack'; render(); break;
+      case 'reportPrint': exportReport(ui.repCard); break;
       case 'sampleSelect':
         if (a === 'sampleSelect' && v === 'real') { if (sampleMode) switchSample(false); break; }
       case 'sampleLoad': {
@@ -1125,6 +1164,43 @@ export function mount(root, storage, opts = {}) {
     });
     return made;
   }
+  // The report file is made by the browser's own print-to-PDF: the pages are laid out in
+  // print-report.html at A4, the live state is handed in, and the print sheet turns it into a PDF.
+  // The hidden frame keeps the app on screen behind the sheet. If a browser refuses to print a
+  // frame, the same page opens in a tab and prints itself.
+  let reportFrame = null;
+  async function exportReport(kind) {
+    const card = kind === 'summary' ? 'summary' : 'teacher';
+    try { sessionStorage.setItem('sa-print', JSON.stringify({ ...state, today: L.ymd(new Date()) })); }
+    catch (err) { toast('Could not prepare the report'); return; }
+    if (reportFrame) reportFrame.remove();
+    const frame = document.createElement('iframe');
+    reportFrame = frame;
+    frame.setAttribute('aria-hidden', 'true');
+    frame.setAttribute('title', 'Report pages');
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0;visibility:hidden';
+    frame.src = `print-report.html?card=${card}`;
+    document.body.append(frame);
+    const ok = await new Promise(res => {
+      const t0 = Date.now();
+      const tick = () => {
+        const d = frame.contentDocument;
+        if (d && d.documentElement && d.documentElement.dataset.ready === '1') return res(true);
+        if (Date.now() - t0 > 12000) return res(false);
+        setTimeout(tick, 120);
+      };
+      tick();
+    });
+    if (!ok) { frame.remove(); reportFrame = null; toast('The report did not load. Try again.'); return; }
+    try { await frame.contentDocument.fonts.ready; } catch (err) {}
+    await new Promise(r => setTimeout(r, 200));
+    let opened = false;
+    try { frame.contentWindow.focus(); frame.contentWindow.print(); opened = true; } catch (err) { opened = false; }
+    if (!opened) { frame.remove(); reportFrame = null; window.open(`print-report.html?card=${card}&auto=1`, '_blank'); }
+    ui.repState = 'ready';
+    render();
+  }
+
   function startOcr(file, sh) {
     const key = file.name + '|' + file.size + '|' + file.lastModified; if (sh.ocrKey === key && sh.ocr && sh.ocr.state === 'reading') return; sh.ocrKey = key; const run = sh.ocrRun = (sh.ocrRun || 0) + 1;
     sh.ocr = { state: 'reading', pct: 0 }; const atD = sh.d; (sh.od || (sh.od = {}))[atD] = sh.ocr; render();
