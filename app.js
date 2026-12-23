@@ -2,8 +2,10 @@ import { SAMPLE_KEY, makeSample } from './sample-data.js';
 import { openJourney } from './share/editor.js';
 import * as L from './logic.js';
 import { qrcode } from './qr.js';
-import { normCode, readPhoto, classCodeFor } from './ocr.js';
+import { normCode, readPhoto, readText, classCodeFor } from './ocr.js';
 import { SITE_URL } from './config.js';
+import { createSync, COPY as SYNC_COPY } from './share/sync.js';
+import { firebaseAdapter } from './share/sync-firebase.js';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -52,7 +54,16 @@ const memPhotos = () => { const m = new Map(); return { get: async d => m.get(d)
 export function mount(root, storage, opts = {}) {
   root.style.setProperty('--sa-wave-img', `url("data:image/svg+xml;base64,${btoa("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'><path d='M-10 5 Q-5 0 0 5 T10 5 T20 5 T30 5' fill='none' stroke='black' stroke-width='4' stroke-linecap='butt'/></svg>")}")`);
   const todayFn = opts.today ? () => opts.today : () => L.ymd(new Date());
-  function readRealState() { try { const raw = storage.load(); return raw ? L.migrate(JSON.parse(raw)) : L.newUserState(); } catch (e) { return L.newUserState(); } }
+  let unreadable = false;
+  function readRealState() {
+    let raw = null;
+    try { raw = storage.load(); return raw ? L.migrate(JSON.parse(raw)) : L.newUserState(); }
+    catch (e) {
+      // keep the exact bytes: the next save would otherwise destroy them for good
+      if (raw) { unreadable = true; try { localStorage.setItem('smartattend.v1.unreadable.' + Date.now(), raw); } catch (e2) {} }
+      return L.newUserState();
+    }
+  }
   const sampleModeKey = `${SAMPLE_KEY}.active`;
   function readSampleState() { try { const raw = JSON.parse(localStorage.getItem(SAMPLE_KEY) || 'null'); return raw?.sampleData === true ? L.migrate(raw) : null; } catch (e) { return null; } }
   let state = readRealState(), sampleMode = false;
@@ -70,7 +81,7 @@ export function mount(root, storage, opts = {}) {
     ui.sheet = null; ui.pick = null; ui.subj = null; ui.confirm = null; ui.fab = false; ui.more = null; ui.marksSubj = 'all'; ui.calc.subj = 'all';
     ui.backupText = false; toast(on ? 'Showing sample data' : clear ? 'Sample data cleared' : 'Showing your real data'); render();
   };
-  const ui = { tab: opts.tab || 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, splash: !opts.noSplash };
+  const ui = { setup: null, setupText: '', setupMsg: '', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, splash: !opts.noSplash };
   const realPhotos = opts.photos || memPhotos();
   const photos = Object.fromEntries(['get','put','del'].map(key => [key,(...args)=>sampleMode ? Promise.resolve(null) : realPhotos[key](...args)]));
   const pcache = {}; const loadPhoto = d => { if (d in pcache || sampleMode) return; pcache[d] = null; const activeState = state; photos.get(d).then(u => { if (u && state === activeState) { pcache[d] = u; render(); } }).catch(() => {}); };
@@ -132,9 +143,26 @@ export function mount(root, storage, opts = {}) {
       if (window.posthog && typeof window.posthog.identify === 'function') window.posthog.identify(id);
     } catch (e) { /* analytics never breaks the app */ }
   })();
+  // ---- sync across devices -------------------------------------------------------------
+  // Off until a Firebase project is configured. Nothing here touches the network on a build with
+  // no config: the adapter reports "not configured" and the card stays hidden. Free tier only.
+  const syncAdapter = firebaseAdapter();
+  const sync = createSync({
+    adapter: syncAdapter,
+    getState: () => state,
+    applyState: (st) => { const keep = { installId: state.installId, syncRev: state.syncRev, syncBase: state.syncBase }; state = L.migrate({ ...st, ...keep }); save(); render(); },
+    getUpdatedAt: () => Number(state.syncUpdatedAt) || 0,
+    setUpdatedAt: (v) => { state.syncUpdatedAt = v; save(); },
+    getRev: () => Number(state.syncRev) || 0,
+    setRev: (v) => { state.syncRev = v; save(); },
+    getBase: () => state.syncBase || null,
+    setBase: (b) => { state.syncBase = b; save(); },
+    onChange: () => { if (ui && ui.tab === 'settings') render(); },
+    storage: localStorage,
+  });
   const hideToast = () => { clearTimeout(toast.t); const d = root.querySelector('.sa-toast'); if (!d || d.classList.contains('is-out')) { ui.toast = ''; return; } d.classList.add('is-out'); clearTimeout(toast.o); toast.o = setTimeout(() => { ui.toast = ''; paintToast(); }, 200); };
-  const toast = msg => { clearTimeout(toast.t); clearTimeout(toast.o); const live = root.querySelector('.sa-toast'); if (msg === ui.toast && live && !live.classList.contains('is-out')) { toast.t = setTimeout(hideToast, 2600); return; } ui.toast = msg; paintToast(); toast.t = setTimeout(hideToast, 2600); };
-  const paintToast = () => { const old = root.querySelector('.sa-toast'); const host = root.querySelector('.sa'); if (!ui.toast || !host) { if (old) old.remove(); return; } if (old && old.dataset.msg === ui.toast && !old.classList.contains('is-out')) return; if (old) old.remove(); const d = document.createElement('div'); d.className = 'sa-toast'; d.setAttribute('role', 'status'); d.dataset.msg = ui.toast; d.textContent = ui.toast; host.appendChild(d); };
+  const toast = (msg, undo = false) => { toast.undo = undo; if (!undo) ui.undo = null; const hold = undo ? 6000 : 2600; clearTimeout(toast.t); clearTimeout(toast.o); const live = root.querySelector('.sa-toast'); if (msg === ui.toast && live && !live.classList.contains('is-out')) { toast.t = setTimeout(hideToast, hold); return; } if (live) live.remove(); ui.toast = msg; paintToast(); toast.t = setTimeout(hideToast, hold); };
+  const paintToast = () => { const old = root.querySelector('.sa-toast'); const host = root.querySelector('.sa'); if (!ui.toast || !host) { if (old) old.remove(); return; } if (old && old.dataset.msg === ui.toast && !old.classList.contains('is-out')) return; if (old) old.remove(); const d = document.createElement('div'); d.className = 'sa-toast'; d.setAttribute('role', 'status'); d.dataset.msg = ui.toast; d.textContent = ui.toast; if (toast.undo && ui.undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'sa-toast-undo'; b.dataset.act = 'undo'; b.textContent = 'Undo'; d.appendChild(b); } host.appendChild(d); };
   const subjects = () => state.subjects.filter(s => s.sem === state.sem);
   // Subjects feed the Plan tab: one plan row per subject name, matched loosely so a rename does not duplicate.
   const normName = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -159,6 +187,7 @@ export function mount(root, storage, opts = {}) {
   const overall = () => L.tally(L.allRecords(state, subjects()));
   const T = () => state.target / 100;
   const ruleOf = s => (s && s.rule) || state.rule;
+  const dayStart = () => state.dayStart || '13:30';
   const semName = () => (state.semesters.find(s => s.id === state.sem) || {}).name || 'Semester';
 
   /* ---------- small view pieces ---------- */
@@ -190,7 +219,7 @@ export function mount(root, storage, opts = {}) {
   function subjectRow(s) {
     const t = statsOf(s); const p = L.pct(t.attended, t.conducted); const st = standing(t.attended, t.conducted);
     return `<div class="sa-row" style="view-transition-name:subj-${s.id}"><button type="button" class="sa-tap" data-act="openSubj" data-id="${s.id}">
-      <div class="sa-row-top subj"><div class="sa-row-title">${esc(s.name)}<div class="sa-row-sub">${esc(s.code || '')}${s.code ? ' \u00b7 ' : ''}${s.credits} credits${s.faculty ? ' \u00b7 ' + esc(s.faculty) : ''}</div></div><div class="sa-time num">${n1(p)}<span class="sa-pc">%</span><small>${t.attended} of ${t.conducted}</small></div><span class="sa-cue">${ic('chevR', 20)}</span></div>
+      <div class="sa-row-top subj"><div class="sa-row-title">${esc(s.name)}<div class="sa-row-sub">${esc(s.code || '')}${s.code && +s.credits ? ' \u00b7 ' : ''}${+s.credits ? +s.credits + ' credits' : ''}${s.faculty ? ' \u00b7 ' + esc(s.faculty) : ''}</div></div><div class="sa-time num">${n1(p)}<span class="sa-pc">%</span><small>${t.attended} of ${t.conducted}</small></div><span class="sa-cue">${ic('chevR', 20)}</span></div>
       ${wave(p, 'sm', true)}<div>${st.chip}</div></button></div>`;
   }
   const recControls = k => ['present', 'absent', 'cancelled', 'holiday'].map(x => `<button class="sa-btn sm" data-act="mark" data-s="${x}" data-k="${esc(k)}" aria-pressed="${state.records[k] && state.records[k].status === x}" ${state.records[k] && state.records[k].status === x ? 'style="background:var(--accent);color:var(--on-accent);border-color:transparent"' : ''}>${x[0].toUpperCase() + x.slice(1)}</button>`).join('') + `<button class="sa-btn sm ghost" data-act="mark" data-s="clear" data-k="${esc(k)}">Clear</button>`;
@@ -221,6 +250,9 @@ export function mount(root, storage, opts = {}) {
   const RISK_OFFSETS = [0, 2, 6];
   async function riskStore() { try { const c = await caches.open('sa-notify'); const r = await c.match('risk'); return r ? await r.json() : {}; } catch (e) { return {}; } }
   async function saveRisk(st) { try { const c = await caches.open('sa-notify'); await c.put('risk', new Response(JSON.stringify(st), { headers: { 'content-type': 'application/json' } })); } catch (e) {} }
+  /* the 6pm nudge fires once a day at most, and the same marker is read by the service worker */
+  async function unmarkedSentToday() { try { const c = await caches.open('sa-notify'); const r = await c.match('unmarkedSent'); const o = r ? await r.json() : {}; return o.day === todayFn(); } catch (e) { return false; } }
+  async function markUnmarkedSent() { try { const c = await caches.open('sa-notify'); await c.put('unmarkedSent', new Response(JSON.stringify({ day: todayFn() }), { headers: { 'content-type': 'application/json' } })); } catch (e) {} }
   async function planReminders() {
     const day = todayFn();
     const risk = await riskStore();
@@ -238,26 +270,38 @@ export function mount(root, storage, opts = {}) {
     }
     Object.keys(risk).forEach(id => { if (!live.has(id)) delete risk[id]; });
     await saveRisk(risk);
+    /* the 6pm nudge: today's lectures that had started by 6pm and are still unmarked. It is
+       planned here, at any hour, so a student who opens the app in the morning still gets it. */
+    const um = L.unmarkedToday(state, day);
+    const unmarked = um.count ? { day, count: um.count, title: 'Mark today\'s lectures', body: um.count === 1 ? '1 lecture today is still unmarked. Tap to mark it.' : um.count + ' lectures today are still unmarked. Tap to mark them.' } : null;
     /* nothing is queued for the background check while the switch is off */
     if (notifOn()) {
       await setNotifFlag(true);
-      try { const c = await caches.open('sa-notify'); await c.put('pending', new Response(JSON.stringify({ day, items: due }), { headers: { 'content-type': 'application/json' } })); } catch (e) {}
+      try { const c = await caches.open('sa-notify'); await c.put('pending', new Response(JSON.stringify({ day, items: due, unmarked }), { headers: { 'content-type': 'application/json' } })); } catch (e) {}
     } else { await setNotifFlag(false); await clearPending(); }
-    return { day, due, risk };
+    return { day, due, risk, unmarked };
   }
   async function checkReminders() {
     if (sampleMode) return;
     const r = await planReminders();
-    const due = r.due, risk = r.risk;
-    if (!notifOn() || !due.length) return;
+    const due = r.due, risk = r.risk, um = r.unmarked;
+    if (!notifOn()) return;
     if (!document.hidden) return; // never while he is looking at the app
-    if (new Date().getHours() < 10) return; // 10am, his call
-    for (const it of due.slice(0, 2)) {
-      risk[it.id].sent.push(it.off);
-      try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(it.title, { body: it.body, tag: 'sa-' + it.id, data: { url: './?subject=' + it.id, subject: it.id } }); }
-      catch (e) { try { new Notification(it.title, { body: it.body }); } catch (e2) {} }
+    const hour = new Date().getHours();
+    if (hour >= 10 && due.length) { // 10am, his call
+      for (const it of due.slice(0, 2)) {
+        risk[it.id].sent.push(it.off);
+        try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(it.title, { body: it.body, tag: 'sa-' + it.id, data: { url: './?subject=' + it.id, subject: it.id } }); }
+        catch (e) { try { new Notification(it.title, { body: it.body }); } catch (e2) {} }
+      }
+      await saveRisk(risk);
     }
-    await saveRisk(risk);
+    /* 6pm, his ask 23 Dec: today had lectures and some are still unmarked */
+    if (hour >= L.UNMARKED_FROM && um && um.count > 0 && !(await unmarkedSentToday())) {
+      await markUnmarkedSent();
+      try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(um.title, { body: um.body, tag: 'sa-unmarked', data: { url: './' } }); }
+      catch (e) { try { new Notification(um.title, { body: um.body }); } catch (e2) {} }
+    }
   }
   /* ---------- views ---------- */
   // ---- first-run activation nudge ----------------------------------------------------
@@ -328,6 +372,88 @@ export function mount(root, storage, opts = {}) {
       <button type="button" class="sa-icon-btn" data-act="nudgeOff" aria-label="Dismiss this">${ic('x', 18)}</button>
     </div>`;
   }
+  function skipCard() {
+    const subs = subjects(); const today = todayFn(); let d = null, lecs = [];
+    for (let i = 1; i <= 7 && !d; i++) { const x = L.addDays(today, i); const open = L.lecturesOn(state, x).filter(l => !l.status && subs.some(s => s.id === l.subjectId)); if (open.length) { d = x; lecs = open; } }
+    if (!d) return '';
+    const r = L.skipImpact(L.allRecords(state, subs), lecs, state.target);
+    const known = r.subjects.filter(x => x.verdict !== 'nodata');
+    if (!known.length) return '';
+    const bad = known.filter(x => x.verdict !== 'safe');
+    const when = d === L.addDays(today, 1) ? 'tomorrow' : DAYS_LONG[L.dow(d)];
+    const answer = bad.length ? (bad.length === 1 ? `Not ${esc(filterName(subj(bad[0].subjectId)))}.` : `Not all of it. ${bad.length} subjects say no.`) : known.length < r.subjects.length ? 'Probably, but some subjects have no marks yet.' : 'Yes. Every subject survives.';
+    const tone = bad.length ? 'bad' : known.length < r.subjects.length ? 'warn' : 'ok';
+    const word = { safe: 'Safe', drops: 'Drops under ' + state.target + '%', under: 'Already under', nodata: 'No marks yet' };
+    const cls = { safe: 'ok', drops: 'bad', under: 'bad', nodata: 'dash' };
+    const rows = r.subjects.map(x => `<li><span class="sa-skip-name">${esc(subjName(x.subjectId))}${x.n > 1 ? ` \u00d7 ${x.n}` : ''}<small class="tab-num">${x.now === null ? '' : `${n1(x.now)}% \u2192 ${n1(x.after)}%`}</small></span><span class="sa-chip ${cls[x.verdict]}">${word[x.verdict]}</span></li>`).join('');
+    return `<details class="sa-card sa-skip" ${ui.skipOpen ? 'open' : ''}><summary data-act="skipOpen"><span><span class="micro">Can I skip ${when}?</span><b class="sa-skip-${tone}">${answer}</b></span>${ic('chevR', 18)}</summary>
+      <ul>${rows}</ul><p class="small muted tab-num">Overall ${n1(r.overall.now)}% \u2192 ${n1(r.overall.after)}% if you miss all ${r.total}. Based on what you have marked so far.</p></details>`;
+  }
+  /* ---------- first launch: whose subjects? ---------- */
+  const needsSetup = () => !!state.needsSetup && !sampleMode;
+  function foundHtml() {
+    const list = L.parseSubjects(ui.setupText);
+    return `<div id="setup-found" aria-live="polite">${list.length ? `<p class="small muted">${list.length} subject${list.length === 1 ? '' : 's'} found. Wrong one? Fix its line above.</p><ul class="sa-found">${list.map(x => `<li><b>${esc(x.name)}</b><small>${[x.code, x.credits ? x.credits + ' credits' : ''].filter(Boolean).map(esc).join(' \u00b7 ')}</small></li>`).join('')}</ul>` : ''}<button type="button" class="sa-btn primary block" data-act="setupAdd" data-ph-event="setup_own" ${list.length ? '' : 'disabled'}>${list.length ? `Add ${list.length} subject${list.length === 1 ? '' : 's'}` : 'Add subjects'}</button></div>`;
+  }
+  function vSetup() {
+    if (ui.setup !== 'add') return `<div class="sa-view sa-welcome"><p class="micro">Quick question</p><h2>Are you in MSc IT, Semester 4?</h2><p class="muted">SDJ International College, Integrated MSc IT. If yes, your seven subjects are ready.</p>
+      <button type="button" class="sa-btn primary block" data-act="setupSem4" data-ph-event="setup_sem4">Yes, add my 7 subjects</button>
+      <button type="button" class="sa-btn block" data-act="setupOwn">No, I'll add my own</button>
+      <button type="button" class="sa-link" data-act="setupRestore">I have a backup from another phone</button></div>`;
+    return `<div class="sa-view sa-welcome"><button type="button" class="sa-link" data-act="setupBack">${ic('chevL', 18)} Back</button><h2>Add your subjects</h2><p class="muted">One per line. Paste the list from your class group, or read it from a photo.</p>
+      <label class="sa-btn block">${ic('image', 18)}Read from a photo<input class="sa-file" type="file" accept="image/*" data-in="subjectPhoto"></label>
+      ${ui.setupMsg ? `<p class="small muted" role="status">${esc(ui.setupMsg)}</p>` : ''}
+      <label class="sa-label" for="setup-text">Subjects</label>
+      <textarea id="setup-text" class="sa-input sa-setup-text" data-in="setupText" rows="7" placeholder="Data Structures&#10;Operating Systems (4)&#10;303 Maths">${esc(ui.setupText)}</textarea>
+      ${foundHtml()}</div>`;
+  }
+  function finishSetup() {
+    delete state.needsSetup; state.gpa.seedSubjects = 1;
+    subjects().forEach(s => { if (!gpaRowFor(s.name)) state.gpa.courses.push({ ...planRowFor(s.name), credits: s.credits || '' }); });
+    state.tour = 'day'; ui.setup = null; ui.setupText = ''; ui.setupMsg = ''; ui.tab = 'today'; ui.day = todayFn(); save(); render(); window.scrollTo(0, 0);
+  }
+
+  /* ---------- the guide: each step moves on when the student does the real thing ---------- */
+  const todaysLecs = () => L.lecturesOn(state, todayFn()).filter(l => subjects().some(s => s.id === l.subjectId));
+  function tourStep() {
+    if (!state.tour || needsSetup() || sampleMode || !subjects().length) return null;
+    const marked = todaysLecs().some(l => l.status === 'present' || l.status === 'absent');
+    if (state.tour === 'mark' && !todaysLecs().length) return 'day';
+    if (state.tour === 'mark' && marked) return 'number';
+    return state.tour;
+  }
+  function coachHtml() {
+    const step = tourStep(); if (!step) return '';
+    if (ui.sheet || ui.tab !== 'today' || ui.day !== todayFn()) return step === 'more' ? '' : `<div class="sa-coach is-mini"><button type="button" class="sa-btn sm primary" data-act="tourBack">Back to the guide</button></div>`;
+    const n = { day: 1, mark: 2, number: 3, more: 4 }[step];
+    const top = `<div class="sa-coach-top"><span class="micro">Step ${n} of 4</span><button type="button" class="sa-link" data-act="tourEnd" data-ph-event="tour_skip">Skip guide</button></div>`;
+    let body = '';
+    if (step === 'day') {
+      const lecs = todaysLecs();
+      if (!ui.tourPick) body = `<b>Add today's classes.</b><p class="small muted">From a picture of your timetable, or tap them yourself.</p>
+        <div class="sa-coach-two"><label class="sa-btn teal">${ic('image', 18)}Add picture<input class="sa-file" type="file" accept="image/*" data-in="dayPhotoStart" data-d="${todayFn()}"></label>
+        <button type="button" class="sa-btn" data-act="tourPick" data-v="1">Select subjects in order</button></div>`;
+      else body = `<b>Tap subjects in order.</b>
+        <div class="sa-coach-time"><label for="tour-start">First class starts</label><input id="tour-start" class="sa-input" type="time" value="${esc(dayStart())}" data-in="tourStart"></div>
+        <div class="sa-wrapchips">${subjects().map(s => `<button type="button" class="sa-btn sm" data-act="tourAdd" data-id="${s.id}">${esc(pickName(s))}</button>`).join('')}</div>
+        ${lecs.length ? `<ol class="sa-coach-list">${lecs.map(l => `<li><span class="tab-num">${t12(l.start)}</span><b>${esc(pickName(subj(l.subjectId)))}</b><button type="button" class="sa-icon-btn" data-act="tourRemove" data-k="${esc(l.key)}" aria-label="Remove ${esc(subjName(l.subjectId))}">${ic('x', 16)}</button></li>`).join('')}</ol>` : ''}
+        <div class="sa-coach-btns"><button type="button" class="sa-link" data-act="tourPick" data-v="">Back</button>${lecs.length ? `<button type="button" class="sa-btn primary sm" data-act="tourNext" data-v="mark">Done, ${lecs.length} added</button>` : ''}</div>`;
+    }
+    if (step === 'mark') body = `<b>Now mark one.</b><p class="small muted">Tap Present or Absent on any lecture. Tap it again to undo.</p>`;
+    if (step === 'number') body = `<b>That's your number.</b><p class="small muted">"Safe to skip" is how many classes you can miss. Below ${state.target}%, it tells you how many to attend instead.</p><button type="button" class="sa-btn primary sm" data-act="tourNext" data-v="more">Next</button>`;
+    if (step === 'more') body = `<b>You know the main thing.</b><p class="small muted">Tomorrow: open the app and mark. Timetable plans any day, or reads it from a photo. Plan answers "what if I miss three?"</p><button type="button" class="sa-btn primary sm" data-act="tourEnd" data-ph-event="tour_done">Start using it</button>`;
+    return `<div class="sa-coach" role="region" aria-label="Guide">${top}${body}</div>`;
+  }
+  function placeCoach() {
+    const step = tourStep(); const coach = root.querySelector('.sa-coach');
+    root.querySelectorAll('.sa-coach-target').forEach(el => el.classList.remove('sa-coach-target'));
+    const main = root.querySelector('.sa-main'); if (main) main.style.paddingBottom = coach ? (coach.offsetHeight + 120) + 'px' : '';
+    if (!coach || coach.classList.contains('is-mini')) { ui.coachAt = null; return; }
+    const el = root.querySelector({ mark: '.sa-tr .sa-row[data-key] .sa-pa', number: '.sa-hero', more: '.sa-nav' }[step] || '.none');
+    if (el) el.classList.add('sa-coach-target');
+    if (el && step !== 'more' && ui.coachAt !== step) { const r = el.getBoundingClientRect(); const room = window.innerHeight - coach.offsetHeight - 110; window.scrollBy(0, r.top - Math.max(16, (room - r.height) / 2)); }
+    ui.coachAt = step;
+  }
   function vToday() {
     const t = overall(); const p = L.pct(t.attended, t.conducted);
     const subs = subjects(); const day = ui.day; const isToday = day === todayFn();
@@ -344,7 +470,7 @@ export function mount(root, storage, opts = {}) {
       ${(() => { const dp = state.days[day]; const planSet = !!(dp && (dp.slots || dp.photo)); return planSet ? '' : `<div class="sa-wrapchips" style="margin-bottom:var(--s4)"><button type="button" class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="dayPhotoStart" data-d="${day}"></label></div>`; })()}
       <div class="sa-rows">${lecs.length ? `<div class="sa-pa" style="padding:var(--s3) 0"><button type="button" class="sa-btn${lecs.every(l => l.status === 'present') ? ' on-present' : ''}" data-act="markAll" data-s="present" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'present')}">${tick}All present</button><button type="button" class="sa-btn${lecs.every(l => l.status === 'absent') ? ' on-absent' : ''}" data-act="markAll" data-s="absent" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'absent')}">${cross}All absent</button></div>` + lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
     const banner = (!opts.hosted && !standalone() && !state.installHide && (deferred || isIOS || opts.showInstall)) ? `<div class="sa-banner"><div><b>Install SmartAttend</b><span class="small muted">Works offline from your home screen.</span></div><div class="sa-wrapchips"><button type="button" class="sa-btn sm primary" data-act="install">Install</button><button type="button" class="sa-icon-btn" data-act="installHide" aria-label="Dismiss">${ic('x', 18)}</button></div></div>` : '';
-    return `<div class="sa-view">${banner}${setupWanted() ? setupHtml() : (nudgeWanted() ? nudgeHtml(lecs.length > 0) : '')}${weekSummaryHtml()}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
+    return `<div class="sa-view">${banner}${tourStep() ? '' : setupWanted() ? setupHtml() : (nudgeWanted() ? nudgeHtml(lecs.length > 0) : '')}${weekSummaryHtml()}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div><div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}${isToday ? skipCard() : ''}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
   }
 
   function monthCells(ym) {
@@ -389,7 +515,7 @@ export function mount(root, storage, opts = {}) {
   function vSubjects() {
     if (ui.subj) return vSubjectDetail();
     const subs = subjects();
-    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><button class="sa-btn primary sm" data-act="sheet" data-t="subject">${ic('plus', 18)}Add subject</button></div>
+    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><div class="sa-wrapchips"><label class="sa-btn sm">${ic('image', 18)}Read from a photo<input class="sa-file" type="file" accept="image/*" data-in="subjPhoto"></label><button class="sa-btn primary sm" data-act="sheet" data-t="subject">${ic('plus', 18)}Add subject</button></div></div>
       <p class="small muted" style="margin-bottom:var(--s4)">${esc(semName())} \u00b7 ${subs.length} subjects \u00b7 ${subs.reduce((a, s) => a + (+s.credits || 0), 0)} credits</p>
       ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}${subs.length ? journeyEntry('sa-journey-entry-caption') : ''}</div>`;
   }
@@ -399,7 +525,7 @@ export function mount(root, storage, opts = {}) {
     const recs = Object.entries(state.records).filter(([, r]) => r.subjectId === s.id).sort((a, b) => (b[1].date + (b[1].start || '')).localeCompare(a[1].date + (a[1].start || '')));
     const mk = L.marksFor(ruleOf(s), p);
     return `<div class="sa-view" style="view-transition-name:subj-${s.id}"><button class="sa-link" data-act="closeSubj" style="margin-left:-4px">${ic('chevL', 18)} All subjects</button>
-      <div class="sa-h" style="margin-top:var(--s2)"><div><h2 style="font-size:28px;letter-spacing:-.02em">${esc(s.name)}</h2><p class="small muted">${esc(s.code || '')}${s.code ? ' \u00b7 ' : ''}${s.credits} credits${s.faculty ? ' \u00b7 ' + esc(s.faculty) : ''}</p></div></div>
+      <div class="sa-h" style="margin-top:var(--s2)"><div><h2 style="font-size:28px;letter-spacing:-.02em">${esc(s.name)}</h2><p class="small muted">${esc(s.code || '')}${s.code && +s.credits ? ' \u00b7 ' : ''}${+s.credits ? +s.credits + ' credits' : ''}${s.faculty ? ' \u00b7 ' + esc(s.faculty) : ''}</p></div></div>
       <section class="sa-card sa-hero"><div class="sa-hero-top"><div><div class="micro">Attendance</div><div class="sa-big num">${n1(p)}<small>%</small></div></div><div class="sa-verdict">${st.chip}</div></div>${wave(p, '', true)}
         <div class="sa-facts"><div class="sa-fact"><span class="micro">Conducted</span><b>${t.conducted}</b></div><div class="sa-fact"><span class="micro">Attended</span><b>${t.attended}</b></div><div class="sa-fact"><span class="micro">Missed</span><b>${t.missed}</b></div></div>
         <p class="small muted">${st.text} ${t.cancelled + t.holiday ? `${t.cancelled} cancelled and ${t.holiday} holiday not counted.` : ''} Attendance marks: <b>${mk.marks}</b> of ${ruleOf(s).max}${mk.eligible ? '' : ' (below minimum)'}.</p></section>
@@ -534,15 +660,42 @@ export function mount(root, storage, opts = {}) {
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Plan</h2></div><div style="margin-bottom:var(--s4)">${seg('tools', [['attendance', 'Attendance'], ['marks', 'Marks'], ['gpa', 'GPA']], ui.tools, 'current', 'full')}</div>${body}</div>`;
   }
 
+  // The sync card. Hidden completely until a Firebase project is configured, so a build without
+  // one looks and behaves exactly as it does today. Four states, all of them honest about where
+  // the data is and what happens when the free limit is reached.
+  function syncCard() {
+    const g = sync.get();
+    if (!g.configured) return '';
+    const muted = (t) => `<p class="small muted" style="margin:6px 0 0">${t}</p>`;
+    // Shown in both signed-in states: what signing out does, and the only thing that erases the
+    // account copy. The delete is behind a confirm sheet, because it cannot be undone.
+    const foot = `${muted(SYNC_COPY.offNote)}<div class="sa-wrapchips" style="margin-top:var(--s2)"><button type="button" class="sa-btn danger" data-act="syncDelete">${SYNC_COPY.deleteBtn}</button></div><p class="small muted" style="margin:6px 0 0">${SYNC_COPY.deleteWhat}</p>`;
+    let body;
+    if (!g.user) {
+      body = `${muted(SYNC_COPY.signedOut)}<div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn primary" data-act="syncSignIn">${SYNC_COPY.signIn}</button></div>`;
+    } else if (g.status === 'paused') {
+      const key = { quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere' }[g.reason] || 'pausedOther';
+      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[key]}</p>
+        <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">${(g.reason === 'deleted' || g.reason === 'deletedElsewhere') ? 'Turn sync back on' : 'Try again'}</button><button type="button" class="sa-btn ghost" data-act="syncSignOut">Sign out</button></div>${foot}`;
+    } else {
+      const when = g.lastSyncAt ? new Date(g.lastSyncAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet';
+      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.signedIn}</p>
+        <p class="small muted" style="margin:4px 0 0">${esc(g.user.email || '')} \u00b7 last synced ${when}</p>
+        <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">Sync now</button><button type="button" class="sa-btn ghost" data-act="syncSignOut">Sign out</button></div>${foot}`;
+    }
+    return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}</div>`;
+  }
   function vSettings() {
     const sampleSettings = `<section class="sa-card" aria-label="Attendance data" style="margin:16px 0"><div class="sa-form"><div><h3 style="margin-bottom:6px">Attendance data</h3><p class="small muted">Showing ${sampleMode ? 'sample data' : 'your real data'}. Switching keeps both sets of records.</p></div>${seg('sampleSelect', [['real','Real data'],['sample','Sample data']], sampleMode ? 'sample' : 'real', 'pressed', 'full')}${!sampleMode && !readSampleState() ? '<button type="button" class="sa-btn primary" data-act="sampleLoad">Load sample data</button>' : ''}${sampleMode ? '<button type="button" class="sa-btn" data-act="sampleClear">Clear sample data</button>' : ''}</div></section>`;
     const sec = (key, title, hint, inner) => `<details class="sa-collapse" ${ui.sec[key] ? 'open' : ''}><summary data-act="sec" data-v="${key}"><span class="sa-collapse-t"><b>${title}</b><span class="small muted">${hint}</span></span><span class="sa-collapse-chev">${ic('chevR', 18)}</span></summary><div class="sa-collapse-body">${inner}</div></details>`;
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Settings</h2></div>
       ${installCard()}<div style="height:24px"></div>
+      ${sampleMode || !subjects().length ? '' : `<div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>How to use SmartAttend</b><span class="small muted">A short guide on your own screen.</span></div><button type="button" class="sa-btn sm" data-act="tourReplay">Show guide</button></div><div style="height:16px"></div>`}
       <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Use weekly timetable</b><span class="small muted">${state.useWeekly ? 'On. Every day fills from your weekly timetable. A day you plan yourself still wins.' : 'Off. Days stay empty until you plan them.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${!!state.useWeekly}" aria-label="Use weekly timetable" data-act="tglWeekly"><i></i></button></div><div style="height:16px"></div>
       <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Attendance reminders</b><span class="small muted">${notifOn() ? 'On. If a subject is below ' + state.target + '%, you hear about it on day 1, day 3 and day 7 of being low, then it goes quiet until the number moves again. Android decides when the daily check runs, so it can land late or skip a day.' : 'Off. Turn on and SmartAttend tells you when a subject drops below ' + state.target + '%, on day 1, day 3 and day 7 of it being low, with the number of lectures that fix it.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${notifOn()}" aria-label="Attendance reminders" data-act="tglNotify"><i></i></button></div><div style="height:16px"></div>
       <div class="sa-card"><form class="sa-form" data-form="settings">
         <div class="sa-two">${field('Min attendance %', input('target', state.target, 'type="number" min="40" max="90" inputmode="numeric"'))}${field('Semester ends', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${dmy(state.semEnd) || 'dd/mm/yyyy'}</div>${input('semEnd', state.semEnd, 'type="date" data-in="dmy" aria-label="Semester ends"')}</div>`)}</div>
+        ${field('Classes start at', input('dayStart', dayStart(), 'type="time"'))}
         ${field('Current semester', `<select class="sa-input" name="sem">${state.semesters.map(s => `<option value="${s.id}" ${s.id === state.sem ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`)}
         ${field('Add a semester', input('newSem', '', `placeholder="${esc(nextSemName())}" autocomplete="off"`))}
         ${sec('grades', 'Grading system', 'Grade points and minimum marks', `<div><div class="sa-rows sa-grades"><div class="sa-three sa-thead" style="padding:0 0 var(--s2);border-bottom:1px solid var(--line-strong)"><span class="micro">Grade</span><span class="micro">Points</span><span class="micro">Min marks (%)</span></div>${state.grades.map((g, i) => `<div class="sa-three" style="padding:var(--s1) 0"><input class="sa-input" name="gl${i}" value="${esc(g.label)}" aria-label="Grade"><input class="sa-input" name="gp${i}" value="${g.point}" type="number" step="0.5" inputmode="decimal" aria-label="Grade points"><input class="sa-input" name="gm${i}" value="${g.min}" type="number" inputmode="decimal" aria-label="Minimum percent"></div>`).join('')}</div><p class="small muted" style="margin-top:var(--s2)">Grade, points, minimum percent of total marks.</p>`)}
@@ -554,8 +707,8 @@ export function mount(root, storage, opts = {}) {
         ${ui.backupText ? `<textarea class="sa-input" readonly aria-label="Backup text">${esc(JSON.stringify(state))}</textarea>` : ''}
         <div class="sa-field"><label for="restore-file">Restore from a backup file</label><input id="restore-file" class="sa-input" style="padding-top:var(--s3)" type="file" accept="application/json,.json" data-in="restoreFile"></div>
         <div class="sa-field"><label for="restore-text">Or paste backup text</label><textarea id="restore-text" class="sa-input" placeholder="Paste backup JSON here"></textarea></div>
-        <button class="sa-btn" data-act="restoreText">${ui.confirm === 'restore' ? 'Tap again to replace all data' : 'Restore from pasted text'}</button></div>`)}
-      ${sampleMode ? '' : sec('data', 'Erase data', 'Erase everything on this device', `<div class="sa-wrapchips"><button class="sa-btn danger" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase all data'}</button></div>`)}${sampleSettings}</div>`;
+        <button class="sa-btn" data-act="restoreText">Restore from pasted text</button></div>`)}
+      ${sampleMode ? '' : sec('data', 'Erase data', 'Erase everything on this device', `<div class="sa-wrapchips"><button class="sa-btn danger" data-act="wipe">${ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase all data'}</button></div>`)}${sampleSettings}${syncCard()}</div>`;
   }
 
   /* sheets */
@@ -594,16 +747,16 @@ export function mount(root, storage, opts = {}) {
   function sheetHtml() {
     const sh = ui.sheet; if (!sh) return '';
     const close = '<button type="button" class="sa-btn ghost" data-act="closeSheet">Cancel</button>';
-    if (sh.t === 'confirm') return `<dialog class="sa-sheet sa-confirm" aria-label="Confirm"><div class="grab"></div><h2>${esc(sh.title)}</h2><p class="sa-confirm-msg">${esc(sh.msg)}</p><div class="sa-confirm-btns"><button type="button" class="sa-btn" data-act="confirmNo">Cancel</button><button type="button" class="sa-btn ${sh.act === 'sampleLoad' ? 'primary' : 'dangerfill'}" data-act="confirmYes">${sh.act === 'sampleLoad' ? 'Load sample data' : sh.act === 'sampleClear' ? 'Clear sample data' : 'Delete'}</button></div></dialog>`;
+    if (sh.t === 'confirm') return `<dialog class="sa-sheet sa-confirm" aria-label="Confirm"><div class="grab"></div><h2>${esc(sh.title)}</h2><p class="sa-confirm-msg">${esc(sh.msg)}</p><div class="sa-confirm-btns"><button type="button" class="sa-btn" data-act="confirmNo">Cancel</button><button type="button" class="sa-btn ${sh.act === 'sampleLoad' ? 'primary' : 'dangerfill'}" data-act="confirmYes">${sh.act === 'sampleLoad' ? 'Load sample data' : sh.act === 'sampleClear' ? 'Clear sample data' : sh.act === 'restore' ? 'Replace' : 'Delete'}</button></div></dialog>`;
     let inner = '';
     if (sh.t === 'subject') { const s = sh.id ? subj(sh.id) : { name: '', code: '', faculty: '', credits: 3 };
-      inner = `<h2>${sh.id ? 'Edit subject' : 'Add subject'}</h2><form class="sa-form" data-form="subject" data-id="${sh.id || ''}">${field('Name', input('name', s.name, 'required autocomplete="off"'))}${field('Short name (optional, filters only)', input('shortName', s.shortName === undefined ? (filterName(s) === s.name ? '' : filterName(s)) : s.shortName, 'autocomplete="off"'))}<div class="sa-two">${field('Code', input('code', s.code))}${field('Credits', input('credits', s.credits, 'type="number" min="0" step="0.5" inputmode="decimal"'))}</div>${field('Faculty (optional)', input('faculty', s.faculty))}${field('Semester', `<select class="sa-input" name="sem">${state.semesters.map(x => `<option value="${x.id}" ${x.id === (s.sem || state.sem) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}<div class="sa-pa"><button class="sa-btn primary" type="submit">Save</button>${close}</div></form>`; }
-    if (sh.t === 'slot') { const sl = sh.id ? state.slots.find(x => x.id === sh.id) : { subjectId: subjects()[0] && subjects()[0].id, dow: sh.dow ?? ui.ttDay, start: '09:00', end: '10:00', room: '', faculty: '' };
+      inner = `<h2>${sh.id ? 'Edit subject' : 'Add subject'}</h2><form class="sa-form" data-form="subject" data-id="${sh.id || ''}">${field('Name', input('name', s.name, 'required autocomplete="off"'))}${field('Short name (optional, filters only)', input('shortName', s.shortName === undefined ? (filterName(s) === s.name ? '' : filterName(s)) : s.shortName, 'autocomplete="off"'))}<div class="sa-two">${field('Code', input('code', s.code))}${field('Credits', input('credits', s.credits, 'type="number" min="0" step="0.5" inputmode="decimal"'))}</div>${field('Faculty (optional)', input('faculty', s.faculty))}${sh.id ? `<div class="sa-field"><label>Shortcuts from photos</label><p class="small muted" style="margin:0 0 var(--s2)">Codes written on your timetable that should land on this subject, like LAB-1 or LAB-5. Any number, or none.</p><div class="sa-wrapchips">${L.aliasesOf(s).map(a => `<button type="button" class="sa-chip" data-act="delAlias" data-id="${s.id}" data-v="${esc(a)}" aria-label="Remove shortcut ${esc(a)}">${esc(a)} \u00d7</button>`).join('') || '<span class="small muted">None yet.</span>'}</div>${input('newAlias', '', 'autocomplete="off" placeholder="Add a code, like LAB-3" aria-label="Add a shortcut code"')}</div>` : ''}${field('Semester', `<select class="sa-input" name="sem">${state.semesters.map(x => `<option value="${x.id}" ${x.id === (s.sem || state.sem) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`)}<div class="sa-pa"><button class="sa-btn primary" type="submit">Save</button>${close}</div></form>`; }
+    if (sh.t === 'slot') { const sl = sh.id ? state.slots.find(x => x.id === sh.id) : { subjectId: subjects()[0] && subjects()[0].id, dow: sh.dow ?? ui.ttDay, ...L.nextTimes([], L.DEFAULT_LEN, dayStart()), room: '', faculty: '' };
       inner = `<h2>${sh.id ? 'Edit lecture' : 'Add repeating lecture'}</h2><form class="sa-form" data-form="slot" data-id="${sh.id || ''}">${field('Subject', `<select class="sa-input" name="subjectId">${subjectOptions(sl.subjectId)}</select>`)}${field('Day', `<select class="sa-input" name="dow">${DAYS_LONG.map((d, i) => `<option value="${i}" ${sl.dow === i ? 'selected' : ''}>${d}</option>`).join('')}</select>`)}<div class="sa-two">${field('Starts', input('start', sl.start, 'type="time" required'))}${field('Ends', input('end', sl.end, 'type="time" required'))}</div><div class="sa-two">${field('Room (optional)', input('room', sl.room))}${field('Faculty (optional)', input('faculty', sl.faculty))}</div><p class="small muted">Applies from today. Earlier attendance stays as marked.</p><div class="sa-pa"><button class="sa-btn primary" type="submit">Save</button>${close}</div></form>`; }
     if (sh.t === 'dup') { const sl = state.slots.find(x => x.id === sh.id);
       inner = `<h2>Duplicate to other days</h2><form class="sa-form" data-form="dup" data-id="${sh.id}"><p class="muted">${esc(subjName(sl.subjectId))}, ${t12(sl.start)} to ${t12(sl.end)}</p><div class="sa-wrapchips">${DAYS.map((d, i) => `<label class="sa-check"><input type="checkbox" name="d${i}" ${i === sl.dow ? 'disabled' : ''}>${d}</label>`).join('')}</div><div class="sa-pa"><button class="sa-btn primary" type="submit">Duplicate</button>${close}</div></form>`; }
     if (sh.t === 'extra') { const first = sh.sid || (subjects()[0] || {}).id; const d = sh.d || todayFn();
-      inner = `<h2>Add a lecture record</h2><form class="sa-form" data-form="extra">${field('Subject', `<select class="sa-input" name="subjectId">${subjectOptions(first)}</select>`)}${field('Date', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${dmy(d)}</div>${input('date', d, 'type="date" required data-in="dmy" aria-label="Date"')}</div>`)}<div class="sa-two">${field('Starts', input('start', '09:00', 'type="time"'))}${field('Ends', input('end', '10:00', 'type="time"'))}</div>${field('Status', `<select class="sa-input" name="status"><option value="present">Present</option><option value="absent">Absent</option><option value="cancelled">Cancelled</option><option value="holiday">Holiday</option></select>`)}<div class="sa-pa"><button class="sa-btn primary" type="submit">Add</button>${close}</div></form>`; }
+      inner = `<h2>Add a lecture record</h2><form class="sa-form" data-form="extra">${field('Subject', `<select class="sa-input" name="subjectId">${subjectOptions(first)}</select>`)}${field('Date', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${dmy(d)}</div>${input('date', d, 'type="date" required data-in="dmy" aria-label="Date"')}</div>`)}<div class="sa-two">${field('Starts', input('start', dayStart(), 'type="time"'))}${field('Ends', input('end', L.nextTimes([], L.DEFAULT_LEN, dayStart()).end, 'type="time"'))}</div>${field('Status', `<select class="sa-input" name="status"><option value="present">Present</option><option value="absent">Absent</option><option value="cancelled">Cancelled</option><option value="holiday">Holiday</option></select>`)}<div class="sa-pa"><button class="sa-btn primary" type="submit">Add</button>${close}</div></form>`; }
     if (sh.t === 'holiday') { inner = `<h2>Mark a holiday</h2><form class="sa-form" data-form="holiday"><p class="muted">Every scheduled lecture on that date becomes a holiday and stops counting.</p>${field('Date', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${dmy(todayFn())}</div>${input('date', todayFn(), 'type="date" required data-in="dmy" aria-label="Date"')}</div>`)}<div class="sa-pa"><button class="sa-btn primary" type="submit">Mark holiday</button>${close}</div></form>`; }
     if (sh.t === 'rule') { const s = sh.sid ? subj(sh.sid) : null; const r = s ? ruleOf(s) : state.rule;
       inner = `<h2>${s ? 'Marks rule for ' + esc(s.name) : 'Attendance to marks rule'}</h2><form class="sa-form" data-form="rule" data-sid="${s ? s.id : ''}"><div class="sa-two">${field('Max marks', input('max', r.max, 'type="number" step="0.5" inputmode="decimal"'))}${field('Minimum %', input('minElig', r.minElig, 'type="number" inputmode="decimal"'))}</div><div class="sa-label">Slabs: from % and marks</div>${L.sortedSlabs(r).concat([{ from: '', marks: '' }, { from: '', marks: '' }]).map((x, i) => `<div class="sa-two">${input('from' + i, x.from, 'type="number" inputmode="decimal" placeholder="From %" aria-label="From percent"')}${input('marks' + i, x.marks, 'type="number" step="0.5" inputmode="decimal" placeholder="Marks" aria-label="Marks"')}</div>`).join('')}<p class="small muted">Leave a row empty to remove it.</p>${s ? `<label class="sa-check"><input type="checkbox" name="useDefault" ${!s.rule ? 'checked' : ''}>Use default rule</label>` : ''}<div class="sa-pa"><button class="sa-btn primary" type="submit">Save rule</button>${close}</div></form>`; }
@@ -628,6 +781,13 @@ export function mount(root, storage, opts = {}) {
         ${draftBits}
         ${errBits}
         ${saveBits}${had ? `<button type="button" class="sa-link" data-act="ddReset">${state.useWeekly ? 'Go back to the weekly timetable for this date' : 'Remove the plan for this date'}</button>` : ''}</form>`; }
+    if (sh.t === 'subjPhoto') {
+      const list = sh.list || [];
+      inner = `<h2>Subjects in that photo</h2><p class="small muted">Read on this phone. Photos can get letters wrong, so check the lines before adding.</p>
+        <ul class="sa-found">${list.map(x => `<li><b>${esc(x.name)}</b><small>${[x.code, x.credits ? x.credits + ' credits' : ''].filter(Boolean).map(esc).join(' \u00b7 ')}</small></li>`).join('')}</ul>
+        ${sh.msg ? `<p class="small muted" role="status">${esc(sh.msg)}</p>` : ''}
+        <div class="sa-pa"><button type="button" class="sa-btn primary" data-act="subjPhotoAdd">Add ${list.length} subject${list.length === 1 ? '' : 's'}</button>${close}</div>`;
+    }
     return `<dialog class="sa-sheet" aria-label="Form" tabindex="-1"><div class="grab"></div>${inner}</dialog>`;
   }
 
@@ -647,10 +807,10 @@ export function mount(root, storage, opts = {}) {
   function tagAnalytics(host) { for (const [sel, name] of PH_TAGS) host.querySelectorAll(sel).forEach(el => { const n = name(el); if (n) el.setAttribute('data-ph-event', n); }); }
   function render() {
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
-    const fab = ui.tab === 'settings' ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
-    const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell"><nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>
-      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button><button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button></div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}</div></div>`;
-    const sig = [ui.tab, ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0].join('|');
+    const fab = ui.tab === 'settings' || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
+    const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
+      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}</div></div>`;
+    const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0].join('|');
     let morphed = false;
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
       morphed = true;
@@ -664,7 +824,7 @@ export function mount(root, storage, opts = {}) {
     if (spEl) { const dropSplash = () => { if (spEl.isConnected) spEl.remove(); }; spEl.addEventListener('animationend', dropSplash, { once: true }); setTimeout(dropSplash, 2400); }
     if (!morphed) root.style.setProperty('--wphase', ((document.timeline.currentTime / 1000) % 1.6).toFixed(3) + 's');
     window.scrollTo(0, ui.tab !== lastTab ? 0 : keepScroll); lastTab = ui.tab;
-    placePills(); if (ui.toast) paintToast();
+    placePills(); placeCoach(); if (ui.toast) paintToast();
     const dlg = root.querySelector('dialog.sa-sheet');
     document.documentElement.classList.toggle('sa-locked', !!dlg);
     if (dlg && !morphed) enableSheetDrag(dlg);
@@ -779,6 +939,20 @@ export function mount(root, storage, opts = {}) {
       case 'shareOpen': openJourney({ state, subjects: subjects(), today: todayFn() }); break;
       case 'tglWeekly': state.useWeekly = !state.useWeekly; done(); break;
       case 'sec': e.preventDefault(); ui.sec[v] = !ui.sec[v]; render(); break;
+      case 'setupSem4': if (!state.needsSetup) break; L.addSem4(state); state.profile = 'mscit4'; finishSetup(); break;
+      case 'setupOwn': ui.setup = 'add'; render(); window.scrollTo(0, 0); break;
+      case 'setupBack': ui.setup = null; ui.setupMsg = ''; render(); break;
+      case 'setupRestore': delete state.needsSetup; ui.tab = 'settings'; ui.sec.backup = true; save(); render(); setTimeout(() => { const h = root.querySelector('#restore-file'); if (h) h.scrollIntoView({ block: 'center' }); }, 50); break;
+      case 'setupAdd': { if (!state.needsSetup) break; const list = L.parseSubjects(ui.setupText); if (!list.length) break; state.profile = 'other'; list.forEach(x => state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code, faculty: '', credits: x.credits, sem: state.sem })); finishSetup(); break; }
+      case 'tourAdd': { const d = todayFn(); const rows = todaysLecs().map(l => ({ id: l.slotId || undefined, subjectId: l.subjectId, start: l.start, end: l.end, room: l.room })); if (rows.length >= 10) break; rows.push({ subjectId: el.dataset.id, ...L.nextTimes(rows, L.DEFAULT_LEN, dayStart()) }); L.setDayPlan(state, d, rows); done(); break; }
+      case 'tourPick': ui.tourPick = v === '1'; render(); break;
+      case 'tourRemove': { const d = todayFn(); const rows = []; todaysLecs().filter(l => l.key !== el.dataset.k).forEach(l => rows.push({ id: l.slotId, subjectId: l.subjectId, room: l.room, ...L.nextTimes(rows, L.DEFAULT_LEN, dayStart()) })); delete state.records[el.dataset.k]; if (rows.length) L.setDayPlan(state, d, rows); else L.clearDayPlan(state, d); done(); break; }
+      case 'tourNext': state.tour = v; done(); break;
+      case 'tourBack': ui.sheet = null; ui.tab = 'today'; ui.day = todayFn(); ui.coachAt = null; render(); break;
+      case 'tourEnd': state.tour = ''; try { localStorage.setItem(NUDGE_KEY, '1'); } catch (e) {} done(); break;
+      case 'tourReplay': state.tour = todaysLecs().length ? 'mark' : 'day'; ui.tab = 'today'; ui.day = todayFn(); ui.coachAt = null; done(); break;
+      case 'skipOpen': e.preventDefault(); ui.skipOpen = !ui.skipOpen; render(); break;
+      case 'undo': { if (!ui.undo) break; for (const [k, r] of ui.undo) { if (r) state.records[k] = r; else delete state.records[k]; } ui.undo = null; hideToast(); done(); break; }
       case 'theme': {
         state.theme = theme() === 'night' ? 'paper' : 'night'; save();
         const app = root.querySelector('.sa');
@@ -789,8 +963,8 @@ export function mount(root, storage, opts = {}) {
         break;
       }
       case 'fab': setFab(!ui.fab); break;
-      case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; done(); break; }
-      case 'markAll': { const d = el.dataset.d, s = el.dataset.s; const ls = L.lecturesOn(state, d).filter(l => subjects().some(x => x.id === l.subjectId)); ls.forEach(l => L.setStatus(state, l, s)); ui.more = null; toast(ls.length ? `${ls.length} lecture${ls.length > 1 ? 's' : ''} marked ${s}` : 'Nothing to mark'); done(); break; }
+      case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; const before = [[l.key, state.records[l.key] ? { ...state.records[l.key] } : null]]; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; ui.undo = before; const nw = state.records[l.key]; toast(nw ? 'Marked ' + nw.status : 'Mark cleared', true); done(); break; }
+      case 'markAll': { const d = el.dataset.d, s = el.dataset.s; const ls = L.lecturesOn(state, d).filter(l => subjects().some(x => x.id === l.subjectId)); const before = ls.map(l => [l.key, state.records[l.key] ? { ...state.records[l.key] } : null]); ls.forEach(l => L.setStatus(state, l, s)); ui.more = null; ui.undo = ls.length ? before : null; toast(ls.length ? `${ls.length} lecture${ls.length > 1 ? 's' : ''} marked ${s}` : 'Nothing to mark', ls.length > 0); done(); break; }
       case 'more': ui.more = ui.more === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'dayStep': ui.day = v === '0' ? todayFn() : L.addDays(ui.day, +v); render(); break;
       case 'month': { const [y, m] = ui.calMonth.split('-').map(Number); const d = new Date(y, m - 1 + +v, 1); ui.calMonth = `${d.getFullYear()}-${L.pad(d.getMonth() + 1)}`; ui.calSel = `${ui.calMonth}-01`; render(); break; }
@@ -805,11 +979,11 @@ export function mount(root, storage, opts = {}) {
       case 'tglNotify': { if (notifOn()) { localStorage.setItem('smartattend.notify', 'off'); setNotifFlag(false); clearPending(); stopChecks(); toast('Reminders off'); done(); } else { askNotify(); } break; }
       case 'closeSubj': ui.subj = null; ui.confirm = null; rerender(); break;
       case 'delSubj': { const sb = subj(el.dataset.id); ui.sheet = { t: 'confirm', title: 'Delete this subject?', msg: (sb ? sb.name : 'This subject') + ' and all of its lectures and attendance records are removed.', act: 'delSubj', id: el.dataset.id }; ui.fab = false; render(); break; }
-      case 'confirmYes': { const sh = ui.sheet; if (!sh || sh.t !== 'confirm') break; const a = sh.act, id = sh.id, back = sh.back; if (a === 'sampleLoad') { switchSample(true); break; } if (a === 'sampleClear') { switchSample(false,true); break; } if (a === 'delSubj') { state.subjects = state.subjects.filter(s => s.id !== id); state.slots = state.slots.filter(s => s.subjectId !== id); Object.keys(state.records).forEach(k => { if (state.records[k].subjectId === id) delete state.records[k]; }); ui.subj = null; ui.sheet = null; toast('Subject deleted'); done(); break; } if (a === 'delSlot') { ui.sheet = null; L.deleteSlot(state, id, todayFn()); toast('Removed from today onward'); done(); break; } if (a === 'delCourse') { ui.sheet = null; state.gpa.courses = state.gpa.courses.filter(c => c.id !== id); done(); break; } if (a === 'delPrev') { ui.sheet = null; state.gpa.prev = state.gpa.prev.filter(x => x.id !== id); done(); break; } break; }
+      case 'confirmYes': { const sh = ui.sheet; if (!sh || sh.t !== 'confirm') break; const a = sh.act, id = sh.id, back = sh.back; if (a === 'syncDelete') { ui.sheet = null; sync.removeRemote().then(r => { toast(r.ok ? SYNC_COPY.deleted : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'offline' ? 'No connection' : 'Not deleted'); render(); }); break; } if (a === 'restore') { ui.sheet = null; await applyRestore(sh.payload); break; } if (a === 'sampleLoad') { switchSample(true); break; } if (a === 'sampleClear') { switchSample(false,true); break; } if (a === 'delSubj') { state.subjects = state.subjects.filter(s => s.id !== id); state.slots = state.slots.filter(s => s.subjectId !== id); Object.keys(state.records).forEach(k => { if (state.records[k].subjectId === id) delete state.records[k]; }); ui.subj = null; ui.sheet = null; toast('Subject deleted'); done(); break; } if (a === 'delSlot') { ui.sheet = null; L.deleteSlot(state, id, todayFn()); toast('Removed from today onward'); done(); break; } if (a === 'delCourse') { ui.sheet = null; state.gpa.courses = state.gpa.courses.filter(c => c.id !== id); done(); break; } if (a === 'delPrev') { ui.sheet = null; state.gpa.prev = state.gpa.prev.filter(x => x.id !== id); done(); break; } break; }
       case 'confirmNo': { const sh = ui.sheet; ui.sheet = (sh && sh.back) ? sh.back : null; render(); break; }
       case 'delSlot': { const sl = state.slots.find(x => x.id === el.dataset.id); if (!sl) break; ui.sheet = { t: 'confirm', title: 'Delete this lecture?', msg: subjName(sl.subjectId) + ', ' + t12(sl.start) + ' to ' + t12(sl.end) + ' on ' + DAYS_LONG[sl.dow] + 's, is removed from today onward.', act: 'delSlot', id: sl.id }; ui.fab = false; render(); break; }
       case 'sheet': if (el.dataset.t === 'day') { const d = el.dataset.d; ui.sheet = { t: 'day', d, draft: dayEntries(d), photoOnly: el.dataset.po === '1' }; ui.fab = false; render(); break; } ui.sheet = { t: el.dataset.t, id: el.dataset.id, sid: el.dataset.sid, d: el.dataset.d, dow: el.dataset.dow !== undefined ? +el.dataset.dow : undefined }; ui.fab = false; render(); break;
-      case 'ddAdd': { const sh = ui.sheet; const t = L.nextTimes(sh.draft); sh.draft.push({ subjectId: el.dataset.id, ...t }); render(); break; }
+      case 'ddAdd': { const sh = ui.sheet; const t = L.nextTimesFrom(state, sh.d, sh.draft.length); sh.draft.push({ subjectId: el.dataset.id, ...t }); render(); break; }
       case 'ddMark': { const sh = ui.sheet; const e = sh.draft[+el.dataset.i]; if (!e) break; e.mark = entMark(sh.d, e) === el.dataset.s ? null : el.dataset.s; render(); break; }
       case 'ddDel': ui.sheet.draft.splice(+el.dataset.i, 1); render(); break;
       case 'ddPick': { const sh = ui.sheet; if (!sh || sh.t !== 'day') break; const i = +el.dataset.i; const e = sh.draft[i]; if (!e) break;
@@ -839,8 +1013,14 @@ export function mount(root, storage, opts = {}) {
           bottom: br.bottom - fr.top + 6,
           left: fr.left - br.left + box.scrollLeft };
         render(); break; }
+      case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
+      case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
+      case 'syncSignIn': { sync.signIn().then(r => { if (r.ok) { toast('Sync on'); sync.syncNow(); } else { toast(r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'offline' ? 'No connection' : 'Could not sign in'); render(); } }); break; }
+      case 'syncSignOut': { sync.signOut().then(() => { toast('Signed out. Records stay here; the account copy stays until you delete it.'); render(); }); break; }
+      case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
+      case 'syncNow': { const g0 = sync.get(); sync.syncNow({ resume: g0.reason === 'deleted' || g0.reason === 'deletedElsewhere' }).then(r => { toast(r.ok ? 'Synced' : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'size' ? 'Too big to sync' : 'Not synced'); render(); }); break; }
       case 'nudgeOff': { try { localStorage.setItem(NUDGE_KEY, '1'); } catch (e) {} render(); break; }
-      case 'pickSubj': { const sh = ui.sheet; const p = ui.pick; if (!sh || sh.t !== 'day' || !p) break; const e = p.entry; e.subjectId = el.dataset.id; if (e.code) (state.codeMap = state.codeMap || {})[normCode(e.code)] = e.subjectId; if (sh.err === 'unset' && sh.draft.filter(x => !x.subjectId).length === 0) sh.err = ''; ui.pick = null; save(); render(); break; }
+      case 'pickSubj': { const sh = ui.sheet; const p = ui.pick; if (!sh || sh.t !== 'day' || !p) break; const e = p.entry; e.subjectId = el.dataset.id; if (e.code) { (state.codeMap = state.codeMap || {})[normCode(e.code)] = e.subjectId; L.addAlias(state, e.subjectId, e.code); } if (sh.err === 'unset' && sh.draft.filter(x => !x.subjectId).length === 0) sh.err = ''; ui.pick = null; save(); render(); break; }
       case 'pickNew': { const sh = ui.sheet; const p = ui.pick; if (!sh || sh.t !== 'day' || !p) break; const e = p.entry; const nm = (e.code || '').trim().replace(/\s+/g, ' '); if (!nm) { ui.pick = null; render(); break; } let sb = subjects().find(x => (x.name || '').trim().toLowerCase() === nm.toLowerCase()); if (!sb) { sb = { id: L.uid(), name: nm, shortName: '', code: '', faculty: '', credits: 0, sem: state.sem }; state.subjects.push(sb); } e.subjectId = sb.id; (state.codeMap = state.codeMap || {})[normCode(e.code)] = sb.id; if (sh.err === 'unset' && sh.draft.filter(x => !x.subjectId).length === 0) sh.err = ''; ui.pick = null; save(); toast('Added ' + sb.name); render(); break; }
       case 'ddCopy': { const e = L.entriesFrom(state, el.dataset.d); if (!e.length) { toast('No lectures on that day to copy'); break; } ui.sheet.draft = e; render(); break; }
       case 'ddWeekly': { const d = ui.sheet.d; ui.sheet.draft = state.slots.filter(sl => L.slotActive(sl, d)).sort((a, b) => a.start.localeCompare(b.start)).map(sl => ({ subjectId: sl.subjectId, start: sl.start, end: sl.end, room: sl.room })); if (!ui.sheet.draft.length) toast('Weekly timetable is empty for that day'); render(); break; }
@@ -860,13 +1040,31 @@ export function mount(root, storage, opts = {}) {
       case 'exportJson': { const payload = await backupPayload(); download('smartattend-backup.json', JSON.stringify(payload, null, 2), 'application/json'); break; }
       case 'exportCsv': download('smartattend-attendance.csv', L.toCSV(state), 'text/csv'); break;
       case 'showBackup': ui.backupText = !ui.backupText; render(); break;
-      case 'restoreText': { const ta = root.querySelector('#restore-text'); const txt = ta ? ta.value.trim() : ''; if (ui.confirm !== 'restore') { if (!txt) { toast('Paste backup text first'); break; } ui.confirm = 'restore'; ui._rt = txt; render(); const t2 = root.querySelector('#restore-text'); if (t2) t2.value = txt; break; } try { const o = JSON.parse(ui._rt || txt); if (o && o.addSubjectsOnly === true) { ui.confirm = null; toast(addSubjectsFrom(o)); done(); break; } state = L.migrate(o); const np = await restorePhotos(o); ui.confirm = null; toast(np ? `Backup restored, ${np} photo${np > 1 ? 's' : ''}` : 'Backup restored'); done(); } catch (err) { ui.confirm = null; toast('That is not a valid backup'); render(); } break; }
+      case 'restoreText': { const ta = root.querySelector('#restore-text'); const txt = ta ? ta.value.trim() : ''; if (!txt) { toast('Paste backup text first'); break; } let o = null; try { o = JSON.parse(txt); } catch (err) { toast('That is not a valid backup'); break; } if (o && o.addSubjectsOnly === true) { ui.confirm = null; toast(addSubjectsFrom(o)); done(); break; } if (!L.isBackup(o)) { toast('That is not a valid backup'); break; } const have = Object.keys(state.records).length; if (!have && !state.slots.length && !Object.keys(state.days).length) { await applyRestore(o); break; } const inc = Object.keys(o.records).length; ui.sheet = { t: 'confirm', act: 'restore', payload: o, title: 'Replace your data?', msg: `This device has ${have} marked lecture${have === 1 ? '' : 's'}. The backup has ${inc}. Restoring replaces everything here.` }; render(); break; }
     }
   }
   function onInput(e) {
+    // A start time with no end fills the end 55 minutes later, in every form that takes both.
+    // The end field is required, so this has to happen as he types, not when he saves.
+    { const el = e.target, f = el && el.form;
+      if (f && (f.dataset.form === 'slot' || f.dataset.form === 'extra') && el.name === 'start' && el.value) {
+        const end = f.querySelector('[name="end"]');
+        if (end && (!end.value || end.value <= el.value)) end.value = L.endFrom(el.value);
+      } }
     const el = e.target;
     const k = el.dataset && el.dataset.in; if (!k) return;
     if (sampleMode && ['restoreFile','timetablePhoto','dayPhotoStart','dayPhoto'].includes(k)) { el.value = ''; toast('Switch to Real data to use your own files'); return; }
+    if (k === 'tourStart') { if (!el.value) return; state.dayStart = el.value; const rows = []; todaysLecs().forEach(l => rows.push({ id: l.slotId, subjectId: l.subjectId, room: l.room, ...L.nextTimes(rows, L.DEFAULT_LEN, el.value) })); if (rows.length) { L.setDayPlan(state, todayFn(), rows); rows.forEach(r => { const rec = state.records[L.recKey(todayFn(), r.id)]; if (rec) { rec.start = r.start; rec.end = r.end; } }); } save(); render(); return; }
+    if (k === 'setupText') { ui.setupText = el.value; const box = root.querySelector('#setup-found'); if (box) { const t = document.createElement('template'); t.innerHTML = foundHtml(); box.replaceWith(t.content); } return; }
+    if (k === 'subjPhoto') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = '';
+      toast('Reading the photo'); 
+      readText(file).then(text => { const list = L.parseSubjects(text); if (!list.length) { toast('No subjects found in that photo'); return; } ui.sheet = { t: 'subjPhoto', list }; ui.fab = false; render(); })
+        .catch(() => toast('Could not read that photo'));
+      return; }
+    if (k === 'subjectPhoto') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = ''; const run = ui.setupRun = (ui.setupRun || 0) + 1; const live = () => run === ui.setupRun && needsSetup() && ui.setup === 'add'; ui.setupMsg = 'Reading the photo. The first time needs internet.'; render();
+      readText(file, (st, p) => { if (!live()) return; const pct = Math.round(p * 100); if (st === 'recognizing text') { ui.setupMsg = `Reading the photo ${pct}%`; render(); } }).then(text => { if (!live()) return; const list = L.parseSubjects(text); if (list.length) { const lines = list.map(x => [x.code, x.name].filter(Boolean).join(' ') + (x.credits ? ` (${x.credits})` : '')).join('\n'); ui.setupText = [ui.setupText.trim(), lines].filter(Boolean).join('\n'); const box = root.querySelector('#setup-text'); if (box) { box.blur(); box.value = ui.setupText; } } ui.setupMsg = list.length ? 'Check the lines below. Photos are read on your phone and can get letters wrong.' : 'No subjects found in that photo. Type them below.'; render(); })
+        .catch(() => { if (!live()) return; ui.setupMsg = 'Could not read that photo. Type or paste the subjects below.'; render(); });
+      return; }
     if (k === 'siteUrl') { state.siteUrl = el.value.trim(); save(); const w = root.querySelector('.sa-qr-wrap'); const l = siteLink(); if (w) w.innerHTML = l ? qrSvg(l) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'; const ll = root.querySelector('.sa-linkline'); if (ll) ll.textContent = l; return; }
     if (k === 'dmy') { const b = el.closest('.sa-datebox'); const t = b && b.querySelector('.sa-datetxt'); if (t && el.value) t.textContent = dmy(el.value); return; }
     if (k === 'dayDate') { if (!el.value || !ui.sheet || ui.sheet.d === el.value) return; const o = ui.sheet; const pd = o.pd || {}, od = o.od || {}; const nd = el.value; ui.sheet = { t: 'day', d: nd, draft: dayEntries(nd), pd, od, photoOnly: o.photoOnly, photo: (nd in pd) ? pd[nd] : undefined, ocr: od[nd] || null }; render(); return; }
@@ -876,8 +1074,8 @@ export function mount(root, storage, opts = {}) {
         if (!sb) { sb = { id: L.uid(), name: nm, shortName: '', code: '', faculty: '', credits: 0, sem: state.sem }; state.subjects.push(sb); }
         e.subjectId = sb.id; (state.codeMap = state.codeMap || {})[normCode(e.code)] = sb.id; save(); toast('Added ' + sb.name); render(); return; }
       if (key === 'subjectId' && el.value && ui.sheet.err === 'unset' && ui.sheet.draft.filter(x => x !== e && !x.subjectId).length === 0) ui.sheet.err = '';
-      if (key === 'subjectId' && el.value) { e.subjectId = el.value; if (e.code) { (state.codeMap = state.codeMap || {})[normCode(e.code)] = el.value; save(); } render(); return; }
-      e[key] = el.value; if (ui.sheet.err === 'time') { ui.sheet.err = ''; const m = root.querySelector('dialog [data-err]'); if (m) m.remove(); } return; }
+      if (key === 'subjectId' && el.value) { e.subjectId = el.value; if (e.code) { (state.codeMap = state.codeMap || {})[normCode(e.code)] = el.value; L.addAlias(state, el.value, e.code); save(); } render(); return; }
+      e[key] = el.value; if (key === 'start' && el.value && (!e.end || e.end <= el.value)) { e.end = L.endFrom(el.value); const box = root.querySelector(`[data-in="dd:${i}:end"]`); if (box) box.value = e.end; } if (ui.sheet.err === 'time') { ui.sheet.err = ''; const m = root.querySelector('dialog [data-err]'); if (m) m.remove(); } return; }
     if (k === 'dayPhotoStart') { const f = el.files && el.files[0]; if (!f) return; const d0 = el.dataset.d || tomorrow(); processPhoto(f).then(u => { ui.sheet = { t: 'day', d: d0, draft: dayEntries(d0), photo: u }; ui.fab = false; render(); startOcr(f, ui.sheet); }).catch(() => toast('Could not read that photo')); return; }
     if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); startOcr(f, ui.sheet); }).catch(() => toast('Could not read that photo')); return; }
     if (k === 'dayPhoto') { if (e.type === 'input') return; const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; const pd = ui.sheet.pd || (ui.sheet.pd = {}); pd[ui.sheet.d] = u; render(); startOcr(f, ui.sheet); } }).catch(() => toast('Could not read that photo')); return; }
@@ -885,7 +1083,12 @@ export function mount(root, storage, opts = {}) {
     if (k.startsWith('calc.')) { const key = k.slice(5); ui.calc[key] = el.value; if (key === 'subj') { render(); return; } const o = root.querySelector('#calc-out'); if (!o) return; if (key === 'remain' || key === 'p' || key === 'q') { const tmp = document.createElement('div'); tmp.innerHTML = calcOut(); ['#sim-note', '#ach-note'].forEach(sel => { const live = o.querySelector(sel); const fresh = tmp.querySelector(sel); if (live && fresh) live.innerHTML = fresh.innerHTML; }); return; } o.innerHTML = calcOut(); return; }
     if (k === 'marksSubj') { ui.marksSubj = el.value; render(); return; }
     if (k.startsWith('course:')) { const [, id, key] = k.split(':'); const c = state.gpa.courses.find(x => x.id === id); if (!c) return; c[key] = key === 'name' ? el.value : (el.value === '' ? '' : +el.value); save(); const o = root.querySelector('#gpa-out'); if (o) o.innerHTML = gpaResults(); if (ui.gpaMode === 1) { const row = el.closest('.sa-row'); const pv = row && row.querySelector('.gpa-prev'); if (pv) { const tot = (+c.expInternal || 0) + (+c.expExternal || 0); const mx = (+c.maxInternal || 0) + (+c.maxExternal || 0); if (tot > 0 && mx > 0) { const gr = L.gradeFor(state.grades, L.coursePercent(c, tot)); pv.innerHTML = `<span class="sa-chip">${tot} / ${mx} \u00b7 ${gr.label} \u00b7 ${gr.point}</span>`; } else pv.innerHTML = ''; } } return; }
-    if (k === 'restoreFile') { const f = el.files && el.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = async () => { try { const o = JSON.parse(rd.result); if (o && o.addSubjectsOnly === true) { toast(addSubjectsFrom(o)); save(); render(); return; } state = L.migrate(o); const np = await restorePhotos(o); toast(np ? `Backup restored, ${np} photo${np > 1 ? 's' : ''}` : 'Backup restored'); save(); render(); } catch (err) { toast('That file is not a valid backup'); } }; rd.readAsText(f); }
+    if (k === 'restoreFile') { const f = el.files && el.files[0]; if (!f) return; const rd = new FileReader(); el.value = ''; rd.onload = async () => { try { const o = JSON.parse(rd.result); if (o && o.addSubjectsOnly === true) { toast(addSubjectsFrom(o)); save(); render(); return; } if (!L.isBackup(o)) throw new Error('not a backup'); const have = Object.keys(state.records).length; if (!have && !state.slots.length && !Object.keys(state.days).length) { await applyRestore(o); return; }
+      const inc = Object.keys(o.records).length; ui.sheet = { t: 'confirm', act: 'restore', payload: o, title: 'Replace your data?', msg: `This device has ${have} marked lecture${have === 1 ? '' : 's'}. The backup has ${inc}. Restoring replaces everything here.` }; render(); } catch (err) { toast('That file is not a valid backup'); } }; rd.readAsText(f); }
+  }
+  async function applyRestore(o) {
+    state = L.migrate(o); const np = await restorePhotos(o);
+    toast(np ? `Backup restored, ${np} photo${np > 1 ? 's' : ''}` : 'Backup restored'); save(); render();
   }
   // A file marked addSubjectsOnly only adds the subjects it lists. Nothing that is already saved is changed or removed.
   function addSubjectsFrom(o) {
@@ -908,7 +1111,7 @@ export function mount(root, storage, opts = {}) {
     rows.forEach(row => {
       if (row.subjectId) return;
       const raw = String(row.code || '').trim();
-      const cls = L.SEM4_SUBJECTS.find(x => x[2] === classCodeFor(raw));
+      const cls = state.profile === 'other' ? null : L.SEM4_SUBJECTS.find(x => x[2] === classCodeFor(raw));
       const code = cls ? cls[2] : ((raw.match(/^\d{2,3}/) || [])[0] || raw);
       let sb = state.subjects.find(x => normCode(x.code) === normCode(code) && x.sem === state.sem);
       if (!sb) {
@@ -928,7 +1131,7 @@ export function mount(root, storage, opts = {}) {
     readPhoto(file, subjects(), state.codeMap || {}, (st, p) => { if (ui.sheet === sh && sh.ocr && sh.ocr.state === 'reading') { const pct = Math.round(p * 100); if (pct !== sh.ocr.pct) { sh.ocr.pct = pct; render(); } } }).then(r => {
       if (ui.sheet !== sh || sh.ocrRun !== run) return;
       if (!r.rows.length) { sh.ocr = { state: 'done', msg: 'No lectures found in this photo. Add them by hand.' }; (sh.od || (sh.od = {}))[sh.d] = sh.ocr; render(); return; }
-      const madeSubs = state.subjects.length ? [] : autoSubjectsFromRows(r.rows);
+      const madeSubs = subjects().length ? [] : autoSubjectsFromRows(r.rows);
       if (r.date && r.date !== sh.d) { const pd = sh.pd || (sh.pd = {}); if (atD in pd) { pd[r.date] = pd[atD]; delete pd[atD]; } sh.d = r.date; }
       sh.draft = r.rows.map(x => ({ subjectId: x.subjectId, start: x.start, end: x.end, code: x.code }));
       const un = r.rows.filter(x => !x.subjectId).length;
@@ -946,15 +1149,16 @@ export function mount(root, storage, opts = {}) {
       else if (rows.length) L.setDayPlan(state, d, rows); else L.clearDayPlan(state, d);
       { const lecs = L.lecturesOn(state, d); sh.draft.forEach(e => { if (e.mark === undefined) return; const l = lecs.find(x => x.subjectId === e.subjectId && x.start === e.start && x.end === e.end); if (l) L.setStatus(state, l, e.mark); }); }
       { const pd = sh.pd || {}; const ks = Object.keys(pd); if (ks.length) { ks.forEach(k => { const v = pd[k]; if (typeof v === 'string') { pcache[k] = v; photos.put(k, v).catch(() => {}); L.setDayPhoto(state, k, true); } else { pcache[k] = null; photos.del(k).catch(() => {}); L.setDayPhoto(state, k, false); } }); } else if (typeof sh.photo === 'string') { pcache[d] = sh.photo; photos.put(d, sh.photo).catch(() => {}); L.setDayPhoto(state, d, true); } else if (sh.photo === null) { pcache[d] = null; photos.del(d).catch(() => {}); L.setDayPhoto(state, d, false); } }
+      if (state.tour === 'day' && d === todayFn() && rows.length) state.tour = 'mark';
       ui.sheet = null; ui.day = d; ui.tab = 'today'; toast(prop ? `Updated from ${shortDate(d).replace(/^\S+ /, '')}` : `Saved ${shortDate(d)}`); }
-    if (kind === 'subject') { const o = { name: g('name'), shortName: g('shortName'), code: g('code'), faculty: g('faculty'), credits: +g('credits') || 0, sem: g('sem') || state.sem }; const formErr = m => { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = m; }; if (!o.name) { const ni = f.querySelector('[name=name]'); if (ni) { ni.value = ''; ni.focus(); } formErr('Enter a subject name. Spaces alone are not a name.'); return; } const same = state.subjects.filter(x => x.sem === o.sem && x.id !== f.dataset.id); if (same.some(x => (x.name || '').trim().toLowerCase() === o.name.toLowerCase())) { formErr('A subject named "' + o.name + '" already exists in this semester.'); return; } if (o.code && same.some(x => (x.code || '').trim().toLowerCase() === o.code.toLowerCase())) { formErr('The code "' + o.code + '" is already used by another subject in this semester.'); return; } const oldS = f.dataset.id ? subj(f.dataset.id) : null; const oldName = oldS ? oldS.name : ''; if (oldS) Object.assign(oldS, o); else state.subjects.push({ id: L.uid(), ...o }); if (oldS) { if (normName(oldName) !== normName(o.name)) { const row = gpaRowFor(oldName); if (row) row.name = o.name; } } else if (!gpaRowFor(o.name)) { state.gpa.courses.push(planRowFor(o.name)); } ui.sheet = null; }
-    if (kind === 'slot') { const o = { subjectId: g('subjectId'), dow: +g('dow'), start: g('start'), end: g('end'), room: g('room'), faculty: g('faculty') }; if (!o.subjectId || !o.start || !o.end) return; if (o.end <= o.start) { toast('End time must be after start time'); return; } { const hit = overlapSlot(o.dow, o.start, o.end, f.dataset.id, today); if (hit) { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = 'This clashes with ' + subjName(hit.subjectId) + ', ' + t12(hit.start) + ' to ' + t12(hit.end) + ', on ' + DAYS_LONG[o.dow] + '. Change the time or day. Overlapping lectures can\'t be added.'; return; } } if (f.dataset.id) L.editSlot(state, f.dataset.id, o, today); else state.slots.push({ id: L.uid(), ...o, from: today, to: null }); ui.ttDay = o.dow; ui.sheet = null; }
+    if (kind === 'subject') { const o = { name: g('name'), shortName: g('shortName'), code: g('code'), faculty: g('faculty'), credits: +g('credits') || 0, sem: g('sem') || state.sem }; const formErr = m => { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = m; }; if (!o.name) { const ni = f.querySelector('[name=name]'); if (ni) { ni.value = ''; ni.focus(); } formErr('Enter a subject name. Spaces alone are not a name.'); return; } const same = state.subjects.filter(x => x.sem === o.sem && x.id !== f.dataset.id); if (same.some(x => (x.name || '').trim().toLowerCase() === o.name.toLowerCase())) { formErr('A subject named "' + o.name + '" already exists in this semester.'); return; } if (o.code && same.some(x => (x.code || '').trim().toLowerCase() === o.code.toLowerCase())) { formErr('The code "' + o.code + '" is already used by another subject in this semester.'); return; } const oldS = f.dataset.id ? subj(f.dataset.id) : null; const oldName = oldS ? oldS.name : ''; const extraAlias = (g('newAlias') || '').trim(); if (oldS) Object.assign(oldS, o); else state.subjects.push({ id: L.uid(), ...o }); if (extraAlias) { const sid = oldS ? oldS.id : state.subjects[state.subjects.length - 1].id; L.addAlias(state, sid, extraAlias); } if (oldS) { if (normName(oldName) !== normName(o.name)) { const row = gpaRowFor(oldName); if (row) row.name = o.name; } } else if (!gpaRowFor(o.name)) { state.gpa.courses.push(planRowFor(o.name)); } ui.sheet = null; }
+    if (kind === 'slot') { const o = { subjectId: g('subjectId'), dow: +g('dow'), start: g('start'), end: g('end'), room: g('room'), faculty: g('faculty') }; if (o.start && !o.end) o.end = L.endFrom(o.start); if (!o.subjectId || !o.start || !o.end) return; if (o.end <= o.start) { toast('End time must be after start time'); return; } { const hit = overlapSlot(o.dow, o.start, o.end, f.dataset.id, today); if (hit) { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = 'This clashes with ' + subjName(hit.subjectId) + ', ' + t12(hit.start) + ' to ' + t12(hit.end) + ', on ' + DAYS_LONG[o.dow] + '. Change the time or day. Overlapping lectures can\'t be added.'; return; } } if (f.dataset.id) L.editSlot(state, f.dataset.id, o, today); else state.slots.push({ id: L.uid(), ...o, from: today, to: null }); ui.ttDay = o.dow; ui.sheet = null; }
     if (kind === 'dup') { const days = DAYS.map((_, i) => i).filter(i => fd.get('d' + i)); if (!days.length) { toast('Pick at least one day'); return; } { const src = state.slots.find(x => x.id === f.dataset.id); const clash = src && days.map(i => ({ i, hit: overlapSlot(i, src.start, src.end, null, today) })).find(c => c.hit); if (clash) { toast('Clash: ' + subjName(clash.hit.subjectId) + ' on ' + DAYS_LONG[clash.i] + '. Not added.'); return; } } L.duplicateSlot(state, f.dataset.id, days, today); ui.sheet = null; toast(`Added to ${days.length} day${days.length > 1 ? 's' : ''}`); }
-    if (kind === 'extra') { const date = g('date'); const sid = g('subjectId'); if (!date || !sid) return; const st = g('start'), en = g('end'); if (L.lecturesOn(state, date).some(l => l.subjectId === sid && (l.start || '') === st && (l.end || '') === en)) { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = subjName(sid) + ', ' + t12(st) + (en ? ' to ' + t12(en) : '') + ', is already on ' + shortDate(date) + '.'; return; } state.records[`${date}|x${L.uid()}`] = { date, slotId: null, subjectId: sid, start: st, end: en, room: '', status: g('status') }; ui.sheet = null; ui.calSel = date; }
+    if (kind === 'extra') { const date = g('date'); const sid = g('subjectId'); if (!date || !sid) return; const st = g('start'), en = g('end') || L.endFrom(st); if (L.lecturesOn(state, date).some(l => l.subjectId === sid && (l.start || '') === st && (l.end || '') === en)) { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = subjName(sid) + ', ' + t12(st) + (en ? ' to ' + t12(en) : '') + ', is already on ' + shortDate(date) + '.'; return; } state.records[`${date}|x${L.uid()}`] = { date, slotId: null, subjectId: sid, start: st, end: en, room: '', status: g('status') }; ui.sheet = null; ui.calSel = date; }
     if (kind === 'holiday') { const date = g('date'); const subs = subjects(); let n = 0; L.lecturesOn(state, date).filter(l => subs.some(s => s.id === l.subjectId)).forEach(l => { L.setStatus(state, l, 'holiday'); n++; }); ui.sheet = null; toast(n ? `${n} lecture${n > 1 ? 's' : ''} marked holiday` : 'No lectures on that date'); }
     if (kind === 'rule') { const slabs = []; for (let i = 0; i < 20; i++) { const a = g('from' + i), b = g('marks' + i); if (a !== '' && b !== '') slabs.push({ from: +a, marks: +b }); } const rule = { max: +g('max') || 0, minElig: +g('minElig') || 0, slabs }; const s = f.dataset.sid ? subj(f.dataset.sid) : null; if (s) s.rule = fd.get('useDefault') ? null : rule; else state.rule = rule; ui.sheet = null; }
     if (kind === 'prev') { state.gpa.prev.push({ id: L.uid(), name: g('name'), sgpa: +g('sgpa'), credits: +g('credits') }); ui.sheet = null; }
-    if (kind === 'settings') { state.target = Math.max(40, Math.min(90, +g('target') || 75)); state.semEnd = g('semEnd'); state.grades = state.grades.map((x, i) => ({ label: g('gl' + i) || x.label, point: +g('gp' + i), min: +g('gm' + i) })); const ns = g('newSem'); if (ns) { const s = { id: L.uid(), name: ns }; state.semesters.push(s); state.sem = s.id; } else state.sem = g('sem') || state.sem; toast('Settings saved'); }
+    if (kind === 'settings') { state.target = Math.max(40, Math.min(90, +g('target') || 75)); state.semEnd = g('semEnd'); state.dayStart = g('dayStart') || dayStart(); state.grades = state.grades.map((x, i) => ({ label: g('gl' + i) || x.label, point: +g('gp' + i), min: +g('gm' + i) })); const ns = g('newSem'); if (ns) { const s = { id: L.uid(), name: ns }; state.semesters.push(s); state.sem = s.id; } else state.sem = g('sem') || state.sem; toast('Settings saved'); }
     save(); render();
   }
   (function () { let tm = null, sx = 0, sy = 0; const clear = () => { clearTimeout(tm); tm = null; };
@@ -983,6 +1187,11 @@ export function mount(root, storage, opts = {}) {
   { const sp = new URLSearchParams(location.search).get('subject'); if (sp && state.subjects.some(s => s.id === sp)) { ui.subj = sp; ui.tab = 'subjects'; } }
   document.addEventListener('visibilitychange', () => { if (document.hidden) checkReminders(); });
   try { navigator.serviceWorker.addEventListener('message', e => { const id = e.data && e.data.subject; if (id && state.subjects.some(s => s.id === id)) { ui.subj = id; ui.tab = 'subjects'; render(); } }); } catch (e) {}
+  // The installed app and a browser tab share storage: take the other one's save instead of overwriting it.
+  window.addEventListener('storage', e => { if (e.key !== 'smartattend.v1' || sampleMode) return; state = readRealState(); ui.undo = null; if (!ui.sheet) render(); });
+  // A phone keeps the app open overnight: move "today" forward when it comes back.
+  let seenDay = todayFn();
+  document.addEventListener('visibilitychange', () => { const now = todayFn(); if (document.hidden || now === seenDay) return; if (ui.day === seenDay) ui.day = now; if (ui.calSel === seenDay) { ui.calSel = now; ui.calMonth = now.slice(0, 7); } ui.ttDay = L.dow(now); ui.undo = null; seenDay = now; if (!ui.sheet) render(); });
   setNotifFlag(notifOn());
   setTimeout(checkReminders, 1200);
   // ---- one-time Share Your Journey intro -------------------------------------------
@@ -1005,7 +1214,7 @@ export function mount(root, storage, opts = {}) {
   function showJourneyIntro() {
     let seen = null;
     try { seen = localStorage.getItem(INTRO_KEY); } catch (e) { return; }
-    if (seen) return;
+    if (seen || state.tour || needsSetup()) return;
     if (document.querySelector('.sa-nudge') || document.querySelector('.sa-setup')) return;
     const f = journeyFigures();
     if (!f.classes) return;
@@ -1044,5 +1253,6 @@ export function mount(root, storage, opts = {}) {
   setTimeout(showJourneyIntro, 600);
 
   render();
+  if (unreadable) toast('Saved data could not be read. A copy was kept on this device.');
   return { state: () => state, ui, render };
                                                                                                                                                                                                                                                                                                                                                                                                                                                        }
