@@ -48,6 +48,17 @@ export function achievable(a, c, R, T) {
   return { ok: best >= T - EPS, bestPct: ((c + R) === 0 ? null : best * 100), needAttend: Math.min(needAttend, Infinity), canSkip: best >= T - EPS ? Math.min(canSkip, R) : 0, impossibleBy: needAttend > R ? needAttend - R : 0, R };
 }
 
+// "Can I skip that day?": what each subject and the semester would read if every lecture in `lectures` were missed.
+// Lectures already cancelled, holiday or marked are left out. Same counting rules as everywhere else.
+export function skipImpact(records, lectures, target) {
+  const open = lectures.filter(l => !l.status);
+  const per = new Map();
+  for (const l of open) per.set(l.subjectId, (per.get(l.subjectId) || 0) + 1);
+  const under = p => p !== null && p < target - EPS;
+  const row = (recs, n) => { const t = tally(recs); const now = pct(t.attended, t.conducted); const after = project(t.attended, t.conducted, n, 0); return { n, now, after, verdict: now === null ? 'nodata' : under(now) ? 'under' : under(after) ? 'drops' : 'safe' }; };
+  return { total: open.length, overall: row(records, open.length), subjects: [...per].map(([subjectId, n]) => ({ subjectId, ...row(records.filter(r => r.subjectId === subjectId), n) })) };
+}
+
 /* ---------- attendance marks ---------- */
 // rule = { max, minElig, slabs:[{from, marks}] }
 export function sortedSlabs(rule) { return [...rule.slabs].sort((x, y) => x.from - y.from); }
@@ -148,9 +159,69 @@ export function clearDayPlan(state, date) { if (state.days && state.days[date]) 
 export function setDayPhoto(state, date, has) { state.days = state.days || {}; const d = state.days[date] || {}; if (has) d.photo = true; else delete d.photo; if (d.slots || d.photo) state.days[date] = d; else delete state.days[date]; }
 // Entries to copy from another date (what actually ran or was planned that day), as editable draft rows.
 export function entriesFrom(state, date) { return lecturesOn(state, date).filter(l => !l.extra || l.slotId === null && false || true).map(l => ({ subjectId: l.subjectId, start: l.start, end: l.end, room: l.room })); }
-export function nextTimes(entries, mins = 60) {
+// His ask, 23 Dec: a class is 55 minutes unless the student says otherwise.
+export const DEFAULT_LEN = 55;
+export function endFrom(start, mins = DEFAULT_LEN) {
+  if (!start) return '';
+  const [h, m] = String(start).split(':').map(Number);
+  if (isNaN(h) || isNaN(m)) return '';
+  const t = Math.min(h * 60 + m + mins, 23 * 60 + 59);
+  return `${pad(Math.floor(t / 60) % 24)}:${pad(t % 60)}`;
+}
+export function nextTimes(entries, mins = DEFAULT_LEN, first = '09:00') {
   const last = entries.length ? entries[entries.length - 1] : null; const toM = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; }; const fm = n => `${pad(Math.floor(n / 60) % 24)}:${pad(n % 60)}`;
-  const st = last && last.end ? Math.min(toM(last.end) + 15, 23 * 60) : 9 * 60; return { start: fm(st), end: fm(Math.min(st + mins, 23 * 60 + 59)) };
+  const st = last && last.end ? Math.min(toM(last.end) + 15, 23 * 60) : toM(first); return { start: fm(st), end: fm(Math.min(st + mins, 23 * 60 + 59)) };
+}
+// His ask, 23 Dec: the first subject added to a day takes the first lecture time of the day
+// before, the second takes its second, and so on. If yesterday had no lectures, the most recent
+// earlier day that had some stands in. If no earlier day has any, the times are left empty for
+// the student to set.
+export function prevLectureDay(state, date, maxDays = 60) {
+  for (let i = 1; i <= maxDays; i++) {
+    const d = addDays(date, -i);
+    const lecs = lecturesOn(state, d);
+    if (lecs.length) return { date: d, lectures: lecs };
+  }
+  return null;
+}
+export function nextTimesFrom(state, date, count) {
+  const prev = prevLectureDay(state, date);
+  const lec = prev && prev.lectures[count];
+  if (lec && lec.start) return { start: lec.start, end: lec.end || endFrom(lec.start) };
+  return { start: '', end: '' };
+}
+// The 6pm nudge: today's lectures that had started by 6pm and are still unmarked.
+export const UNMARKED_FROM = 18;
+export function unmarkedToday(state, date) {
+  const lecs = lecturesOn(state, date).filter(l => l.start && l.start < '18:00' && !l.status);
+  return { count: lecs.length, lectures: lecs };
+}
+// His ask, 23 Dec: a subject can carry any number of matching codes ("LAB-1" ... "LAB-5") that
+// exist only to put timetable photos on the right subject. They never replace the name or the
+// short name the student typed. Stored on the subject as `aliases`, an array of the codes as they
+// were written on the sheet, so they survive a backup and restore with everything else.
+export function aliasesOf(s) { return Array.isArray(s && s.aliases) ? s.aliases : []; }
+export function addAlias(state, subjectId, code) {
+  const s = state.subjects.find(x => x.id === subjectId); const raw = String(code || '').trim();
+  if (!s || !raw) return false;
+  const key = raw.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!key) return false;
+  s.aliases = aliasesOf(s);
+  if (s.aliases.some(a => a.toUpperCase().replace(/[^A-Z0-9]/g, '') === key)) return false;
+  // one code belongs to one subject: taking it here takes it off any other subject
+  state.subjects.forEach(o => { if (o !== s && Array.isArray(o.aliases)) o.aliases = o.aliases.filter(a => a.toUpperCase().replace(/[^A-Z0-9]/g, '') !== key); });
+  s.aliases.push(raw); return true;
+}
+export function removeAlias(state, subjectId, code) {
+  const s = state.subjects.find(x => x.id === subjectId); if (!s || !Array.isArray(s.aliases)) return false;
+  const key = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const before = s.aliases.length;
+  s.aliases = s.aliases.filter(a => a.toUpperCase().replace(/[^A-Z0-9]/g, '') !== key);
+  return s.aliases.length !== before;
+}
+export function subjectForAlias(subjects, code) {
+  const key = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!key) return null;
+  const hit = (subjects || []).filter(s => aliasesOf(s).some(a => a.toUpperCase().replace(/[^A-Z0-9]/g, '') === key));
+  return hit.length === 1 ? hit[0] : null;
 }
 export function setStatus(state, lec, status) {
   if (status == null) { delete state.records[lec.key]; return; }
@@ -194,7 +265,7 @@ export function remainingLectures(state, subjectId, fromDate, toDate) {
 export const DEFAULT_RULE = { max: 5, minElig: 75, slabs: [{ from: 75, marks: 1 }, { from: 80, marks: 2 }, { from: 85, marks: 3 }, { from: 90, marks: 4 }, { from: 95, marks: 5 }] };
 export function blankState() {
   const sem = { id: uid(), name: 'Semester 1' };
-  return { v: 1, theme: 'auto', semesters: [sem], sem: sem.id, semEnd: '', target: 75, grades: JSON.parse(JSON.stringify(DEFAULT_GRADES)), rule: JSON.parse(JSON.stringify(DEFAULT_RULE)), subjects: [], slots: [], days: {}, records: {}, useWeekly: false, gpa: { courses: [], scenarios: [], prev: [] } };
+  return { v: 1, theme: 'auto', semesters: [sem], sem: sem.id, semEnd: '', target: 75, dayStart: '13:30', grades: JSON.parse(JSON.stringify(DEFAULT_GRADES)), rule: JSON.parse(JSON.stringify(DEFAULT_RULE)), subjects: [], slots: [], days: {}, records: {}, useWeekly: false, gpa: { courses: [], scenarios: [], prev: [] } };
 }
 export const SEM4_SUBJECTS = [
   // official Semester 4 sheet, MSc IT (five year integrated): [title, short name, code, credits, internal out of, external out of]
@@ -206,12 +277,78 @@ export const SEM4_SUBJECTS = [
   ['Web Development using JavaScript (SEC-4)', 'JavaScript', '406', 2, 25, 25],
   ['Value Added Course - 4', 'VAC-4', '407', 2, 25, 25]
 ];
-/* what a brand new install starts with: the class subject list and nothing else.
-   no attendance, no marks, no faculty, no timetable, no SGPA. existing saved data is never touched */
+/* a brand new install starts empty and asks the student which subjects are theirs */
 export function newUserState() {
-  const b = blankState(); b.semesters[0].name = 'Semester 4'; b.gpa.seedSubjects = 1;
-  b.subjects = SEM4_SUBJECTS.map(([name, shortName, code, credits, maxInternal, maxExternal]) => ({ id: uid(), name, shortName, code, faculty: '', credits, maxInternal, maxExternal, sem: b.sem }));
-  return b;
+  return { ...blankState(), needsSetup: true };
+}
+const sem4List = sem => SEM4_SUBJECTS.map(([name, shortName, code, credits, maxInternal, maxExternal]) => ({ id: uid(), name, shortName, code, faculty: '', credits, maxInternal, maxExternal, sem }));
+export function addSem4(state) {
+  const sem = state.semesters.find(x => x.id === state.sem); if (sem) sem.name = 'Semester 4';
+  state.subjects.push(...sem4List(state.sem));
+}
+
+// One subject per line, as typed, pasted or read from a photo. A printed college list puts a row
+// number first, then the name, then the code, then credits; other sheets put the code first. Both
+// orders are read, a heading row is skipped, and a line that cannot be split keeps its own text as
+// the name rather than being dropped.
+const HEAD_WORD = '(?:sr|s|no|subject|subjects|course|code|name|title|credits?|cr|total|semester|sem|paper|int|ext|internal|external|marks|list|theory)';
+const HEAD_LINE = new RegExp('^(?:(?:' + HEAD_WORD + ')\\b[\\s.:/|-]*|\\d{1,3}[\\s.:/|-]*|[ivx]{1,4}[\\s.:/|-]*)+$', 'i');
+// A photo often glues the heading words together ("SrNo Subject Name Code Credits"), so the same
+// check runs again with every space and mark removed.
+const HEAD_GLUED = /^(?:sr|no|s|subjects?|name|course|code|title|credits?|cr|total|semester|sem|paper|int|ext|internal|external|marks|list|theory|\d{1,3}|[ivx]{1,4})+$/i;
+const CODE_ANY = '(?:[A-Z]{1,6}[-\\s]?\\d{2,6}[A-Z]?|\\d{3,6}[A-Z]?)';
+// at the end of a line a code is written without a space: 401, CS-301, LAB-1
+const CODE_TAIL = '(?:[A-Z]{1,6}-\\d{2,6}[A-Z]?|\\d{3,6}[A-Z]?)';
+export function parseSubjects(text) {
+  const out = []; const seen = new Set();
+  const push = (name, code, credits) => {
+    const nm = String(name || '').replace(/\s+/g, ' ').replace(/^[\s:.,-]+|[\s:,-]+$/g, '').slice(0, 80);
+    if ((nm.match(/[A-Za-z]/g) || []).length < 2) return;
+    const k = nm.toLowerCase(); if (seen.has(k)) return; seen.add(k);
+    out.push({ name: nm, code: code || '', credits: credits > 0 && credits <= 30 ? credits : 0 });
+  };
+  for (const line0 of String(text || '').split(/\n/)) {
+    let raw = line0.replace(/[|\t]+/g, ' | ').replace(/\s+/g, ' ').trim().replace(/^[\u2022*\u00b7>\u2013\u2014-]+\s*/, '').trim();
+    if (!raw) continue;
+    // 1. a row number, with or without a dot, bracket or dash: "1 ", "1. ", "1) ", "(1) "
+    let line = raw.replace(/^\(\s*\d{1,3}\s*\)\s*/, '').replace(/^\d{1,2}\s*[.)\]:-]?\s+(?=\S)/, '').trim();
+    if (!line) continue;
+    // 4. a line that is only a heading, such as "SEMESTER 4 - SUBJECTS" or "Sr No Subject Name Code"
+    if (HEAD_LINE.test(line) || HEAD_GLUED.test(line.replace(/[^A-Za-z0-9]/g, ''))) continue;
+    let code = '', credits = 0;
+    // 2a. code first: "403 C#.NET", "CS-301 Maths", "LAB-1 Practical"
+    let m = line.match(new RegExp('^(' + CODE_ANY + ')\\b[\\s|.:)-]*'));
+    if (m) { code = m[1].trim(); line = line.slice(m[0].length).trim(); }
+    // 3. credits: "(4)", "4 credits", "| 4", or "name code 4" (name first, code then credits)
+    if (!code) {
+      const nc = line.match(new RegExp('[\\s|,]+(' + CODE_TAIL + ')[\\s|]+(\\d{1,2})\\s*$'));
+      if (nc) { code = nc[1].trim(); credits = +nc[2]; line = line.slice(0, nc.index).trim(); }
+    }
+    if (!code) {
+      const nc2 = line.match(new RegExp('[\\s|,]+(' + CODE_TAIL + ')\\s*$'));
+      if (nc2 && !/^(?:practical|vac|value added)\b/i.test(line)) { code = nc2[1].trim(); line = line.slice(0, nc2.index).trim(); }
+    }
+    if (!credits) {
+      let c = line.match(/\(\s*(\d{1,2})\s*(?:credits?|cr)?\s*\)\s*$/i);
+      if (c) { credits = +c[1]; line = line.slice(0, c.index).trim(); }
+      else { c = line.match(/[\s,|:-]+(\d{1,2})\s*(?:credits?|cr)\.?\s*$/i); if (c) { credits = +c[1]; line = line.slice(0, c.index).trim(); } }
+      if (!credits) { const c2 = line.match(/[\s]*[|,]\s*(\d{1,2})\s*$/); if (c2) { credits = +c2[1]; line = line.slice(0, c2.index).trim(); } }
+    }
+    // marks columns after the name on a printed sheet: "C#.NET 4 50 50"
+    if (code && !credits) { const cols = line.match(/(?:[\s|]+\d{1,3}){2,}[\s|]*$/); if (cols) { const first = +cols[0].match(/\d+/)[0]; if (first <= 8) credits = first; line = line.slice(0, cols.index).trim(); } }
+    // 3b. a bare trailing credits number when the line has a code already
+    if (code && !credits) { const bare = line.match(/[\s|]+(\d{1,2})$/); if (bare && !/^(?:practical|vac|value added)\b/i.test(line)) { credits = +bare[1]; line = line.slice(0, bare.index).trim(); } }
+    const name = line.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
+    // 5. nothing usable came out of the split: keep the line as written rather than dropping it
+    if ((name.match(/[A-Za-z]/g) || []).length < 2) { push(raw, '', 0); continue; }
+    push(name, code, credits);
+  }
+  return out.slice(0, 20);
+}
+// A file or pasted text is only treated as a backup if it has the two things every SmartAttend backup carries.
+export function isBackup(o) {
+  const obj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  return obj(o) && Array.isArray(o.subjects) && obj(o.records) && o.subjects.every(obj) && Object.values(o.records).every(r => obj(r) && typeof r.date === 'string');
 }
 export function migrate(raw) {
   const b = blankState();
@@ -231,8 +368,8 @@ export function migrate(raw) {
   }
   // A stored state with no subjects and nothing to protect is the empty start v71 and v72 shipped.
   // It gets the class subject list, the same as a new install, instead of staying empty for ever.
-  if (!s.subjects.length && !Object.keys(s.records).length && !s.slots.length && !Object.values(s.days).some(d => d && ((Array.isArray(d.slots) && d.slots.length) || d.photo))) {
-    s.subjects = SEM4_SUBJECTS.map(([name, shortName, code, credits, maxInternal, maxExternal]) => ({ id: uid(), name, shortName, code, faculty: '', credits, maxInternal, maxExternal, sem: s.sem }));
+  if (raw.needsSetup === undefined && !s.subjects.length && !Object.keys(s.records).length && !s.slots.length && !Object.values(s.days).some(d => d && ((Array.isArray(d.slots) && d.slots.length) || d.photo))) {
+    s.subjects = sem4List(s.sem);
     s.gpa.seedSubjects = 1;
     if (!Array.isArray(raw.semesters) || !raw.semesters.length) { s.semesters = [{ id: s.sem, name: 'Semester 4' }]; }
   }
