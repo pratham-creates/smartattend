@@ -709,7 +709,6 @@ export function mount(root, storage, opts = {}) {
     const own = cmpOwn();
     CMP.putPeer({ id: 'out', name: cmpName() || 'Your friend', dir: 'out', at: Date.now(), d: L.ymd(new Date()), o: own.o === null ? 0 : Math.round(own.o * 10) / 10, st: own.st, s: own.s });
   }
-  const cmpTrack = (own, their) => `<div class="sa-track"><i style="width:${Math.max(0, Math.min(100, own || 0)).toFixed(1)}%"></i>${their === null || their === undefined ? '' : `<em style="left:${Math.max(0, Math.min(100, their)).toFixed(1)}%"></em>`}</div>`;
   function tCompare() {
     const wrap = html => `<div class="ph-no-capture ph-mask" style="padding-bottom:110px">${html}</div>`;
     const own = cmpOwn();
@@ -727,7 +726,7 @@ export function mount(root, storage, opts = {}) {
       ${ghost === undefined || ghost === null ? `<div class="sa-cmp-id"><span class="sa-cmp-you">You</span>${streakChip()}</div>` : ''}
       <div class="sa-cmp-big">${own.o === null ? '—' : L.fmtPct(own.o)}<span>%</span></div>
       <div class="sa-cmp-cap">your attendance</div>
-      ${cmpTrack(own.o || 0, ghost === undefined || ghost === null ? null : ghost)}
+      ${wave(own.o, '', true)}
       <p class="small muted" style="margin-top:8px">${ghost === undefined || ghost === null
         ? 'Nothing is uploaded. The link you send carries these numbers to whoever you send it to.'
         : `${esc(peer.name)} is at ${L.fmtPct(ghost)}%${peer.st !== null && peer.st !== undefined ? ` \u00b7 best streak: yours ${own.st} ${own.st === 1 ? 'class' : 'classes'}, theirs ${peer.st} ${peer.st === 1 ? 'class' : 'classes'}` : ''}.`}</p></section>`;
@@ -787,7 +786,7 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-you">${L.fmtPct(p)}%</div>
         <div class="sa-them">${theirs === null ? '\u2013' : L.fmtPct(theirs) + '%'}</div>
         ${gap(theirs === null ? null : p - theirs, true)}</div>
-        ${cmpTrack(p, theirs)}</div>`);
+        ${wave(p, 'sm', true)}</div>`);
     }
     return wrap(`${hero(peer.o)}
       <p class="small muted" style="margin:8px 0 0">${esc(peer.name)} \u00b7 shared ${peer.d ? dmy(peer.d) : 'unknown date'} \u00b7 snapshot, not live${missing ? ` \u00b7 ${missing} subject${missing === 1 ? '' : 's'} not in your list` : ''}</p>
