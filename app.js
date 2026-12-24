@@ -204,7 +204,7 @@ export function mount(root, storage, opts = {}) {
   const seg = (name, items, cur, key = 'pressed', cls = '') => `<div class="sa-seg ${cls}" data-pill="${name}" role="group">${items.map(([v, l]) => `<button type="button" data-act="${name}" data-v="${v}" ${key === 'pressed' ? `aria-pressed="${cur == v}"` : `aria-current="${cur == v}"`}>${l}</button>`).join('')}<span class="pill"></span></div>`;
   const field = (label, html) => `<div class="sa-field"><label>${label}</label>${html}</div>`;
   const input = (name, val, extra = '') => `<input class="sa-input" name="${name}" value="${esc(val ?? '')}" ${extra}>`;
-  const subjectOptions = (sel, allLabel) => `${allLabel ? `<option value="all" ${sel === 'all' ? 'selected' : ''}>${allLabel}</option>` : ''}${subjects().map(s => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}`;
+  const subjectOptions = (sel, allLabel, short) => `${allLabel ? `<option value="all" ${sel === 'all' ? 'selected' : ''}>${allLabel}</option>` : ''}${subjects().map(s => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${esc(short ? pickName(s) : s.name)}</option>`).join('')}`;
   const empty = (title, body, btn) => `<div class="sa-empty"><h2>${title}</h2><p class="muted">${body}</p>${btn || ''}</div>`;
   const timeBlock = l => `<div class="sa-time num">${t12(l.start)}<small>${l.end ? 'to ' + t12(l.end) : ''}</small></div>`;
 
@@ -215,7 +215,7 @@ export function mount(root, storage, opts = {}) {
       <div class="sa-pa"><button type="button" class="sa-btn ${l.status === 'present' ? 'on-present' : ''}" data-act="mark" data-s="present" data-k="${esc(l.key)}" aria-pressed="${l.status === 'present'}">${tick}Present</button>
         <button type="button" class="sa-btn ${l.status === 'absent' ? 'on-absent' : ''}" data-act="mark" data-s="absent" data-k="${esc(l.key)}" aria-pressed="${l.status === 'absent'}">${cross}Absent</button></div>
       <div class="sa-state-note">${statusChip(l.status)}<button type="button" class="sa-link" data-act="more" data-k="${esc(l.key)}" aria-expanded="${open}">${open ? 'Fewer options' : 'Cancelled, holiday or clear'}</button></div>
-      ${open ? `<div class="sa-more"><button type="button" class="sa-btn sm" data-act="mark" data-s="cancelled" data-k="${esc(l.key)}">Cancelled</button><button type="button" class="sa-btn sm" data-act="mark" data-s="holiday" data-k="${esc(l.key)}">Holiday</button><button type="button" class="sa-btn sm ghost" data-act="mark" data-s="clear" data-k="${esc(l.key)}">Clear mark</button></div>` : ''}
+      ${open ? `<div class="sa-more"><button type="button" class="sa-btn sm" data-act="mark" data-s="cancelled" data-k="${esc(l.key)}">Cancelled</button><button type="button" class="sa-btn sm" data-act="mark" data-s="holiday" data-k="${esc(l.key)}">Holiday</button><button type="button" class="sa-btn sm" data-act="chgOpen" data-k="${esc(l.key)}">Change class</button><button type="button" class="sa-btn sm ghost" data-act="mark" data-s="clear" data-k="${esc(l.key)}">Clear mark</button></div>` : ''}
     </div>`;
   }
   function subjectRow(s) {
@@ -894,6 +894,21 @@ export function mount(root, storage, opts = {}) {
   function sheetHtml() {
     const sh = ui.sheet; if (!sh) return '';
     const close = '<button type="button" class="sa-btn ghost" data-act="closeSheet">Cancel</button>';
+    if (sh.t === 'change' || sh.t === 'chgYes') {
+      const l = find(sh.k);
+      if (!l) return '';
+      const from = subj(l.subjectId);
+      const to = sh.id ? subj(sh.id) : null;
+      const when = `${t12(l.start)}${l.end ? ' to ' + t12(l.end) : ''}`;
+      if (sh.t === 'chgYes') return `<dialog class="sa-sheet sa-confirm" aria-label="Move the mark"><div class="grab"></div><h2>Move this mark?</h2>
+        <p class="sa-confirm-msg">${l.status === 'present' ? 'Present' : l.status === 'absent' ? 'Absent' : l.status === 'cancelled' ? 'Cancelled' : 'Holiday'} stays marked, and will count for ${esc(pickName(to))} instead of ${esc(pickName(from))}. Both subjects' percentages change. The time stays ${esc(when)}.</p>
+        <div class="sa-confirm-btns"><button type="button" class="sa-btn" data-act="chgBack" data-k="${esc(sh.k)}">Cancel</button><button type="button" class="sa-btn primary" data-act="chgDo" data-k="${esc(sh.k)}" data-id="${esc(sh.id)}">Move it</button></div></dialog>`;
+      return `<dialog class="sa-sheet" aria-label="Change class"><div class="grab"></div><h2>Change class</h2>
+        <p class="small muted" style="margin:0 0 var(--s2)">Only the subject changes. The date and the time stay as they are.</p>
+        <p class="muted tab-num" style="margin:0 0 var(--s3)">${esc(dmy(l.date))} \u00b7 ${esc(when)}</p>
+        ${field('Subject', `<select id="chg-sub" class="sa-input">${subjectOptions(l.subjectId, '', true)}</select>`)}
+        <div class="sa-pa"><button type="button" class="sa-btn ghost" data-act="closeSheet">Cancel</button><button type="button" class="sa-btn primary" data-act="chgGo" data-k="${esc(sh.k)}">Change class</button></div></dialog>`;
+    }
     if (sh.t === 'confirm') return `<dialog class="sa-sheet sa-confirm" aria-label="Confirm"><div class="grab"></div><h2>${esc(sh.title)}</h2><p class="sa-confirm-msg">${esc(sh.msg)}</p><div class="sa-confirm-btns"><button type="button" class="sa-btn" data-act="confirmNo">Cancel</button><button type="button" class="sa-btn ${sh.act === 'sampleLoad' ? 'primary' : 'dangerfill'}" data-act="confirmYes">${sh.act === 'sampleLoad' ? 'Load sample data' : sh.act === 'sampleClear' ? 'Clear sample data' : sh.act === 'restore' ? 'Replace' : 'Delete'}</button></div></dialog>`;
     let inner = '';
     if (sh.t === 'subject') { const s = sh.id ? subj(sh.id) : { name: '', code: '', faculty: '', credits: 3 };
@@ -1013,6 +1028,43 @@ export function mount(root, storage, opts = {}) {
   const rerender = () => { if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { try { document.startViewTransition(() => render()); return; } catch (e) { /* fall through */ } } render(); };
 
   /* ---------- actions ---------- */
+  // Moving a lecture to another subject changes this date only. A lecture that comes from the
+  // weekly template gets a day plan for that date first, so the template itself is never rewritten.
+  // A mark that is already on the lecture travels with it: the attendance happened, it was filed
+  // under the wrong subject, and clearing it would make him mark it again.
+  function applyClassChange(key, id) {
+    const l = find(key);
+    if (!l || !subj(id)) return;
+    const date = l.date;
+    if (!l.extra) {
+      const day = state.days[date];
+      const hadPlan = !!(day && day.slots && day.slots.length);
+      if (!hadPlan) {
+        // the day gets its own copy of the timetable, so marks already on the template keys have
+        // to come across to the new keys or they would be left behind on a lecture that no longer exists
+        const before = L.lecturesOn(state, date).filter(x => !x.extra);
+        const marks = before.map(x => ({ start: x.start, end: x.end || '', rec: state.records[x.key] ? { ...state.records[x.key] } : null, key: x.key })).filter(x => x.rec);
+        L.setDayPlan(state, date, L.entriesFrom(state, date));
+        const made = (state.days[date] && state.days[date].slots) || [];
+        for (const m of marks) {
+          const slot = made.find(x => x.start === m.start && (x.end || '') === m.end);
+          if (!slot) continue;
+          delete state.records[m.key];
+          state.records[L.recKey(date, slot.id)] = { ...m.rec, slotId: slot.id, subjectId: slot.subjectId, date };
+        }
+      }
+      const slots = (state.days[date] && state.days[date].slots) || [];
+      const e = slots.find(x => x.start === l.start && (x.end || '') === (l.end || '')) || slots.find(x => x.start === l.start);
+      if (e) {
+        e.subjectId = id;
+        const rk = L.recKey(date, e.id);
+        if (state.records[rk]) state.records[rk].subjectId = id;
+      }
+    }
+    const rec = state.records[key];
+    if (rec) rec.subjectId = id;
+    save();
+  }
   const find = k => { const [date] = k.split('|'); const l = L.lecturesOn(state, date).find(x => x.key === k); const r = state.records[k]; return l || (r ? { key: k, date: r.date, slotId: r.slotId, subjectId: r.subjectId, start: r.start, end: r.end, room: r.room } : null); };
   function download(name, text, type) { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('Download started. Or use Show backup text.'); } catch (e) { toast('Downloads blocked. Use Show backup text.'); } }
   /* ---------- backup with photos ---------- */
@@ -1117,6 +1169,10 @@ export function mount(root, storage, opts = {}) {
       case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; const before = [[l.key, state.records[l.key] ? { ...state.records[l.key] } : null]]; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; ui.undo = before; const nw = state.records[l.key]; toast(nw ? 'Marked ' + nw.status : 'Mark cleared', true); done(); break; }
       case 'markAll': { const d = el.dataset.d, s = el.dataset.s; const ls = L.lecturesOn(state, d).filter(l => subjects().some(x => x.id === l.subjectId)); const before = ls.map(l => [l.key, state.records[l.key] ? { ...state.records[l.key] } : null]); ls.forEach(l => L.setStatus(state, l, s)); ui.more = null; ui.undo = ls.length ? before : null; toast(ls.length ? `${ls.length} lecture${ls.length > 1 ? 's' : ''} marked ${s}` : 'Nothing to mark', ls.length > 0); done(); break; }
       case 'more': ui.more = ui.more === el.dataset.k ? null : el.dataset.k; render(); break;
+      case 'chgOpen': ui.more = null; ui.sheet = { t: 'change', k: el.dataset.k }; render(); break;
+      case 'chgGo': { const k = el.dataset.k; const l = find(k); if (!l) break; const sel = document.getElementById('chg-sub'); const id = sel ? sel.value : ''; if (!id || id === l.subjectId) { ui.sheet = null; render(); break; } if (l.status) { ui.sheet = { t: 'chgYes', k, id }; render(); break; } applyClassChange(k, id); ui.sheet = null; toast('Moved to ' + pickName(subj(id))); done(); break; }
+      case 'chgBack': ui.sheet = { t: 'change', k: el.dataset.k }; render(); break;
+      case 'chgDo': { const k = el.dataset.k; applyClassChange(k, el.dataset.id); ui.sheet = null; toast('Moved to ' + pickName(subj(el.dataset.id)), true); done(); break; }
       case 'dayStep': ui.day = v === '0' ? todayFn() : L.addDays(ui.day, +v); render(); break;
       case 'month': { const [y, m] = ui.calMonth.split('-').map(Number); const d = new Date(y, m - 1 + +v, 1); ui.calMonth = `${d.getFullYear()}-${L.pad(d.getMonth() + 1)}`; ui.calSel = `${ui.calMonth}-01`; render(); break; }
       case 'calSel': ui.calSel = el.dataset.d; ui.calMonth = el.dataset.d.slice(0, 7); render(); break;
