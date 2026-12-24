@@ -158,6 +158,19 @@ export function propagateDayPlan(state, date, entries) {
 export function clearDayPlan(state, date) { if (state.days && state.days[date]) { delete state.days[date].slots; if (!state.days[date].photo) delete state.days[date]; } }
 export function setDayPhoto(state, date, has) { state.days = state.days || {}; const d = state.days[date] || {}; if (has) d.photo = true; else delete d.photo; if (d.slots || d.photo) state.days[date] = d; else delete state.days[date]; }
 // Entries to copy from another date (what actually ran or was planned that day), as editable draft rows.
+// The run of attended lectures as the app already counts it: a present lecture extends the run, an
+// absence ends it, and a cancelled class or a holiday is skipped without breaking it. Returns the
+// run that is going now (with its records), the best run with its dates, and the most recent miss.
+export function streakInfo(records) {
+  const ordered = Object.values(records || {}).filter(r => r && r.date).sort((a, b) => (a.date === b.date ? String(a.start || '').localeCompare(String(b.start || '')) : a.date.localeCompare(b.date)));
+  let run = 0, start = null, best = 0, bestStart = null, bestEnd = null, lastMiss = null;
+  let cur = [];
+  for (const r of ordered) {
+    if (r.status === 'present') { if (run === 0) { start = r.date; cur = []; } run += 1; cur.push(r); if (run > best) { best = run; bestStart = start; bestEnd = r.date; } }
+    else if (r.status === 'absent') { run = 0; start = null; cur = []; lastMiss = r; }
+  }
+  return { current: { n: run, start, recs: cur }, best: { n: best, start: bestStart, end: bestEnd }, lastMiss };
+}
 export function entriesFrom(state, date) { return lecturesOn(state, date).filter(l => !l.extra || l.slotId === null && false || true).map(l => ({ subjectId: l.subjectId, start: l.start, end: l.end, room: l.room })); }
 // His ask, 23 Dec: a class is 55 minutes unless the student says otherwise.
 export const DEFAULT_LEN = 55;
