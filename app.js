@@ -2,6 +2,7 @@ import { SAMPLE_KEY, makeSample } from './sample-data.js';
 import { openJourney } from './share/editor.js';
 import * as L from './logic.js';
 import { qrcode } from './qr.js';
+import * as CMP from './compare.js';
 import { normCode, readPhoto, readText, classCodeFor } from './ocr.js';
 import { SITE_URL } from './config.js';
 import { createSync, COPY as SYNC_COPY } from './share/sync.js';
@@ -81,7 +82,7 @@ export function mount(root, storage, opts = {}) {
     ui.sheet = null; ui.pick = null; ui.subj = null; ui.confirm = null; ui.fab = false; ui.more = null; ui.marksSubj = 'all'; ui.calc.subj = 'all';
     ui.backupText = false; toast(on ? 'Showing sample data' : clear ? 'Sample data cleared' : 'Showing your real data'); render();
   };
-  const ui = { setup: null, setupText: '', setupMsg: '', repCard: 'teacher', repState: 'stack', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings', 'report'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, splash: !opts.noSplash };
+  const ui = { setup: null, setupText: '', setupMsg: '', cmpText: '', cmpMsg: '', cmpPending: null, cmpQr: false, cmpName: '', repCard: 'teacher', repState: 'stack', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings', 'report'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, splash: !opts.noSplash };
   const realPhotos = opts.photos || memPhotos();
   const photos = Object.fromEntries(['get','put','del'].map(key => [key,(...args)=>sampleMode ? Promise.resolve(null) : realPhotos[key](...args)]));
   const pcache = {}; const loadPhoto = d => { if (d in pcache || sampleMode) return; pcache[d] = null; const activeState = state; photos.get(d).then(u => { if (u && state === activeState) { pcache[d] = u; render(); } }).catch(() => {}); };
@@ -162,7 +163,7 @@ export function mount(root, storage, opts = {}) {
   });
   const hideToast = () => { clearTimeout(toast.t); const d = root.querySelector('.sa-toast'); if (!d || d.classList.contains('is-out')) { ui.toast = ''; return; } d.classList.add('is-out'); clearTimeout(toast.o); toast.o = setTimeout(() => { ui.toast = ''; paintToast(); }, 200); };
   const toast = (msg, undo = false) => { toast.undo = undo; if (!undo) ui.undo = null; const hold = undo ? 6000 : 2600; clearTimeout(toast.t); clearTimeout(toast.o); const live = root.querySelector('.sa-toast'); if (msg === ui.toast && live && !live.classList.contains('is-out')) { toast.t = setTimeout(hideToast, hold); return; } if (live) live.remove(); ui.toast = msg; paintToast(); toast.t = setTimeout(hideToast, hold); };
-  const paintToast = () => { const old = root.querySelector('.sa-toast'); const host = root.querySelector('.sa'); if (!ui.toast || !host) { if (old) old.remove(); return; } if (old && old.dataset.msg === ui.toast && !old.classList.contains('is-out')) return; if (old) old.remove(); const d = document.createElement('div'); d.className = 'sa-toast'; d.setAttribute('role', 'status'); d.dataset.msg = ui.toast; d.textContent = ui.toast; if (toast.undo && ui.undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'sa-toast-undo'; b.dataset.act = 'undo'; b.textContent = 'Undo'; d.appendChild(b); } host.appendChild(d); };
+  const paintToast = () => { const old = root.querySelector('.sa-toast'); const host = root.querySelector('.sa'); if (!ui.toast || !host) { if (old) old.remove(); return; } if (old && old.dataset.msg === ui.toast && !old.classList.contains('is-out')) return; if (old) old.remove(); const d = document.createElement('div'); d.className = 'sa-toast ph-no-capture ph-mask'; d.setAttribute('role', 'status'); d.dataset.msg = ui.toast; d.textContent = ui.toast; if (toast.undo && ui.undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'sa-toast-undo'; b.dataset.act = 'undo'; b.textContent = 'Undo'; d.appendChild(b); } host.appendChild(d); };
   const subjects = () => state.subjects.filter(s => s.sem === state.sem);
   // Subjects feed the Plan tab: one plan row per subject name, matched loosely so a rename does not duplicate.
   const normName = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -656,8 +657,8 @@ export function mount(root, storage, opts = {}) {
       <div class="sa-section"><div class="sa-h sa-h-prev"><h2>Semester records</h2><button class="sa-link" data-act="sheet" data-t="prev">Add semester</button></div>${prev.length ? `<table class="sa-table sa-prevtab"><thead><tr><th>Semester</th><th>SGPA</th><th>Credits</th><th></th></tr></thead><tbody>${prev.map(r => `<tr><td>${esc(r.name)}</td><td>${(+r.sgpa).toFixed(2)}</td><td>${r.credits}</td><td><button type="button" class="sa-btn sm ghost sa-del" data-act="delPrev" data-id="${r.id}" aria-label="Delete ${esc(r.name)}" title="Delete semester">${ic('trash', 18)}</button></td></tr>`).join('')}</tbody></table><div class="sa-stats" style="margin-top:var(--s4)"><div class="sa-stat accentb"><span class="micro">CGPA so far</span><b>${cg === null ? '--' : cg.toFixed(2)}</b></div>${withCur !== null ? `<div class="sa-stat"><span class="micro">With this semester</span><b>${withCur.toFixed(2)}</b></div>` : ''}</div>` : '<p class="muted">Add earlier semesters to see your CGPA.</p>'}</div>`;
   }
   function vTools() {
-    const body = ui.tools === 'attendance' ? tAttendance() : ui.tools === 'marks' ? tMarks() : tGpa();
-    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Plan</h2></div><div style="margin-bottom:var(--s4)">${seg('tools', [['attendance', 'Attendance'], ['marks', 'Marks'], ['gpa', 'GPA']], ui.tools, 'current', 'full')}</div>${body}</div>`;
+    const body = ui.tools === 'attendance' ? tAttendance() : ui.tools === 'marks' ? tMarks() : ui.tools === 'compare' ? tCompare() : tGpa();
+    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Plan</h2></div><div style="margin-bottom:var(--s4)">${seg('tools', [['attendance', 'Attendance'], ['marks', 'Marks'], ['gpa', 'GPA'], ['compare', 'Compare']], ui.tools, 'current', 'full')}</div>${body}</div>`;
   }
 
   // The sync card. Hidden completely until a Firebase project is configured, so a build without
@@ -685,6 +686,106 @@ export function mount(root, storage, opts = {}) {
     }
     return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}</div>`;
   }
+  /* ---------- Compare: one friend, one snapshot, no server ---------- */
+  // The friend's numbers travel inside the link they send. Nothing is uploaded and nothing is
+  // polled, so a comparison is a dated snapshot: the screen always says when it was shared.
+  function cmpOwn() {
+    const recs = Object.values(state.records || {});
+    const all = L.tally(recs);
+    const s = {};
+    for (const sub of subjects()) {
+      if (!sub.code) continue;
+      const t = L.tally(recs.filter(r => r.subjectId === sub.id));
+      if (t.conducted) s[String(sub.code).toUpperCase()] = [t.attended, t.conducted];
+    }
+    return { o: L.pct(all.attended, all.conducted), s, st: CMP.bestStreak(recs), any: all.conducted > 0 };
+  }
+  const cmpName = () => (ui.cmpName || '').trim();
+  const cmpLink = () => CMP.linkFor(CMP.buildPayload(state, cmpName(), L.ymd(new Date())), siteLink() || location.href.split('#')[0]);
+  // Sending mine is remembered, so the screen can say who it is waiting for instead of starting over.
+  function markSent() {
+    if (CMP.peers().some(p => p.dir === 'out')) return;
+    const own = cmpOwn();
+    CMP.putPeer({ id: 'out', name: cmpName() || 'Your friend', dir: 'out', at: Date.now(), d: L.ymd(new Date()), o: own.o === null ? 0 : Math.round(own.o * 10) / 10, st: own.st, s: own.s });
+  }
+  const cmpTrack = (own, their) => `<div class="sa-track"><i style="width:${Math.max(0, Math.min(100, own || 0)).toFixed(1)}%"></i>${their === null || their === undefined ? '' : `<em style="left:${Math.max(0, Math.min(100, their)).toFixed(1)}%"></em>`}</div>`;
+  function tCompare() {
+    const wrap = html => `<div class="ph-no-capture ph-mask" style="padding-bottom:110px">${html}</div>`;
+    const own = cmpOwn();
+    const list = CMP.peers();
+    const peer = list.find(x => x.dir === 'in') || list[0] || null;
+    const iosBrowser = /iphone|ipad|ipod/i.test(navigator.userAgent) && navigator.standalone === undefined;
+    const hero = (ghost) => `<section class="sa-card sa-cmp-hero ph-no-capture ph-mask">
+      <div class="sa-cmp-big">${own.o === null ? '—' : L.fmtPct(own.o)}<span>%</span></div>
+      <div class="sa-cmp-cap">your attendance</div>
+      ${cmpTrack(own.o || 0, ghost === undefined || ghost === null ? null : ghost)}
+      <p class="small muted" style="margin-top:8px">${ghost === undefined || ghost === null
+        ? 'Nothing is uploaded. The link you send carries these numbers to whoever you send it to.'
+        : `${esc(peer.name)} is at ${L.fmtPct(ghost)}%${peer.st !== null && peer.st !== undefined ? ` \u00b7 best streak: yours ${own.st} days, theirs ${peer.st}` : ''}.`}</p></section>`;
+
+    if (ui.cmpPending) {
+      const p = ui.cmpPending;
+      return wrap(`${hero(null)}
+        <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px" aria-label="Compare request">
+          <b>${esc(p.name)} wants to compare.</b>
+          <p class="small muted" style="margin:8px 0 0">You will see their overall percentage, their subject percentages${p.st ? ' and their best streak' : ''}. They will not see yours unless you send yours back.</p>
+          ${iosBrowser ? '<p class="small muted" style="margin:8px 0 0">On iPhone, open SmartAttend from your home screen, tap Compare and paste this link there.</p>' : ''}
+          <div class="sa-wrapchips" style="margin-top:12px"><button class="sa-btn primary" data-act="cmpAccept">Compare</button><button class="sa-btn ghost" data-act="cmpDismiss">Not now</button></div>
+        </section>`);
+    }
+    const invite = `<section class="sa-card ph-no-capture ph-mask" style="margin-top:16px">
+      <div class="sa-field"><label for="cmp-in">Their link or code</label><input id="cmp-in" class="sa-input" data-in="cmpText" value="${esc(ui.cmpText)}" placeholder="Paste the link they sent" autocomplete="off" spellcheck="false"></div>
+      <button class="sa-btn primary block" data-act="cmpParse" style="margin-top:8px">Compare</button>
+      ${ui.cmpMsg ? `<p class="small muted" role="status" style="margin:8px 0 0">${esc(ui.cmpMsg)}</p>` : ''}
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+      <div class="sa-field"><label for="cmp-name">Your name, for them</label><input id="cmp-name" class="sa-input" data-in="cmpName" value="${esc(ui.cmpName)}" placeholder="Optional" maxlength="24" autocomplete="off"></div>
+      <div class="sa-wrapchips" style="margin-top:8px"><button class="sa-btn" data-act="cmpShare">${ic('share', 18)}Send mine</button><button class="sa-btn" data-act="cmpCopy">Copy link</button><button class="sa-btn" data-act="cmpQr">${ic('qr', 18)}Show QR</button></div>
+      <p class="small muted" style="margin:8px 0 0">Anyone you send this link or QR to can read the numbers in it.</p>
+      ${ui.cmpQr ? `<div class="sa-qr-wrap" style="margin-top:12px">${qrSvg(cmpLink())}</div><p class="small muted">They scan this, or you paste the same link into a chat.</p>` : ''}
+    </section>`;
+
+    if (!peer) return wrap(`${hero(null)}${invite}`);
+
+    if (peer.dir === 'out') return wrap(`${hero(null)}
+      <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px"><div class="sa-row-top"><div class="sa-row-title">Waiting for ${esc(peer.name)}<div class="sa-row-sub">Sent ${dmy(new Date(peer.at).toISOString().slice(0, 10))}</div></div><span class="sa-chip dash">Waiting</span></div>
+      <p class="small muted" style="margin:8px 0 0">Their line appears when they send theirs back.</p>
+      <div class="sa-wrapchips" style="margin-top:12px"><button class="sa-btn" data-act="cmpCopy">Copy link again</button><button class="sa-btn" data-act="cmpQr">${ic('qr', 18)}Show QR</button></div></section>
+      ${invite}`);
+
+    // One convention, the same in every row: the second column is always yours, the third is
+    // always theirs, the fourth is the gap between them, and an up arrow always means you are
+    // ahead. The legend above the list says so, because a student should not have to work it out.
+    const rows = [];
+    const ownCodes = Object.keys(own.s);
+    const theirCodes = Object.keys(peer.s || {});
+    const missing = theirCodes.filter(c => !ownCodes.includes(c)).length;
+    const gap = (diff, unit) => `<div class="sa-delta ${diff === null ? 'none' : diff > 0 ? 'up' : diff < 0 ? 'down' : 'even'}">${diff === null ? '\u2013' : diff === 0 ? '\u00b7' : (diff > 0 ? '\u2191' : '\u2193') + (unit ? Math.abs(diff).toFixed(1) : Math.abs(diff))}</div>`;
+    const head = `<div class="sa-fhead" aria-hidden="true"><span></span><span>You</span><span>Them</span><span>Gap</span></div>`;
+    if (peer.st !== null && peer.st !== undefined) {
+      rows.push(`<div class="sa-frow"><div class="sa-row-top"><div class="sa-name"><span class="sa-nm">Best streak</span></div><div class="sa-you">${own.st} days</div><div class="sa-them">${peer.st} days</div>${gap(own.st - peer.st, false)}</div></div>`);
+    }
+    for (const sub of subjects().slice().sort((a, b) => String(a.code).localeCompare(String(b.code)))) {
+      const code = String(sub.code || '').toUpperCase();
+      if (!own.s[code]) continue;
+      const [a, c] = own.s[code];
+      const p = L.pct(a, c);
+      const t = peer.s[code];
+      const theirs = t ? L.pct(t[0], t[1]) : null;
+      rows.push(`<div class="sa-frow"><div class="sa-row-top">
+        <div class="sa-name"><span class="sa-nm">${esc(sub.shortName || sub.name)}</span><span class="sa-nc">${a}/${c}</span></div>
+        <div class="sa-you">${L.fmtPct(p)}%</div>
+        <div class="sa-them">${theirs === null ? '\u2013' : L.fmtPct(theirs) + '%'}</div>
+        ${gap(theirs === null ? null : p - theirs, true)}</div>
+        ${cmpTrack(p, theirs)}</div>`);
+    }
+    return wrap(`${hero(peer.o)}
+      <p class="small muted" style="margin:8px 0 0">${esc(peer.name)} \u00b7 shared ${peer.d ? dmy(peer.d) : 'unknown date'} \u00b7 snapshot, not live${missing ? ` \u00b7 ${missing} subject${missing === 1 ? '' : 's'} not in your list` : ''}</p>
+      <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px">${head}${rows.join('')}</section>
+      <div class="sa-wrapchips" style="margin-top:12px"><button class="sa-btn primary" data-act="cmpShare">Send mine back</button><button class="sa-btn" data-act="cmpCopy">Copy my link</button></div>
+      <p class="small muted" style="margin-top:8px">A comparison is a snapshot. When either of you marks more lectures, send the link again.</p>
+      ${invite}`);
+  }
+
   // His call, 24 Dec: a report is a card you pick, not a set of switches. Two cards, one page and
   // three pages. The file is made by the browser's own print-to-PDF from the page in
   // print-report.html, so nothing new is downloaded and nothing new has to be cached.
@@ -842,7 +943,7 @@ export function mount(root, storage, opts = {}) {
   function tagAnalytics(host) { for (const [sel, name] of PH_TAGS) host.querySelectorAll(sel).forEach(el => { const n = name(el); if (n) el.setAttribute('data-ph-event', n); }); }
   function render() {
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
-    const fab = ui.tab === 'settings' || ui.tab === 'report' || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
+    const fab = ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
       <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}</div></div>`;
     const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0].join('|');
@@ -1011,7 +1112,13 @@ export function mount(root, storage, opts = {}) {
       case 'calFilter': ui.calFilter = v; render(); break;
       case 'calView': ui.calView = v; render(); break;
       case 'ttDay': ui.ttDay = +v; render(); break;
-      case 'tools': ui.tools = v; render(); break;
+      case 'tools': ui.tools = v; ui.cmpMsg = ''; render(); break;
+      case 'cmpParse': { const r = CMP.parsePayload(ui.cmpText); if (!r.ok) { ui.cmpMsg = r.reason === 'version' ? 'That link is from a newer SmartAttend. Ask them to update it.' : r.reason === 'empty' ? 'Paste the link they sent first.' : 'That link is incomplete. Ask them to send it again.'; render(); break; } ui.cmpPending = r.peer; ui.cmpMsg = ''; render(); break; }
+      case 'cmpAccept': { const p = ui.cmpPending; if (!p) break; CMP.putPeer({ ...p, dir: 'in' }); ui.cmpPending = null; ui.cmpText = ''; if (location.hash) history.replaceState(null, '', location.pathname + location.search); render(); toast('Comparing with ' + p.name); break; }
+      case 'cmpDismiss': { ui.cmpPending = null; ui.cmpText = ''; if (location.hash) history.replaceState(null, '', location.pathname + location.search); render(); break; }
+      case 'cmpCopy': { const link = cmpLink(); markSent(); const done = () => toast('Link copied'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done).catch(() => { ui.cmpMsg = link; render(); }); else { ui.cmpMsg = link; render(); } break; }
+      case 'cmpShare': { const link = cmpLink(); markSent(); if (navigator.share) navigator.share({ title: 'Compare attendance on SmartAttend', text: 'My attendance snapshot', url: link }).catch(() => {}); else { try { navigator.clipboard.writeText(link); } catch (err) {} toast('Link copied'); } break; }
+      case 'cmpQr': ui.cmpQr = !ui.cmpQr; render(); break;
       case 'gpaMode': ui.gpaMode = +v; render(); break;
       case 'calManual': { if (v === '1') { const sv = ui.calc.manual; ui.calc.manual = false; const x = calcBase(); ui.calc.manual = sv; ui.calc.a = x.a; ui.calc.c = x.c; } ui.calc.manual = v === '1'; render(); break; }
       case 'openSubj': ui.subj = el.dataset.id; ui.tab = 'subjects'; rerender(); break;
@@ -1104,6 +1211,8 @@ export function mount(root, storage, opts = {}) {
       readText(file, (st, p) => { if (!live()) return; const pct = Math.round(p * 100); if (st === 'recognizing text') { ui.setupMsg = `Reading the photo ${pct}%`; render(); } }).then(text => { if (!live()) return; const list = L.parseSubjects(text); if (list.length) { const lines = list.map(x => [x.code, x.name].filter(Boolean).join(' ') + (x.credits ? ` (${x.credits})` : '')).join('\n'); ui.setupText = [ui.setupText.trim(), lines].filter(Boolean).join('\n'); const box = root.querySelector('#setup-text'); if (box) { box.blur(); box.value = ui.setupText; } } ui.setupMsg = list.length ? 'Check the lines below. Photos are read on your phone and can get letters wrong.' : 'No subjects found in that photo. Type them below.'; render(); })
         .catch(() => { if (!live()) return; ui.setupMsg = 'Could not read that photo. Type or paste the subjects below.'; render(); });
       return; }
+    if (k === 'cmpText') { ui.cmpText = el.value; ui.cmpMsg = ''; return; }
+    if (k === 'cmpName') { ui.cmpName = el.value; return; }
     if (k === 'siteUrl') { state.siteUrl = el.value.trim(); save(); const w = root.querySelector('.sa-qr-wrap'); const l = siteLink(); if (w) w.innerHTML = l ? qrSvg(l) : '<div class="sa-qr-empty">Open the live site to see the QR code.</div>'; const ll = root.querySelector('.sa-linkline'); if (ll) ll.textContent = l; return; }
     if (k === 'dmy') { const b = el.closest('.sa-datebox'); const t = b && b.querySelector('.sa-datetxt'); if (t && el.value) t.textContent = dmy(el.value); return; }
     if (k === 'dayDate') { if (!el.value || !ui.sheet || ui.sheet.d === el.value) return; const o = ui.sheet; const pd = o.pd || {}, od = o.od || {}; const nd = el.value; ui.sheet = { t: 'day', d: nd, draft: dayEntries(nd), pd, od, photoOnly: o.photoOnly, photo: (nd in pd) ? pd[nd] : undefined, ocr: od[nd] || null }; render(); return; }
@@ -1261,6 +1370,9 @@ export function mount(root, storage, opts = {}) {
   if (opts.sharedFile && !sampleMode) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(() => toast('Could not read the shared photo'));
   if (seedPlanFromSubjects()) save();
   { const sp = new URLSearchParams(location.search).get('subject'); if (sp && state.subjects.some(s => s.id === sp)) { ui.subj = sp; ui.tab = 'subjects'; } }
+  // A comparison link carries the friend's snapshot in the fragment, which never leaves the phone.
+  // Nothing is stored until they tap Compare.
+  { const h = location.hash || ''; if (/cmp=/.test(h)) { const r = CMP.parsePayload(h); if (r.ok) { ui.cmpPending = r.peer; ui.tab = 'tools'; ui.tools = 'compare'; } else if (r.reason === 'version') { ui.tab = 'tools'; ui.tools = 'compare'; ui.cmpMsg = 'That link is from a newer SmartAttend. Ask them to update it.'; } } }
   document.addEventListener('visibilitychange', () => { if (document.hidden) checkReminders(); });
   try { navigator.serviceWorker.addEventListener('message', e => { const id = e.data && e.data.subject; if (id && state.subjects.some(s => s.id === id)) { ui.subj = id; ui.tab = 'subjects'; render(); } }); } catch (e) {}
   // The installed app and a browser tab share storage: take the other one's save instead of overwriting it.
