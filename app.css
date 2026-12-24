@@ -812,6 +812,11 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-cmp-big { font-family: var(--num, Georgia, serif); font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
 .sa-cmp-big span { font-size: 20px; margin-left: 1px; }
 .sa-cmp-cap { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-top: 6px; }
+/* The streak as a badge on the identity line, opposite You. Cream pill, ink text, oxblood flame. */
+.sa-cmp-id { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.sa-cmp-you { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.sa-cmp-streak { flex: none; gap: 5px; padding-left: 9px; }
+.sa-cmp-streak svg { flex: none; color: var(--accent); }
 .sa-track { position: relative; height: 6px; border-radius: 3px; background: var(--line); margin-top: 10px; }
 .sa-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--present-fill); }
 .sa-track em { position: absolute; top: -3px; width: 2px; height: 12px; border-radius: 1px; background: var(--ink); opacity: .6; }
