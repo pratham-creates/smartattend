@@ -806,3 +806,32 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-presets-mini span { font-size: 12px; color: var(--ink-3); }
 .sa-presets-mini .teal { box-shadow: inset 0 3px 0 var(--teal, #1FB5A6); }
 .sa-presets-mini .ink { box-shadow: inset 0 3px 0 var(--accent); }
+
+/* Compare: one friend, one snapshot. The row is a fixed four column grid so nothing wraps. */
+.sa-cmp-hero { padding: 16px; }
+.sa-cmp-big { font-family: var(--num, Georgia, serif); font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.sa-cmp-big span { font-size: 20px; margin-left: 1px; }
+.sa-cmp-cap { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-top: 6px; }
+.sa-track { position: relative; height: 6px; border-radius: 3px; background: var(--line); margin-top: 10px; }
+.sa-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--present-fill); }
+.sa-track em { position: absolute; top: -3px; width: 2px; height: 12px; border-radius: 1px; background: var(--ink); opacity: .6; }
+.sa-frow { padding: 10px 0; }
+.sa-frow + .sa-frow { border-top: 1px solid var(--line); }
+.sa-frow .sa-row-top { display: grid; grid-template-columns: minmax(0, 1fr) 56px 46px 40px; column-gap: 8px; align-items: baseline; }
+.sa-frow .sa-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-frow .sa-you, .sa-frow .sa-them, .sa-frow .sa-delta { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sa-frow .sa-you { font-size: 14px; }
+.sa-frow .sa-them { font-size: 14px; color: var(--ink-3); }
+.sa-fhead { display: grid; grid-template-columns: minmax(0, 1fr) 56px 46px 40px; column-gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.sa-fhead span { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); text-align: right; }
+.sa-frow .sa-name { display: grid; gap: 1px; }
+.sa-frow .sa-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-frow .sa-nc { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sa-frow .sa-delta { font-size: 12px; }
+.sa-frow .sa-delta.up { color: var(--teal); }
+.sa-frow .sa-delta.down { color: var(--red); }
+.sa-frow .sa-delta.none { color: var(--ink-3); }
+@media (max-width: 359px) {
+  .sa-frow .sa-row-top, .sa-fhead { grid-template-columns: minmax(0, 1fr) 56px 46px; }
+  .sa-frow .sa-delta, .sa-fhead span:last-child { display: none; }
+}
