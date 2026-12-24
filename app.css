@@ -840,3 +840,46 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
   .sa-frow .sa-row-top, .sa-fhead { grid-template-columns: minmax(0, 1fr) 56px 46px; }
   .sa-frow .sa-delta, .sa-fhead span:last-child { display: none; }
 }
+
+
+/* The streak row on Today: the flame in its soft circle, two lines, the chevron. The type of the
+   two lines lives here and in streakRow() only, so picking another treatment is one edit. */
+.sa-streak { display: flex; align-items: center; gap: var(--s3); width: 100%; padding: 10px var(--s3); margin: 0 0 var(--s4); border: 1px solid var(--line); border-radius: var(--r-inner); background: var(--surface); color: var(--ink); font: inherit; text-align: left; }
+.sa-streak:active { background: var(--surface-2); }
+.sa-streak-flame { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--amber-soft); color: var(--amber); }
+.sa-streak-tx { display: grid; gap: 1px; min-width: 0; }
+.sa-streak-tx b { font-size: 16px; font-weight: 600; line-height: 1.2; }
+.sa-streak-tx span { font-size: 13px; color: var(--ink-2); line-height: 1.2; }
+.sa-streak-go { flex: none; margin-left: auto; color: var(--ink-3); display: grid; place-items: center; }
+
+/* The streak page, opened from that row. */
+.sa-back { display: inline-flex; align-items: center; gap: 2px; margin-bottom: var(--s2); }
+.sa-streak-card { padding: var(--s3) var(--s4) var(--s4); }
+.sa-streak-card + .sa-streak-card { margin-top: var(--s4); }
+.sa-streak-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s3); }
+.sa-streak-pill { background: var(--present-fill); color: var(--on-present); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+/* Month by month: the month as a real calendar, then the four-week average under it. */
+.sa-mchips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); }
+.sa-mchip { min-height: 32px; padding: 0 14px; border-radius: var(--r-chip); border: 1px dashed var(--line-strong); background: transparent; color: var(--ink-2); font-size: var(--fs-14); }
+.sa-mchip.on { background: var(--present-fill); border-color: var(--present-fill); color: var(--on-present); font-weight: 600; }
+.sa-cal-wd, .sa-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.sa-cal-wd { margin-bottom: 6px; }
+.sa-cal-wd span { font-size: 11px; color: var(--ink-3); text-align: center; }
+.sa-cal-d { aspect-ratio: 1; border-radius: 12px; display: grid; place-items: center; font-size: var(--fs-14); background: var(--surface-2); color: var(--ink-3); }
+.sa-cal-d.present { background: var(--present-fill); color: var(--on-present); }
+.sa-cal-d.miss { background: var(--red-soft); color: var(--red); }
+.sa-cal-today { outline: 2px solid var(--teal); outline-offset: 1px; }
+.sa-split { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
+.sa-split-head { display: block; margin-bottom: var(--s3); }
+/* One row per month, shaped like a subject row: name, percentage, wave with the target tick. */
+.sa-mrows { display: grid; }
+.sa-trend-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sa-trend-foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin-top: var(--s2); }
+.sa-trend-months { position: relative; height: 16px; margin-top: 2px; }
+.sa-trend-months span { position: absolute; top: 0; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.sa-streak-legend { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
+.sa-streak-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.sa-streak-two b { display: block; font-family: var(--f-num); font-size: 20px; font-weight: 600; }
+.sa-streak-two span { display: block; }
+.sa .sa-streak-note { margin: var(--s5) 0 0; }
+@media (max-width: 359px) { .sa-streak-tx b { font-size: 15px; } }
