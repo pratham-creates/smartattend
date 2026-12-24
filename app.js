@@ -519,7 +519,7 @@ export function mount(root, storage, opts = {}) {
     return {
       head: `Since ${MONTHS_S[+rows[0].mm.slice(5, 7) - 1]} \u00b7 month by month`,
       body: `<div class="sa-mrows">${rows.map(r => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${MONTHS_S[+r.mm.slice(5, 7) - 1]}</div><div class="sa-time num">${n1(r.p)}<span class="sa-pc">%</span></div></div>${wave(r.p, 'sm', true)}</div>`).join('')}</div>
-      <div class="sa-streak-legend"><span class="sa-chip pres">One row is one month</span><span class="sa-chip dash">Tick is ${state.target}% target</span></div>`
+`
     };
   }
   // Four-week average: each point is the attendance over the 28 days ending that week.
