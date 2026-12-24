@@ -721,7 +721,7 @@ export function mount(root, storage, opts = {}) {
       ${cmpTrack(own.o || 0, ghost === undefined || ghost === null ? null : ghost)}
       <p class="small muted" style="margin-top:8px">${ghost === undefined || ghost === null
         ? 'Nothing is uploaded. The link you send carries these numbers to whoever you send it to.'
-        : `${esc(peer.name)} is at ${L.fmtPct(ghost)}%${peer.st !== null && peer.st !== undefined ? ` \u00b7 best streak: yours ${own.st} days, theirs ${peer.st}` : ''}.`}</p></section>`;
+        : `${esc(peer.name)} is at ${L.fmtPct(ghost)}%${peer.st !== null && peer.st !== undefined ? ` \u00b7 best streak: yours ${own.st} ${own.st === 1 ? 'class' : 'classes'}, theirs ${peer.st} ${peer.st === 1 ? 'class' : 'classes'}` : ''}.`}</p></section>`;
 
     if (ui.cmpPending) {
       const p = ui.cmpPending;
@@ -762,7 +762,9 @@ export function mount(root, storage, opts = {}) {
     const gap = (diff, unit) => `<div class="sa-delta ${diff === null ? 'none' : diff > 0 ? 'up' : diff < 0 ? 'down' : 'even'}">${diff === null ? '\u2013' : diff === 0 ? '\u00b7' : (diff > 0 ? '\u2191' : '\u2193') + (unit ? Math.abs(diff).toFixed(1) : Math.abs(diff))}</div>`;
     const head = `<div class="sa-fhead" aria-hidden="true"><span></span><span>You</span><span>Them</span><span>Gap</span></div>`;
     if (peer.st !== null && peer.st !== undefined) {
-      rows.push(`<div class="sa-frow"><div class="sa-row-top"><div class="sa-name"><span class="sa-nm">Best streak</span></div><div class="sa-you">${own.st} days</div><div class="sa-them">${peer.st} days</div>${gap(own.st - peer.st, false)}</div></div>`);
+      // A streak here counts lectures in a row, not days, so the row says so and the numbers stay
+      // bare: the share cards call the same count "classes in a row".
+      rows.push(`<div class="sa-frow"><div class="sa-row-top"><div class="sa-name"><span class="sa-nm">Best streak</span><span class="sa-nc">classes in a row</span></div><div class="sa-you">${own.st}</div><div class="sa-them">${peer.st}</div>${gap(own.st - peer.st, false)}</div></div>`);
     }
     for (const sub of subjects().slice().sort((a, b) => String(a.code).localeCompare(String(b.code)))) {
       const code = String(sub.code || '').toUpperCase();
