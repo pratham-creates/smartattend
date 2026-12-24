@@ -580,7 +580,7 @@ export function mount(root, storage, opts = {}) {
     </section>`;
     const trend = streakTrend(today); const months = monthRows(today);
     const runCard = `<section class="sa-card sa-streak-card">
-      <div class="sa-streak-head"><span class="micro">Month by month \u00b7 ${MONTHS_S[+((ui.streakMonth || today).slice(5, 7)) - 1]}</span><span class="sa-streak-pill">${st.current.n ? `${st.current.n} in a row` : 'No run'}</span></div>
+      <div class="sa-streak-head"><span class="micro">Month by month \u00b7 ${MONTHS_S[+((ui.streakMonth || today).slice(5, 7)) - 1]}</span></div>
       ${streakCalendar(today)}
       ${trend ? `<div class="sa-split"><span class="sa-split-head micro">${trend.head}</span>${trend.body}</div>` : ''}
       ${months ? `<div class="sa-split"><span class="sa-split-head micro">${months.head}</span>${months.body}</div>` : ''}
