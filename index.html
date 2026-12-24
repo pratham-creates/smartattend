@@ -23,9 +23,32 @@ try{var s=JSON.parse(localStorage.getItem('smartattend.v1')||'{}');var n=s.theme
         mask_all_text: false,
         mask_all_element_attributes: false,
         capture_performance: { web_vitals: true },
-        // Replay keeps input text masked (PostHog's default); on-screen text is recorded.
+        // Replay keeps input text masked (PostHog's default); on-screen text is recorded,
+        // except inside a ph-no-capture block, which the Compare screens use.
         session_recording: {
             maskAllInputs: true
+        },
+        // A comparison link carries another student's name, percentages and streak in its
+        // fragment. The fragment must never reach analytics, so every captured URL loses it here
+        // before the event is sent.
+        sanitize_properties: function (props) {
+            var keys = ['$current_url', '$referrer', '$initial_current_url', '$initial_referrer', '$session_entry_url', '$pathname'];
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i];
+                if (typeof props[k] === 'string' && props[k].indexOf('#') >= 0) props[k] = props[k].split('#')[0];
+            }
+            return props;
+        },
+        // Last gate: if a compare payload still survives anywhere in the event, drop the event
+        // rather than send it. Losing one analytics row is cheaper than leaking a classmate.
+        before_send: function (event) {
+            try {
+                if (JSON.stringify(event).indexOf('cmp=') < 0) return event;
+                var props = (event && event.properties) || {};
+                for (var k in props) if (typeof props[k] === 'string' && props[k].indexOf('#') >= 0) props[k] = props[k].split('#')[0];
+                if (JSON.stringify(event).indexOf('cmp=') >= 0) return null;
+            } catch (e) { return null; }
+            return event;
         }
     })
 
