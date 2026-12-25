@@ -55,8 +55,17 @@ const memPhotos = () => { const m = new Map(); return { get: async d => m.get(d)
 
 export function mount(root, storage, opts = {}) {
   // Read before anything else in the boot can write: a fresh install saves its state during the
-  // first render, so asking later would always answer "there is a save".
-  const firstRun = (() => { try { return !storage.load(); } catch (e) { return false; } })();
+  // first render, so asking later would always answer "there is a save". The session flag covers
+  // the reload the service worker can cause on a cold first visit, which would otherwise write that
+  // save and hide the start screen the student had just been shown.
+  const firstRun = (() => {
+    try {
+      if (storage.load()) return false;
+      if (sessionStorage.getItem('sa.firstopen') === '1') return true;
+      sessionStorage.setItem('sa.firstopen', '1');
+      return true;
+    } catch (e) { return false; }
+  })();
   root.style.setProperty('--sa-wave-img', `url("data:image/svg+xml;base64,${btoa("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'><path d='M-10 5 Q-5 0 0 5 T10 5 T20 5 T30 5' fill='none' stroke='black' stroke-width='4' stroke-linecap='butt'/></svg>")}")`);
   const todayFn = opts.today ? () => opts.today : () => L.ymd(new Date());
   let unreadable = false;
@@ -1190,7 +1199,7 @@ export function mount(root, storage, opts = {}) {
   function startScreen() {
     if (!startOpen) return '';
     const g = sync.get();
-    if (g.user) { startOpen = false; return ''; }   // signed in from here: it must not come back
+    if (g.user) { startOpen = false; try { sessionStorage.removeItem('sa.firstopen'); } catch (e) {} return ''; }   // signed in from here: it must not come back
     const th = theme();
     const widget = g.gis === 'noid'
       ? `<p class="small muted" style="margin:10px 0 0">${SYNC_COPY.gisNoId}</p>`
@@ -1503,7 +1512,7 @@ export function mount(root, storage, opts = {}) {
         render(); break; }
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
       case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
-      case 'startSkip': { startOpen = false; render(); break; }
+      case 'startSkip': { startOpen = false; try { sessionStorage.removeItem('sa.firstopen'); } catch (e) {} render(); break; }
       case 'nudgeSyncIn': { ui.tab = 'settings'; render(); setTimeout(() => { const c = root.querySelector('.sa-card'); if (c) c.scrollIntoView({ block: 'center' }); }, 60); break; }
       case 'nudgeSyncOff': { syncNudgeOff = true; render(); break; }
       case 'syncSignOut': { ui.sheet = { t: 'confirm', title: 'Sign out?', msg: SYNC_COPY.signOutAsk, act: 'syncSignOutYes' }; ui.fab = false; render(); break; }
