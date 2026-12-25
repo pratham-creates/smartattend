@@ -1,5 +1,4 @@
 import { SAMPLE_KEY, makeSample } from './sample-data.js';
-import { openJourney } from './share/editor.js';
 import * as L from './logic.js';
 import { qrcode } from './qr.js';
 import * as CMP from './compare.js';
@@ -8,6 +7,12 @@ import { SITE_URL } from './config.js';
 import { createSync, COPY as SYNC_COPY } from './share/sync.js';
 import { firebaseAdapter, SYNC_BUILD } from './share/sync-firebase.js';
 
+// The share studio is a big module and almost nobody opens it, so it is fetched the first time the
+// share sheet is asked for. The sheet itself is unchanged: same call, same arguments, same module.
+let journeyMod = null;
+const openJourneyLazy = (opts) => (journeyMod ? Promise.resolve(journeyMod) : import('./share/editor.js'))
+  .then((m) => { journeyMod = m; return m.openJourney(opts); })
+  .catch(() => {});
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1427,7 +1432,7 @@ export function mount(root, storage, opts = {}) {
         break;
       }
       case 'sampleClear': if (sampleMode) { ui.sheet = {t:'confirm', act:'sampleClear', title:'Clear sample data?', msg:'This removes only the sample records and any changes you made to them. Your own records will stay as they are.'}; render(); } break;
-      case 'shareOpen': openJourney({ state, subjects: subjects(), today: todayFn() }); break;
+      case 'shareOpen': openJourneyLazy({ state, subjects: subjects(), today: todayFn() }); break;
       case 'tglWeekly': state.useWeekly = !state.useWeekly; done(); break;
       case 'sec': e.preventDefault(); ui.sec[v] = !ui.sec[v]; render(); break;
       case 'setupSem4': if (!state.needsSetup) break; L.addSem4(state); state.profile = 'mscit4'; finishSetup(); break;
@@ -1802,7 +1807,7 @@ export function mount(root, storage, opts = {}) {
     const go = el.querySelector('.sa-intro-go');
     const not = el.querySelector('.sa-intro-not');
     const close = () => { mark(); el.classList.remove('on'); setTimeout(() => el.remove(), 240); };
-    go.addEventListener('click', () => { mark(); el.remove(); openJourney({ state, subjects: subjects(), today: todayFn() }); });
+    go.addEventListener('click', () => { mark(); el.remove(); openJourneyLazy({ state, subjects: subjects(), today: todayFn() }); });
     not.addEventListener('click', close);
     el.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
     el.querySelector('.sa-intro-card').focus({ preventScroll: true });
