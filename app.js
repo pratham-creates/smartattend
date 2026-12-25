@@ -60,8 +60,10 @@ export function mount(root, storage, opts = {}) {
   // save and hide the start screen the student had just been shown.
   const firstRun = (() => {
     try {
-      if (storage.load()) return false;
+      // The session flag is checked first: a reload inside the same first visit has already written
+      // a save, and that must not count as "this phone has records".
       if (sessionStorage.getItem('sa.firstopen') === '1') return true;
+      if (storage.load()) return false;
       sessionStorage.setItem('sa.firstopen', '1');
       return true;
     } catch (e) { return false; }
