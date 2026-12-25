@@ -1166,6 +1166,27 @@ export function mount(root, storage, opts = {}) {
   // already holds records must never see it, so the gate is the absence of a save file, not a flag
   // that could drift out of step with the data.
   let startOpen = firstRun && !sampleMode;
+  // After a skip the app asks again on the next open, in a strip rather than a popup, with a
+  // different reason each time. The reason is picked and advanced once per page load, so it rotates
+  // across opens and never looks like the same line repeated.
+  const SYNC_WHY = [
+    'Sign in to keep your records on a new phone.',
+    'A lost phone costs nothing if you are signed in.',
+    'Sign in once and your marks follow you to any phone.',
+    'Your attendance stays on this phone. Sign in to keep a copy.',
+  ];
+  let syncWhy = SYNC_WHY[0];
+  try { const i = Number(localStorage.getItem('smartattend.syncwhy')) || 0; syncWhy = SYNC_WHY[i % SYNC_WHY.length]; localStorage.setItem('smartattend.syncwhy', String((i + 1) % SYNC_WHY.length)); } catch (e) {}
+  let syncNudgeOff = false;
+  function syncNudge() {
+    if (startOpen || syncNudgeOff || sampleMode || needsSetup()) return '';
+    if (sync.get().user) return '';
+    return `<div class="sa-nudge" role="status">
+      <div class="sa-nudge-txt"><span class="small muted">${esc(syncWhy)}</span></div>
+      <button type="button" class="sa-btn sm" data-act="nudgeSyncIn">Sign in</button>
+      <button type="button" class="sa-icon-btn" data-act="nudgeSyncOff" aria-label="Dismiss this">${ic('x', 18)}</button>
+    </div>`;
+  }
   function startScreen() {
     if (!startOpen) return '';
     const g = sync.get();
@@ -1182,7 +1203,7 @@ export function mount(root, storage, opts = {}) {
         <h1 class="sa-start-name">SmartAttend</h1>
         <p class="sa-start-line">Your attendance, your GPA, one place.</p>
         ${widget}
-        <button type="button" class="sa-start-skip" data-act="startSkip">Use without an account</button>
+        <button type="button" class="sa-start-skip" data-act="startSkip">Skip for now</button>
       </div>
       <svg class="sa-start-wave" viewBox="0 0 390 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26 Q 24 6 48 26 T 96 26 T 144 26 T 192 26 T 240 26 T 288 26 T 336 26 T 384 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <div class="sa-start-tag">Free \u00b7 works offline</div>
@@ -1192,7 +1213,7 @@ export function mount(root, storage, opts = {}) {
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
     const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
-      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
+      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${syncNudge()}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
     const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.streakMonth || '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0].join('|');
     let morphed = false;
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
@@ -1483,6 +1504,8 @@ export function mount(root, storage, opts = {}) {
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
       case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
       case 'startSkip': { startOpen = false; render(); break; }
+      case 'nudgeSyncIn': { ui.tab = 'settings'; render(); setTimeout(() => { const c = root.querySelector('.sa-card'); if (c) c.scrollIntoView({ block: 'center' }); }, 60); break; }
+      case 'nudgeSyncOff': { syncNudgeOff = true; render(); break; }
       case 'syncSignOut': { ui.sheet = { t: 'confirm', title: 'Sign out?', msg: SYNC_COPY.signOutAsk, act: 'syncSignOutYes' }; ui.fab = false; render(); break; }
       case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
       case 'syncNow': { const g0 = sync.get(); sync.syncNow({ resume: g0.reason === 'deleted' || g0.reason === 'deletedElsewhere' }).then(r => { toast(r.ok ? 'Synced' : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'size' ? 'Too big to sync' : 'Not synced'); render(); }); break; }
