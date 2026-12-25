@@ -103,7 +103,7 @@ export function mount(root, storage, opts = {}) {
     ui.sheet = null; ui.pick = null; ui.subj = null; ui.confirm = null; ui.fab = false; ui.more = null; ui.marksSubj = 'all'; ui.calc.subj = 'all';
     ui.backupText = false; toast(on ? 'Showing sample data' : clear ? 'Sample data cleared' : 'Showing your real data'); render();
   };
-  const ui = { setup: null, setupText: '', setupMsg: '', cmpText: '', cmpMsg: '', cmpPending: null, cmpQr: false, cmpName: '', repCard: 'teacher', repState: 'stack', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings', 'report'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, streak: false, splash: !opts.noSplash };
+  const ui = { setup: null, setupText: '', setupMsg: '', cmpText: '', cmpMsg: '', cmpPending: null, cmpQr: false, cmpName: '', repCard: 'teacher', repState: 'stack', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings', 'report'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, streak: false, streakDay: null, splash: !opts.noSplash };
   const realPhotos = opts.photos || memPhotos();
   const photos = Object.fromEntries(['get','put','del'].map(key => [key,(...args)=>sampleMode ? Promise.resolve(null) : realPhotos[key](...args)]));
   const pcache = {}; const loadPhoto = d => { if (d in pcache || sampleMode) return; pcache[d] = null; const activeState = state; photos.get(d).then(u => { if (u && state === activeState) { pcache[d] = u; render(); } }).catch(() => {}); };
@@ -575,13 +575,30 @@ export function mount(root, storage, opts = {}) {
     for (let i = 0; i < L.dow(cur + '-01'); i++) cells.push('<span class="sa-cal-pad" aria-hidden="true"></span>');
     for (let d = 1; d <= days; d++) {
       const iso = cur + '-' + String(d).padStart(2, '0'); const seen = byDate[iso] || [];
-      const k = !seen.length ? 'none' : seen.includes('absent') ? 'miss' : 'present';
-      cells.push(`<span class="sa-cal-d ${k}${iso === today ? ' sa-cal-today' : ''}" title="${dmy(iso)} \u00b7 ${k === 'none' ? 'no classes' : k === 'miss' ? 'missed one' : 'all present'}">${d}</span>`);
+      const att = seen.filter(x => x === 'present').length, con = seen.length;
+      // The fill follows the day itself: all present is full strength, two of three lighter,
+      // one of three lighter still, none present keeps the missed colour it always had.
+      const k = !con ? 'none' : !att ? 'miss' : att === con ? 'present' : (att / con >= 0.66 ? 'p3' : att / con >= 0.34 ? 'p2' : 'p1');
+      const say = !con ? 'no classes' : `${att} of ${con} attended`;
+      cells.push(`<button type="button" class="sa-cal-d ${k}${iso === today ? ' sa-cal-today' : ''}${iso === ui.streakDay ? ' sa-cal-sel' : ''}" data-act="streakDay" data-d="${iso}" aria-expanded="${iso === ui.streakDay}" title="${dmy(iso)} \u00b7 ${say}" aria-label="${dmy(iso)}, ${say}">${d}</button>`);
     }
     return `<div class="sa-mchips" role="group" aria-label="Month">${chips.join('')}</div>
       <div class="sa-cal-wd" aria-hidden="true">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}</div>
-      <div class="sa-cal" role="img" aria-label="${MONTHS_S[mo - 1]} ${y}, one square per day">${cells.join('')}</div>
-      <div class="sa-streak-legend"><span class="sa-chip pres">Present</span><span class="sa-chip bad">Missed</span><span class="sa-chip dash">No classes</span></div>`;
+      <div class="sa-cal" role="group" aria-label="${MONTHS_S[mo - 1]} ${y}, one square per day">${cells.join('')}</div>
+      <div class="sa-streak-legend"><span class="sa-chip pres">Present</span><span class="sa-chip bad">Missed</span><span class="sa-chip dash">No classes</span></div>
+      ${streakDayPanel(ui.streakDay)}`;
+  }
+  // A tapped date opens that day under the first chart, in place. No page change, no reload.
+  function streakDayPanel(d) {
+    if (!d) return '';
+    const recs = Object.values(state.records).filter(r => r.date === d).sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+    const lec = recs.filter(r => r.status === 'present' || r.status === 'absent');
+    const att = lec.filter(r => r.status === 'present').length;
+    const rows = recs.map(r => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(subjName(r.subjectId))}<div class="sa-row-sub">${r.start ? t12(r.start) : 'All day'}</div></div>${statusChip(r.status)}</div></div>`).join('');
+    return `<div class="sa-daypanel" id="sa-streak-day">
+      <div class="sa-daypanel-head"><b>${longDate(d)}</b><button type="button" class="sa-icon-btn" data-act="streakDay" data-d="" aria-label="Close this day">${ic('x', 18)}</button></div>
+      ${recs.length ? `<p class="small muted" style="margin:0 0 var(--s3)">${lec.length ? `${att} of ${lec.length} attended` : 'No lectures marked'}</p><div class="sa-rows">${rows}</div>` : '<p class="small muted" style="margin:0">Nothing is marked on this day.</p>'}
+    </div>`;
   }
   // Month by month: one row per month, the bar is that month's attendance, the tick is the target.
   function monthRows(today) {
@@ -1219,7 +1236,7 @@ export function mount(root, storage, opts = {}) {
     if (sync.get().user) return '';
     return `<div class="sa-nudge" role="status">
       <div class="sa-nudge-txt"><span class="small muted">${esc(syncWhy)}</span></div>
-      <button type="button" class="sa-btn sm teal" data-act="nudgeSyncIn">Sign in</button>
+      <button type="button" class="sa-btn sm primary" data-act="nudgeSyncIn">Sign in</button>
       <button type="button" class="sa-icon-btn" data-act="nudgeSyncOff" aria-label="Dismiss this">${ic('x', 18)}</button>
     </div>`;
   }
@@ -1250,7 +1267,7 @@ export function mount(root, storage, opts = {}) {
     const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
       <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${syncNudge()}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
-    const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.streakMonth || '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', sync.get().user ? 'in' : 'out', syncNudgeOff ? 'nudgeoff' : ''].join('|');
+    const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', sync.get().user ? 'in' : 'out', syncNudgeOff ? 'nudgeoff' : ''].join('|');
     let morphed = false;
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
       morphed = true;
@@ -1436,9 +1453,10 @@ export function mount(root, storage, opts = {}) {
       case 'tipOk': { ui.tipOpen = null; let t = {}; try { t = JSON.parse(localStorage.getItem('smartattend.tips') || '{}'); } catch (_) {} t[v] = 1; try { localStorage.setItem('smartattend.tips', JSON.stringify(t)); } catch (_) {} render(); break; }
       case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; ui.streak = false; render(); break;
       case 'reportOpen': ui.tab = 'report'; ui.repCard = REPORTS.some(x => x.k === v) ? v : 'teacher'; ui.repState = 'stack'; ui.subj = null; ui.fab = false; render(); break;
-      case 'streakOpen': ui.streak = true; ui.fab = false; render(); window.scrollTo(0, 0); break;
-      case 'streakClose': ui.streak = false; render(); window.scrollTo(0, 0); break;
-      case 'streakMonth': ui.streakMonth = /^\d{4}-\d{2}$/.test(el.dataset.m || '') ? el.dataset.m : ui.streakMonth; render(); break;
+      case 'streakOpen': ui.streak = true; ui.streakDay = null; ui.fab = false; render(); window.scrollTo(0, 0); break;
+      case 'streakClose': ui.streak = false; ui.streakDay = null; render(); window.scrollTo(0, 0); break;
+      case 'streakMonth': ui.streakMonth = /^\d{4}-\d{2}$/.test(el.dataset.m || '') ? el.dataset.m : ui.streakMonth; ui.streakDay = null; render(); break;
+      case 'streakDay': { const d = el.dataset.d || ''; ui.streakDay = (!d || ui.streakDay === d) ? null : d; render(); break; }
       case 'reportBack': ui.tab = 'settings'; ui.repState = 'stack'; render(); break;
       case 'reportPick': ui.repCard = REPORTS.some(x => x.k === v) ? v : ui.repCard; ui.repState = 'stack'; render(); break;
       case 'reportPrint': exportReport(ui.repCard); break;
