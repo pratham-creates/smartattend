@@ -90,11 +90,13 @@ export function firebaseAdapter() {
       return globalThis.__saAuthUser || null;
     },
     async signIn() {
-      // Use the module that is already in memory, so the popup opens straight from the tap. Only a
-      // cold adapter waits here, and that wait is exactly what loses the gesture.
-      const auth = readyAuth || (await load(), readyAuth);
+      // The popup has to open from inside the tap, so it is only used when the SDK is already in
+      // memory and nothing has to be awaited first. A cold adapter, and iPhone, take the redirect,
+      // which does not need the gesture at all.
+      const warm = readyAuth;
+      const auth = warm || (await load(), readyAuth);
       const provider = new auth.GoogleAuthProvider();
-      if (preferRedirect()) {
+      if (preferRedirect() || !warm) {
         // The page leaves for Google here and comes back to a fresh load, so there is no account
         // to hand back yet; getRedirectResult picks it up on the way in.
         await auth.signInWithRedirect(auth.auth, provider);
