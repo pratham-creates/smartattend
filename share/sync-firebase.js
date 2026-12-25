@@ -28,6 +28,9 @@ export const FIREBASE_CONFIG = {
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
 
 let appP = null, authP = null, dbP = null, redirectP = null;
+// The auth module once it is in memory. signIn() uses this to call the popup without an await in
+// front of it: a browser ties the popup to the tap, and an await can spend that before it opens.
+let readyAuth = null;
 
 // Only iPhone and iPad get the redirect flow, because Safari there blocks the popup. Android, installed
 // or not, and desktop use the popup: it does not need the auth iframe that the redirect flow waits on,
@@ -58,7 +61,8 @@ async function load() {
       if (res && res.user) globalThis.__saAuthUser = res.user;
       return res || null;
     }).catch(() => null);
-    return { auth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged };
+    readyAuth = { auth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged };
+    return readyAuth;
   })();
   if (!dbP) dbP = (async () => {
     const { getFirestore, doc, runTransaction } = await import(`${SDK}/firebase-firestore.js`);
@@ -69,6 +73,9 @@ async function load() {
 
 export function firebaseAdapter() {
   const configured = () => !!FIREBASE_CONFIG && !!FIREBASE_CONFIG.projectId;
+  // Start fetching the SDK as soon as the app is built, so the first tap does not have to wait for
+  // it. Nothing here runs on a build with no config.
+  if (configured()) { try { load().catch(() => {}); } catch (e) {} }
   return {
     isConfigured: configured,
     currentUser() {
@@ -83,18 +90,30 @@ export function firebaseAdapter() {
       return globalThis.__saAuthUser || null;
     },
     async signIn() {
-      const { auth } = await load();
-      const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = auth;
-      const provider = new GoogleAuthProvider();
+      // Use the module that is already in memory, so the popup opens straight from the tap. Only a
+      // cold adapter waits here, and that wait is exactly what loses the gesture.
+      const auth = readyAuth || (await load(), readyAuth);
+      const provider = new auth.GoogleAuthProvider();
       if (preferRedirect()) {
         // The page leaves for Google here and comes back to a fresh load, so there is no account
         // to hand back yet; getRedirectResult picks it up on the way in.
-        await signInWithRedirect(auth.auth, provider);
+        await auth.signInWithRedirect(auth.auth, provider);
         return { redirect: true };
       }
-      const res = await signInWithPopup(auth.auth, provider);
-      globalThis.__saAuthUser = res.user;
-      return res.user;
+      try {
+        const res = await auth.signInWithPopup(auth.auth, provider);
+        globalThis.__saAuthUser = res.user;
+        return res.user;
+      } catch (e) {
+        // The browser can still refuse the window, usually because the tap's allowance was spent.
+        // Redirect always works, so fall back to it rather than leaving the student with nothing.
+        const code = String((e && e.code) || '');
+        if (/popup-blocked|operation-not-supported-in-this-environment/.test(code)) {
+          await auth.signInWithRedirect(auth.auth, provider);
+          return { redirect: true };
+        }
+        throw e;
+      }
     },
     async signOut() {
       const { auth } = await load();
