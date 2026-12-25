@@ -10,6 +10,9 @@
 // and remember the API key in a web app config is a public identifier, not a secret: the rules
 // file is what protects the data.
 
+// Shown in the sync card so a phone can be asked which build it is actually running.
+export const SYNC_BUILD = 'v301';
+
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyB8Trig6Ic-v9auIxsn9lwfr8YXAx5so6E',
   authDomain: 'smartattend-719.firebaseapp.com',
@@ -36,6 +39,18 @@ let readyAuth = null;
 // or not, and desktop use the popup: it does not need the auth iframe that the redirect flow waits on,
 // and a phone with third-party cookies blocked can stall that iframe, which leaves the tap doing
 // nothing at all. An iPad reports itself as a Mac, so the touch check is what tells it apart from a Mac.
+// A phone that is not an iPhone: the popup is the only flow it can use, because a redirect leaves
+// an installed app and can strand the student in Chrome. Desktop can fall back to a redirect.
+export function isPhone(nav = globalThis.navigator) {
+  try { return /Android|Mobile|iPhone|iPad|iPod/.test(String((nav && nav.userAgent) || '')); } catch (e) { return true; }
+}
+// An installed app on Android: the popup has no usable opener there, so signing in has to happen in
+// a normal Chrome tab and the account is picked up here on the next open.
+export function isStandalone(win = globalThis) {
+  try {
+    return (win.navigator && win.navigator.standalone === true) || !!(win.matchMedia && win.matchMedia('(display-mode: standalone)').matches);
+  } catch (e) { return false; }
+}
 export function preferRedirect(nav = globalThis.navigator) {
   try {
     const ua = String((nav && nav.userAgent) || '');
@@ -90,28 +105,34 @@ export function firebaseAdapter() {
       return globalThis.__saAuthUser || null;
     },
     async signIn() {
-      // The popup has to open from inside the tap, so it is only used when the SDK is already in
-      // memory and nothing has to be awaited first. A cold adapter, and iPhone, take the redirect,
-      // which does not need the gesture at all.
       const warm = readyAuth;
-      const auth = warm || (await load(), readyAuth);
-      const provider = new auth.GoogleAuthProvider();
-      if (preferRedirect() || !warm) {
-        // The page leaves for Google here and comes back to a fresh load, so there is no account
-        // to hand back yet; getRedirectResult picks it up on the way in.
-        await auth.signInWithRedirect(auth.auth, provider);
+      // iPhone and iPad cannot use a popup at all, so they leave the page for Google and come back
+      // to a fresh load; getRedirectResult picks the account up on the way in.
+      if (preferRedirect()) {
+        const auth = warm || (await load(), readyAuth);
+        await auth.signInWithRedirect(auth.auth, new auth.GoogleAuthProvider());
         return { redirect: true };
       }
+      // Everywhere else the popup is the only safe flow: a redirect would leave an installed app
+      // and can strand the student in Chrome. The popup has to open inside the tap, so if the SDK
+      // is still loading this tap cannot be used. Start the load and ask for one more tap.
+      // Installed on Android: do not try the popup at all. It never settles there, which is what
+      // left the button dead. Hand it to a Chrome tab instead.
+      if (isPhone() && isStandalone()) { try { load().catch(() => {}); } catch (e) {} return { handoff: true }; }
+      if (!warm) {
+        try { load().catch(() => {}); } catch (e) {}
+        return { warming: true };
+      }
+      const provider = new warm.GoogleAuthProvider();
       try {
-        const res = await auth.signInWithPopup(auth.auth, provider);
+        const res = await warm.signInWithPopup(warm.auth, provider);
         globalThis.__saAuthUser = res.user;
         return res.user;
       } catch (e) {
-        // The browser can still refuse the window, usually because the tap's allowance was spent.
-        // Redirect always works, so fall back to it rather than leaving the student with nothing.
         const code = String((e && e.code) || '');
-        if (/popup-blocked|operation-not-supported-in-this-environment/.test(code)) {
-          await auth.signInWithRedirect(auth.auth, provider);
+        // A desktop can fall back to the redirect safely; a phone cannot.
+        if (!isPhone() && /popup-blocked|operation-not-supported-in-this-environment/.test(code)) {
+          await warm.signInWithRedirect(warm.auth, provider);
           return { redirect: true };
         }
         throw e;
