@@ -802,10 +802,18 @@ export function mount(root, storage, opts = {}) {
   // The sync card. Hidden completely until a Firebase project is configured, so a build without
   // one looks and behaves exactly as it does today. Four states, all of them honest about where
   // the data is and what happens when the free limit is reached.
+  // The one-time sign-in as steps instead of a button. An installed Android window and a Chrome
+  // Custom Tab both fail to open Google's window, so the card stops offering a tap that cannot work
+  // and hands over the address to paste into Chrome. The link is the app's own, from the same
+  // place the QR and the share link come from, so it is never a different address.
+  // The sync card. Hidden completely until a Firebase project is configured, so a build without one
+  // looks and behaves exactly as it does today. Signing in is Google's own button: it hands back an
+  // ID token, Firebase exchanges it here, and no popup, redirect or helper domain is involved.
   function syncCard() {
     const g = sync.get();
     if (!g.configured) return '';
     const muted = (t) => `<p class="small muted" style="margin:6px 0 0">${t}</p>`;
+    const codeLine = () => (g.code ? muted('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : '');
     // Shown in both signed-in states: what signing out does, and the only thing that erases the
     // account copy. The delete is behind a confirm sheet, because it cannot be undone.
     const foot = `${muted(SYNC_COPY.offNote)}<div class="sa-wrapchips" style="margin-top:var(--s2)"><button type="button" class="sa-btn danger" data-act="syncDelete">${SYNC_COPY.deleteBtn}</button></div><p class="small muted" style="margin:6px 0 0">${SYNC_COPY.deleteWhat}</p>`;
@@ -815,19 +823,24 @@ export function mount(root, storage, opts = {}) {
       // the code as well: without them the card looked untouched and the toast was all he got.
       const why = g.status === 'signing'
         ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.signing}</p>`
-        : g.reason === 'handoff'
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.handoff}</p>`
-        : g.reason === 'warming'
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.warming}</p>`
         : g.reason === 'silent'
         ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.silent}</p>`
+        : g.reason === 'cancelled'
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.cancelled}</p>`
         : g.status === 'paused' && g.reason
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied' }[g.reason] || 'pausedOther']}</p>${g.code ? muted('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : ''}`
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', notenabled: 'pausedNotEnabled', return: 'pausedReturn', switched: 'pausedSwitched' }[g.reason] || 'pausedOther']}</p>${codeLine()}`
         : '';
-      body = `${muted(SYNC_COPY.signedOut)}${why}<div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn primary" data-act="syncSignIn">${SYNC_COPY.signIn}</button></div>`;
+      // Google's button, or the reason it is not here. A widget that cannot load gets a sentence and
+      // its code, because a card that ends in silence is the one outcome that has cost every round.
+      const widget = g.gis === 'noid'
+        ? muted(SYNC_COPY.gisNoId)
+        : g.gis === 'failed'
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.gisFailed}</p>${codeLine()}`
+        : `<div class="sa-gis" data-gis="1" style="margin-top:var(--s3);min-height:44px"></div>`;
+      body = `${muted(SYNC_COPY.signedOut)}${why}${widget}`;
     } else if (g.status === 'paused') {
-      const key = { quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', notenabled: 'pausedNotEnabled', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere' }[g.reason] || 'pausedOther';
-      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[key]}</p>${g.code ? muted('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : ''}
+      const key = { quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', notenabled: 'pausedNotEnabled', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere', switched: 'pausedSwitched' }[g.reason] || 'pausedOther';
+      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[key]}</p>${codeLine()}
         <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">${(g.reason === 'deleted' || g.reason === 'deletedElsewhere') ? 'Turn sync back on' : 'Try again'}</button><button type="button" class="sa-btn ghost" data-act="syncSignOut">Sign out</button></div>${foot}`;
     } else {
       const when = g.lastSyncAt ? new Date(g.lastSyncAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet';
@@ -1148,6 +1161,8 @@ export function mount(root, storage, opts = {}) {
     if (!morphed) root.style.setProperty('--wphase', ((document.timeline.currentTime / 1000) % 1.6).toFixed(3) + 's');
     window.scrollTo(0, ui.tab !== lastTab ? 0 : keepScroll); lastTab = ui.tab;
     placePills(); placeCoach(); if (ui.toast) paintToast();
+    // Google's button is an iframe it owns, so it is mounted into the card after the HTML is in place.
+    if (ui.tab === 'settings') sync.mountGoogleButton(root.querySelector('[data-gis]'));
     const dlg = root.querySelector('dialog.sa-sheet');
     document.documentElement.classList.toggle('sa-locked', !!dlg);
     if (dlg && !morphed) enableSheetDrag(dlg);
@@ -1419,10 +1434,6 @@ export function mount(root, storage, opts = {}) {
         render(); break; }
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
       case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
-      case 'syncSignIn': { if (sync.get().signingIn) break;
-        // If nothing at all happens, the card must say so rather than leave the button looking idle.
-        setTimeout(() => { const g = sync.get(); if (!g.user && g.status !== 'paused' && g.reason !== 'warming' && !g.signingIn) { sync.set('idle', 'silent'); render(); } }, 8000);
-        sync.signIn().then(r => { if (r.ok && r.handoff) { const u = siteLink(); if (u) { try { window.open(u + (u.indexOf('?') < 0 ? '?' : '&') + 'signin=1', '_blank', 'noopener'); } catch (e) {} } render(); return; } if (r.ok && r.redirect) return; if (r.ok) { toast('Sync on'); sync.syncNow(); } else if (r.reason === 'busy' || r.reason === 'warming') { render(); } else { toast(r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'offline' ? 'No connection' : 'Could not sign in'); render(); } }); break; }
       case 'syncSignOut': { sync.signOut().then(() => { toast('Signed out. Records stay here; the account copy stays until you delete it.'); render(); }); break; }
       case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
       case 'syncNow': { const g0 = sync.get(); sync.syncNow({ resume: g0.reason === 'deleted' || g0.reason === 'deletedElsewhere' }).then(r => { toast(r.ok ? 'Synced' : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'size' ? 'Too big to sync' : 'Not synced'); render(); }); break; }
