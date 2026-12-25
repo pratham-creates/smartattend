@@ -11,7 +11,7 @@
 // file is what protects the data.
 
 // Shown in the sync card so a phone can be asked which build it is actually running.
-export const SYNC_BUILD = 'v301';
+export const SYNC_BUILD = 'v304';
 
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyB8Trig6Ic-v9auIxsn9lwfr8YXAx5so6E',
@@ -31,31 +31,61 @@ export const FIREBASE_CONFIG = {
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
 
 let appP = null, authP = null, dbP = null, redirectP = null;
-// The auth module once it is in memory. signIn() uses this to call the popup without an await in
-// front of it: a browser ties the popup to the tap, and an await can spend that before it opens.
+// The return leg from Google can fail without a sound: the SDK hands back no account and, until
+// now, the error that said why was thrown away. Both are kept so the card can say what happened
+// instead of looking untouched, which is what made every round of this look like nothing at all.
+let redirectErr = null, returnEmpty = false;
+// The auth module once it is in memory, so the token exchange does not have to load it first.
 let readyAuth = null;
 
-// Only iPhone and iPad get the redirect flow, because Safari there blocks the popup. Android, installed
-// or not, and desktop use the popup: it does not need the auth iframe that the redirect flow waits on,
-// and a phone with third-party cookies blocked can stall that iframe, which leaves the tap doing
-// nothing at all. An iPad reports itself as a Mac, so the touch check is what tells it apart from a Mac.
-// A phone that is not an iPhone: the popup is the only flow it can use, because a redirect leaves
-// an installed app and can strand the student in Chrome. Desktop can fall back to a redirect.
-export function isPhone(nav = globalThis.navigator) {
-  try { return /Android|Mobile|iPhone|iPad|iPod/.test(String((nav && nav.userAgent) || '')); } catch (e) { return true; }
+// Google's own button is the whole sign-in path now. The popup and the redirect are both gone: his
+// recordings showed the popup reporting nothing back, and a live round trip proved the redirect's
+// return leg cannot read its helper storage from this origin, so it came back with no session and no
+// error. The button hands back an ID token, Firebase exchanges it on this origin, and nothing here
+// touches a helper domain or cross-site storage.
+//
+// The OAuth Web client ID from the Cloud project behind the Firebase project. It is a public
+// identifier, not a secret. Its Authorized JavaScript origins must list the app's own origin,
+// https://pratham-creates.github.io, or Google refuses to draw the button.
+export const GOOGLE_CLIENT_ID = '943506987896-8idf0c6v85oaveqqs48rihqv30as3v3b.apps.googleusercontent.com';
+
+const GIS_SRC = 'https://accounts.google.com/gsi/client';
+let gisP = null;
+
+// Loads Google's client library once. A failure is a value, not a silence: the card shows the plain
+// sentence and this code underneath it, which is the thing every earlier attempt failed to do.
+export function loadGis(win = globalThis) {
+  if (gisP) return gisP;
+  gisP = new Promise((resolve, reject) => {
+    const done = () => {
+      const id = win.google && win.google.accounts && win.google.accounts.id;
+      if (id) resolve(id);
+      else reject(Object.assign(new Error('Google sign-in did not start'), { code: 'gis/unavailable' }));
+    };
+    try {
+      const s = win.document.createElement('script');
+      s.src = GIS_SRC;
+      s.async = true;
+      s.defer = true;
+      s.onload = done;
+      s.onerror = () => reject(Object.assign(new Error('Could not load Google sign-in'), { code: 'gis/load-failed' }));
+      win.document.head.appendChild(s);
+    } catch (e) {
+      reject(Object.assign(new Error('Could not load Google sign-in'), { code: 'gis/load-failed' }));
+    }
+    win.setTimeout(() => reject(Object.assign(new Error('Google sign-in did not load in time'), { code: 'gis/timeout' })), 12000);
+  }).catch((e) => { gisP = null; throw e; });
+  return gisP;
 }
-// An installed app on Android: the popup has no usable opener there, so signing in has to happen in
-// a normal Chrome tab and the account is picked up here on the next open.
-export function isStandalone(win = globalThis) {
+
+// True on the page Google sends the browser back to: Firebase puts its own parameters on the URL
+// (apiKey and authType are the two that are always there). Nothing in the new path navigates, but
+// this stays so a stale redirect landing from an older build still says what went wrong.
+export function isReturnLeg(win = globalThis) {
   try {
-    return (win.navigator && win.navigator.standalone === true) || !!(win.matchMedia && win.matchMedia('(display-mode: standalone)').matches);
+    const s = String((win.location && win.location.search) || '');
+    return /[?&]apiKey=/.test(s) && /[?&]authType=/.test(s);
   } catch (e) { return false; }
-}
-export function preferRedirect(nav = globalThis.navigator) {
-  try {
-    const ua = String((nav && nav.userAgent) || '');
-    return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (Number(nav.maxTouchPoints) || 0) > 1);
-  } catch (e) { return true; }
 }
 
 async function load() {
@@ -67,7 +97,7 @@ async function load() {
   }
   const app = await appP;
   if (!authP) authP = (async () => {
-    const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } = await import(`${SDK}/firebase-auth.js`);
+    const { getAuth, GoogleAuthProvider, signInWithCredential, getRedirectResult, signOut, onAuthStateChanged } = await import(`${SDK}/firebase-auth.js`);
     const auth = getAuth(app);
     // The return leg of a redirect sign-in only finishes when getRedirectResult is called on the
     // page that lands back from Google, so it runs as soon as the SDK loads. A rejection here is
@@ -75,8 +105,16 @@ async function load() {
     redirectP = getRedirectResult(auth).then((res) => {
       if (res && res.user) globalThis.__saAuthUser = res.user;
       return res || null;
-    }).catch(() => null);
-    readyAuth = { auth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged };
+    }).catch((e) => {
+      redirectErr = { code: String((e && e.code) || ''), message: String((e && e.message) || '') };
+      return null;
+    }).then((res) => {
+      // Firebase's own parameters on the URL mean this page is the leg coming back from Google.
+      // If no account came with it, that is the failure, and it has to be visible.
+      if (!res && !globalThis.__saAuthUser && isReturnLeg()) returnEmpty = true;
+      return res;
+    });
+    readyAuth = { auth, GoogleAuthProvider, signInWithCredential, getRedirectResult, signOut, onAuthStateChanged };
     return readyAuth;
   })();
   if (!dbP) dbP = (async () => {
@@ -104,38 +142,45 @@ export function firebaseAdapter() {
       try { await load(); if (redirectP) await redirectP; } catch (e) {}
       return globalThis.__saAuthUser || null;
     },
-    async signIn() {
-      const warm = readyAuth;
-      // iPhone and iPad cannot use a popup at all, so they leave the page for Google and come back
-      // to a fresh load; getRedirectResult picks the account up on the way in.
-      if (preferRedirect()) {
-        const auth = warm || (await load(), readyAuth);
-        await auth.signInWithRedirect(auth.auth, new auth.GoogleAuthProvider());
-        return { redirect: true };
-      }
-      // Everywhere else the popup is the only safe flow: a redirect would leave an installed app
-      // and can strand the student in Chrome. The popup has to open inside the tap, so if the SDK
-      // is still loading this tap cannot be used. Start the load and ask for one more tap.
-      // Installed on Android: do not try the popup at all. It never settles there, which is what
-      // left the button dead. Hand it to a Chrome tab instead.
-      if (isPhone() && isStandalone()) { try { load().catch(() => {}); } catch (e) {} return { handoff: true }; }
-      if (!warm) {
-        try { load().catch(() => {}); } catch (e) {}
-        return { warming: true };
-      }
-      const provider = new warm.GoogleAuthProvider();
+    // Did the leg back from Google land with no account? The card uses this to say so plainly.
+    returnBroke() { return !!returnEmpty; },
+    // What the SDK said about it, when it said anything.
+    returnProblem() { return redirectErr; },
+    // The one sign-in call the app makes now. Google's button already produced this token; Firebase
+    // verifies it and keeps the session on this origin, in the same store the app has always used.
+    async signInWithGoogleIdToken(idToken) {
+      const auth = readyAuth || (await load(), readyAuth);
+      const credential = auth.GoogleAuthProvider.credential(idToken);
+      const res = await auth.signInWithCredential(auth.auth, credential);
+      globalThis.__saAuthUser = res.user;
+      return res.user;
+    },
+    // Draws Google's button into the card and hands each credential to onToken. FedCM is switched on
+    // so the browser shows the account chooser itself, with no third-party cookies involved; where
+    // FedCM is not supported Google's library falls back to its own flow.
+    async mountGoogleButton(el, onToken) {
+      if (!el) return { ok: false, reason: 'no-slot' };
+      if (!GOOGLE_CLIENT_ID) return { ok: false, reason: 'no-client-id' };
       try {
-        const res = await warm.signInWithPopup(warm.auth, provider);
-        globalThis.__saAuthUser = res.user;
-        return res.user;
+        const gis = await loadGis();
+        gis.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: (res) => { try { onToken((res && res.credential) || ''); } catch (e) {} },
+          ux_mode: 'popup',
+          use_fedcm_for_button: true,
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          itp_support: true,
+        });
+        el.innerHTML = '';
+        gis.renderButton(el, { type: 'standard', theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', logo_alignment: 'left', width: 260 });
+        // A client ID Google will not accept for this origin leaves the slot empty, which would be
+        // the one outcome this whole card exists to avoid. So the empty slot is a failure with a code.
+        for (let i = 0; i < 15 && !el.firstChild; i++) await new Promise((r) => setTimeout(r, 100));
+        if (!el.firstChild) return { ok: false, reason: 'load', code: 'gis/no-button', message: 'Google did not draw its button for this client ID or this origin' };
+        return { ok: true };
       } catch (e) {
-        const code = String((e && e.code) || '');
-        // A desktop can fall back to the redirect safely; a phone cannot.
-        if (!isPhone() && /popup-blocked|operation-not-supported-in-this-environment/.test(code)) {
-          await warm.signInWithRedirect(warm.auth, provider);
-          return { redirect: true };
-        }
-        throw e;
+        return { ok: false, reason: 'load', code: String((e && e.code) || 'gis/error'), message: String((e && e.message) || '') };
       }
     },
     async signOut() {
