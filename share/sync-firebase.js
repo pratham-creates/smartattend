@@ -29,17 +29,14 @@ const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
 
 let appP = null, authP = null, dbP = null, redirectP = null;
 
-// Safari on iPhone blocks the popup, and an installed home-screen copy has no browser tab to come
-// back to, so those get the redirect flow instead. Desktop keeps the popup, which signs in without
-// reloading the app. When the device cannot be read, redirect is the safe answer: it is the flow
-// that cannot be blocked.
-export function preferRedirect(nav = globalThis.navigator, win = globalThis) {
+// Only iPhone and iPad get the redirect flow, because Safari there blocks the popup. Android, installed
+// or not, and desktop use the popup: it does not need the auth iframe that the redirect flow waits on,
+// and a phone with third-party cookies blocked can stall that iframe, which leaves the tap doing
+// nothing at all. An iPad reports itself as a Mac, so the touch check is what tells it apart from a Mac.
+export function preferRedirect(nav = globalThis.navigator) {
   try {
     const ua = String((nav && nav.userAgent) || '');
-    const iOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (Number(nav.maxTouchPoints) || 0) > 1);
-    const mobile = iOS || /Android|Mobile/.test(ua);
-    const standalone = (nav && nav.standalone === true) || !!(win && win.matchMedia && win.matchMedia('(display-mode: standalone)').matches);
-    return !!(mobile || standalone);
+    return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (Number(nav.maxTouchPoints) || 0) > 1);
   } catch (e) { return true; }
 }
 
