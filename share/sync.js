@@ -200,6 +200,9 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
       configured: !!(adapter && adapter.isConfigured && adapter.isConfigured()),
       status, reason, busy,
       user: user ? { uid: user.uid, email: user.email || '' } : null,
+      // True while the account came from this device's own storage and the SDK has not confirmed
+      // it yet. The screen uses it to stay quiet instead of asking someone to sign in who already is.
+      provisional,
       lastSyncAt,
       code: lastCode,
       message: lastMsg,
