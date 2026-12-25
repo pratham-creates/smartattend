@@ -79,6 +79,7 @@ export function mount(root, storage, opts = {}) {
       } else { localStorage.removeItem(sampleModeKey); if (clear) localStorage.removeItem(SAMPLE_KEY); state = readRealState(); }
     } catch (e) { toast('Could not switch data in this browser'); return; }
     sampleMode = on;
+    cancelAutoSync();
     Object.keys(pcache).forEach(key => delete pcache[key]);
     ui.sheet = null; ui.pick = null; ui.subj = null; ui.confirm = null; ui.fab = false; ui.more = null; ui.marksSubj = 'all'; ui.calc.subj = 'all';
     ui.backupText = false; toast(on ? 'Showing sample data' : clear ? 'Sample data cleared' : 'Showing your real data'); render();
@@ -128,7 +129,10 @@ export function mount(root, storage, opts = {}) {
     morphKids(f, t);
   }
 
-  const save = () => { try { if (sampleMode) localStorage.setItem(SAMPLE_KEY, JSON.stringify(state)); else storage.save(JSON.stringify(state)); } catch (e) { toast('Could not save in this browser'); } };
+  // Every local change schedules a debounced push while signed in. Declared here and guarded by
+  // autoReady because save() can run before the sync factory exists.
+  let autoReady = false;
+  const save = () => { try { if (sampleMode) localStorage.setItem(SAMPLE_KEY, JSON.stringify(state)); else storage.save(JSON.stringify(state)); } catch (e) { toast('Could not save in this browser'); } autoSync(); };
   // ---- analytics: one random id per install ------------------------------------------
   // His ask, 21 Dec: retention has to be countable per person, and posthog.identify was never
   // called, so every visitor looked new. The id is made here on the device, random, and kept
@@ -162,10 +166,40 @@ export function mount(root, storage, opts = {}) {
     onChange: () => { if (ui && ui.tab === 'settings') render(); },
     storage: localStorage,
   });
-  // A redirect sign-in comes back to a freshly loaded page with nothing carried over. The adapter
-  // finishes that leg as soon as the SDK loads, and this syncs once when it finds an account.
-  // Nothing here runs on a build with no config, so nothing touches the network.
-  if (syncAdapter.isConfigured()) syncAdapter.observe(() => { sync.refreshUser().then(() => { if (sync.get().user) sync.syncNow(); }).catch(() => {}); });
+  // Automatic sync. A local change used to sit on the phone until somebody pressed Sync now, so a
+  // student who never pressed it never had a copy in their account. The push is debounced four
+  // seconds: marking a run of lectures is one state, not ten writes, and one transaction per tap
+  // would be slow and would spend the free tier on noise. A failed push backs off for a minute
+  // instead of hammering a service that just said no. Sample data never reaches the account copy.
+  let autoTimer = 0, autoFailedAt = 0, autoBusy = false;
+  function cancelAutoSync() { clearTimeout(autoTimer); autoTimer = 0; }
+  function autoSync(delay) {
+    if (!autoReady || autoBusy) return;
+    if (!syncAdapter.isConfigured || !syncAdapter.isConfigured()) return;
+    if (sampleMode) return;
+    const g = sync.get();
+    if (!g.user || g.signingIn) return;
+    const base = delay || 4000;
+    const wait = autoFailedAt && Date.now() - autoFailedAt < 60000 ? Math.max(base, 60000 - (Date.now() - autoFailedAt)) : base;
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(() => {
+      autoTimer = 0;
+      // Sample data may have been switched on while this was waiting. It must never be pushed.
+      if (sampleMode || !sync.get().user) return;
+      // A push writes the revision back through save(), which would otherwise schedule another
+      // push from its own bookkeeping. The flag keeps one change to one transaction.
+      autoBusy = true;
+      sync.syncNow().then((r) => { autoFailedAt = r && r.ok ? 0 : Date.now(); }).catch(() => { autoFailedAt = Date.now(); }).then(() => { autoBusy = false; });
+    }, wait);
+  }
+  autoReady = true;
+  // One sync on start when an account is already there, one when the app comes back to the front,
+  // and one when the connection returns. Nothing here runs on a build with no config.
+  if (syncAdapter.isConfigured()) {
+    syncAdapter.observe(() => { sync.refreshUser().then(() => { if (sync.get().user && !sampleMode) sync.syncNow().catch(() => {}); }).catch(() => {}); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(800); });
+    window.addEventListener('online', () => autoSync(800));
+  }
   const hideToast = () => { clearTimeout(toast.t); const d = root.querySelector('.sa-toast'); if (!d || d.classList.contains('is-out')) { ui.toast = ''; return; } d.classList.add('is-out'); clearTimeout(toast.o); toast.o = setTimeout(() => { ui.toast = ''; paintToast(); }, 200); };
   const toast = (msg, undo = false) => { toast.undo = undo; if (!undo) ui.undo = null; const hold = undo ? 6000 : 2600; clearTimeout(toast.t); clearTimeout(toast.o); const live = root.querySelector('.sa-toast'); if (msg === ui.toast && live && !live.classList.contains('is-out')) { toast.t = setTimeout(hideToast, hold); return; } if (live) live.remove(); ui.toast = msg; paintToast(); toast.t = setTimeout(hideToast, hold); };
   const paintToast = () => { const old = root.querySelector('.sa-toast'); const host = root.querySelector('.sa'); if (!ui.toast || !host) { if (old) old.remove(); return; } if (old && old.dataset.msg === ui.toast && !old.classList.contains('is-out')) return; if (old) old.remove(); const d = document.createElement('div'); d.className = 'sa-toast ph-no-capture ph-mask'; d.setAttribute('role', 'status'); d.dataset.msg = ui.toast; d.textContent = ui.toast; if (toast.undo && ui.undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'sa-toast-undo'; b.dataset.act = 'undo'; b.textContent = 'Undo'; d.appendChild(b); } host.appendChild(d); };
@@ -799,56 +833,38 @@ export function mount(root, storage, opts = {}) {
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Plan</h2></div><div style="margin-bottom:var(--s4)">${seg('tools', [['attendance', 'Attendance'], ['marks', 'Marks'], ['gpa', 'GPA'], ['compare', 'Compare']], ui.tools, 'current', 'full')}</div>${body}</div>`;
   }
 
-  // The sync card. Hidden completely until a Firebase project is configured, so a build without
-  // one looks and behaves exactly as it does today. Four states, all of them honest about where
-  // the data is and what happens when the free limit is reached.
-  // The one-time sign-in as steps instead of a button. An installed Android window and a Chrome
-  // Custom Tab both fail to open Google's window, so the card stops offering a tap that cannot work
-  // and hands over the address to paste into Chrome. The link is the app's own, from the same
-  // place the QR and the share link come from, so it is never a different address.
-  // The sync card. Hidden completely until a Firebase project is configured, so a build without one
-  // looks and behaves exactly as it does today. Signing in is Google's own button: it hands back an
-  // ID token, Firebase exchanges it here, and no popup, redirect or helper domain is involved.
+  // The card, deliberately short: a heading, one line, the buttons, the build stamp. Anything more
+  // is noise on a settings page. The only long text allowed is a failure, one line plus its code.
   function syncCard() {
     const g = sync.get();
     if (!g.configured) return '';
-    const muted = (t) => `<p class="small muted" style="margin:6px 0 0">${t}</p>`;
-    const codeLine = () => (g.code ? muted('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : '');
-    // Shown in both signed-in states: what signing out does, and the only thing that erases the
-    // account copy. The delete is behind a confirm sheet, because it cannot be undone.
-    const foot = `${muted(SYNC_COPY.offNote)}`;
+    const line = (t) => `<p class="small muted" style="margin:6px 0 0">${t}</p>`;
+    const codeLine = () => (g.code ? line('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : '');
+    const paused = () => SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', notenabled: 'pausedNotEnabled', return: 'pausedReturn', switched: 'pausedSwitched', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere' }[g.reason] || 'pausedOther'];
     let body;
     if (!g.user) {
-      // A sign-in that failed leaves no account behind, so this branch has to carry the reason and
-      // the code as well: without them the card looked untouched and the toast was all he got.
       const why = g.status === 'signing'
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.signing}</p>`
-        : g.reason === 'silent'
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.silent}</p>`
-        : g.reason === 'cancelled'
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.cancelled}</p>`
-        : g.reason === 'noresult'
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.noresult}</p>`
-        : g.status === 'paused' && g.reason
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', notenabled: 'pausedNotEnabled', return: 'pausedReturn', switched: 'pausedSwitched' }[g.reason] || 'pausedOther']}</p>${codeLine()}`
+        ? line(SYNC_COPY.signing)
+        : (g.reason === 'silent' || g.reason === 'noresult' || g.reason === 'cancelled')
+        ? line(SYNC_COPY[g.reason])
+        : (g.status === 'paused' && g.reason)
+        ? `${line(paused())}${codeLine()}`
         : '';
-      // Google's button, or the reason it is not here. A widget that cannot load gets a sentence and
-      // its code, because a card that ends in silence is the one outcome that has cost every round.
       const widget = g.gis === 'noid'
-        ? muted(SYNC_COPY.gisNoId)
+        ? line(SYNC_COPY.gisNoId)
         : g.gis === 'failed'
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.gisFailed}</p>${codeLine()}`
+        ? `${line(SYNC_COPY.gisFailed)}${codeLine()}`
         : `<div class="sa-gis" data-gis="1" style="margin-top:var(--s3);min-height:44px"></div>`;
-      body = `${muted(SYNC_COPY.signedOut)}${why}${widget}`;
+      body = `${line('Sign in to use your records on another phone.')}${why}${widget}`;
     } else if (g.status === 'paused') {
-      const key = { quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', notenabled: 'pausedNotEnabled', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere', switched: 'pausedSwitched' }[g.reason] || 'pausedOther';
-      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[key]}</p>${codeLine()}
-        <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">${(g.reason === 'deleted' || g.reason === 'deletedElsewhere') ? 'Turn sync back on' : 'Try again'}</button><button type="button" class="sa-btn ghost" data-act="syncSignOut">Sign out</button></div>${foot}`;
+      body = `${line(paused())}${codeLine()}
+        <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">Try again</button></div>
+        <div class="sa-wrapchips" style="margin-top:var(--s2)"><button type="button" class="sa-btn danger" data-act="syncSignOut">Sign out</button></div>`;
     } else {
       const when = g.lastSyncAt ? new Date(g.lastSyncAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet';
-      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.signedIn}</p>
-        <p class="small muted" style="margin:4px 0 0">${esc(g.user.email || '')} \u00b7 last synced ${when}</p>
-        <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">Sync now</button><button type="button" class="sa-btn ghost" data-act="syncSignOut">Sign out</button></div>${foot}`;
+      body = `${line(esc(g.user.email || '') + ' \u00b7 last synced ' + when)}
+        <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">Sync now</button></div>
+        <div class="sa-wrapchips" style="margin-top:var(--s2)"><button type="button" class="sa-btn danger" data-act="syncSignOut">Sign out</button></div>`;
     }
     return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}<p class="small muted" style="margin:10px 0 0">Build ${esc(SYNC_BUILD)}</p></div>`;
   }
@@ -1400,7 +1416,7 @@ export function mount(root, storage, opts = {}) {
       case 'tglNotify': { if (notifOn()) { localStorage.setItem('smartattend.notify', 'off'); setNotifFlag(false); clearPending(); stopChecks(); toast('Reminders off'); done(); } else { askNotify(); } break; }
       case 'closeSubj': ui.subj = null; ui.confirm = null; rerender(); break;
       case 'delSubj': { const sb = subj(el.dataset.id); ui.sheet = { t: 'confirm', title: 'Delete this subject?', msg: (sb ? sb.name : 'This subject') + ' and all of its lectures and attendance records are removed.', act: 'delSubj', id: el.dataset.id }; ui.fab = false; render(); break; }
-      case 'confirmYes': { const sh = ui.sheet; if (!sh || sh.t !== 'confirm') break; const a = sh.act, id = sh.id, back = sh.back; if (a === 'syncDelete') { ui.sheet = null; sync.removeRemote().then(r => { toast(r.ok ? SYNC_COPY.deleted : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'offline' ? 'No connection' : 'Not deleted'); render(); }); break; } if (a === 'restore') { ui.sheet = null; await applyRestore(sh.payload); break; } if (a === 'sampleLoad') { switchSample(true); break; } if (a === 'sampleClear') { switchSample(false,true); break; } if (a === 'delSubj') { state.subjects = state.subjects.filter(s => s.id !== id); state.slots = state.slots.filter(s => s.subjectId !== id); Object.keys(state.records).forEach(k => { if (state.records[k].subjectId === id) delete state.records[k]; }); ui.subj = null; ui.sheet = null; toast('Subject deleted'); done(); break; } if (a === 'delSlot') { ui.sheet = null; L.deleteSlot(state, id, todayFn()); toast('Removed from today onward'); done(); break; } if (a === 'delCourse') { ui.sheet = null; state.gpa.courses = state.gpa.courses.filter(c => c.id !== id); done(); break; } if (a === 'delPrev') { ui.sheet = null; state.gpa.prev = state.gpa.prev.filter(x => x.id !== id); done(); break; } break; }
+      case 'confirmYes': { const sh = ui.sheet; if (!sh || sh.t !== 'confirm') break; const a = sh.act, id = sh.id, back = sh.back; if (a === 'syncSignOutYes') { ui.sheet = null; sync.signOut().then(() => { toast('Signed out'); render(); }); break; } if (a === 'syncDelete') { ui.sheet = null; sync.removeRemote().then(r => { toast(r.ok ? SYNC_COPY.deleted : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'offline' ? 'No connection' : 'Not deleted'); render(); }); break; } if (a === 'restore') { ui.sheet = null; await applyRestore(sh.payload); break; } if (a === 'sampleLoad') { switchSample(true); break; } if (a === 'sampleClear') { switchSample(false,true); break; } if (a === 'delSubj') { state.subjects = state.subjects.filter(s => s.id !== id); state.slots = state.slots.filter(s => s.subjectId !== id); Object.keys(state.records).forEach(k => { if (state.records[k].subjectId === id) delete state.records[k]; }); ui.subj = null; ui.sheet = null; toast('Subject deleted'); done(); break; } if (a === 'delSlot') { ui.sheet = null; L.deleteSlot(state, id, todayFn()); toast('Removed from today onward'); done(); break; } if (a === 'delCourse') { ui.sheet = null; state.gpa.courses = state.gpa.courses.filter(c => c.id !== id); done(); break; } if (a === 'delPrev') { ui.sheet = null; state.gpa.prev = state.gpa.prev.filter(x => x.id !== id); done(); break; } break; }
       case 'confirmNo': { const sh = ui.sheet; ui.sheet = (sh && sh.back) ? sh.back : null; render(); break; }
       case 'delSlot': { const sl = state.slots.find(x => x.id === el.dataset.id); if (!sl) break; ui.sheet = { t: 'confirm', title: 'Delete this lecture?', msg: subjName(sl.subjectId) + ', ' + t12(sl.start) + ' to ' + t12(sl.end) + ' on ' + DAYS_LONG[sl.dow] + 's, is removed from today onward.', act: 'delSlot', id: sl.id }; ui.fab = false; render(); break; }
       case 'sheet': if (el.dataset.t === 'day') { const d = el.dataset.d; ui.sheet = { t: 'day', d, draft: dayEntries(d), photoOnly: el.dataset.po === '1' }; ui.fab = false; render(); break; } ui.sheet = { t: el.dataset.t, id: el.dataset.id, sid: el.dataset.sid, d: el.dataset.d, dow: el.dataset.dow !== undefined ? +el.dataset.dow : undefined }; ui.fab = false; render(); break;
@@ -1436,7 +1452,7 @@ export function mount(root, storage, opts = {}) {
         render(); break; }
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
       case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
-      case 'syncSignOut': { sync.signOut().then(() => { toast('Signed out. Records stay here; the account copy stays until you delete it.'); render(); }); break; }
+      case 'syncSignOut': { ui.sheet = { t: 'confirm', title: 'Sign out?', msg: SYNC_COPY.signOutAsk, act: 'syncSignOutYes' }; ui.fab = false; render(); break; }
       case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
       case 'syncNow': { const g0 = sync.get(); sync.syncNow({ resume: g0.reason === 'deleted' || g0.reason === 'deletedElsewhere' }).then(r => { toast(r.ok ? 'Synced' : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'size' ? 'Too big to sync' : 'Not synced'); render(); }); break; }
       case 'nudgeOff': { try { localStorage.setItem(NUDGE_KEY, '1'); } catch (e) {} render(); break; }
