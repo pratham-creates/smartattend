@@ -173,7 +173,10 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   // True while `user` came from the device's own storage rather than from the SDK. Nothing may be
   // written to Firestore on a provisional answer.
   let provisional = false;
+  // The card says when the phone last synced. Kept on the device so a fresh open can show the
+  // real day and time before the pull returns, instead of a placeholder.
   let lastSyncAt = 0;
+  try { const v = Number(storage && storage.getItem('smartattend.lastsync')) || 0; if (v > 0) lastSyncAt = v; } catch (e) {}
   let busy = false;
   // One sign-in at a time. A phone can deliver a tap twice (its own click plus the app's touch
   // shim), and two popups cancel each other with auth/cancelled-popup-request.
@@ -353,6 +356,7 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
         snap(); applyState(pulled); setRev(base.rev + 1); setUpdatedAt(at); setBase(forDoc(pulled));
       }
       busy = false; lastSyncAt = now(); lastCode = ''; set('ok');
+      try { if (storage) storage.setItem('smartattend.lastsync', String(lastSyncAt)); } catch (e) {}
       return { ok: true, action };
     } catch (e) {
       busy = false;
@@ -374,6 +378,7 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
     try {
       await adapter.transact(user.uid, () => ({ deleteDoc: true, tombstone: 'set', tombstoneData: { v: 1, deletedAt: Date.now() } }));
       setRev(0); setUpdatedAt(0); setBase(null); lastSyncAt = 0;
+      try { if (storage) storage.removeItem('smartattend.lastsync'); } catch (e) {}
       // Stay paused, so the next automatic sync cannot quietly re-upload what was just deleted.
       busy = false; set('paused', 'deleted');
       return { ok: true };
@@ -404,5 +409,21 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
     } catch (e) { return false; }
   }
 
-  return { get, mountGoogleButton, signInWithGoogle, signOut, syncNow, removeRemote, refreshUser, lastSnapshot, clearSnapshot, set, probeSession };
+  // Opening the app on a phone that already holds a session must pull once, otherwise the copy
+  // never refreshes and the card has no sync time to show. The probe's answer is provisional and
+  // may not sync, so this waits for the SDK's own auth state first, then runs the same pass.
+  async function pullOnOpen() {
+    if (!adapter) return { ok: false, reason: 'no-adapter' };
+    if (!adapter.isConfigured || !adapter.isConfigured()) return { ok: false, reason: 'not-configured' };
+    // Ask the SDK itself who is signed in. If it cannot answer, the provisional answer from the
+    // probe stands and nothing syncs: a phone that is signed in must never be wiped to signed-out
+    // because the SDK failed to load.
+    let u = null;
+    if (adapter.ready) { try { u = await adapter.ready(); } catch (e) { u = null; } }
+    if (!u || !u.uid) return { ok: false, reason: 'unconfirmed' };
+    user = u; provisional = false; emit();
+    return syncNow();
+  }
+
+  return { get, mountGoogleButton, signInWithGoogle, signOut, syncNow, removeRemote, refreshUser, lastSnapshot, clearSnapshot, set, probeSession, pullOnOpen };
 }
