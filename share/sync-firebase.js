@@ -11,7 +11,7 @@
 // file is what protects the data.
 
 // Shown in the sync card so a phone can be asked which build it is actually running.
-export const SYNC_BUILD = 'v309';
+export const SYNC_BUILD = 'v310';
 
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyB8Trig6Ic-v9auIxsn9lwfr8YXAx5so6E',
@@ -158,7 +158,7 @@ export function firebaseAdapter() {
     // Draws Google's button into the card and hands each credential to onToken. FedCM is switched on
     // so the browser shows the account chooser itself, with no third-party cookies involved; where
     // FedCM is not supported Google's library falls back to its own flow.
-    async mountGoogleButton(el, onToken) {
+    async mountGoogleButton(el, onToken, theme) {
       if (!el) return { ok: false, reason: 'no-slot' };
       if (!GOOGLE_CLIENT_ID) return { ok: false, reason: 'no-client-id' };
       try {
@@ -173,7 +173,10 @@ export function firebaseAdapter() {
           itp_support: true,
         });
         el.innerHTML = '';
-        gis.renderButton(el, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', logo_alignment: 'left', width: 260 });
+        // Google's own colours for the surface it sits on: filled_black is its documented dark-surface
+        // treatment (fill #202124, white label), so a dark card gets a dark button, not a white box.
+        const gisTheme = theme === 'night' ? 'filled_black' : 'outline';
+        gis.renderButton(el, { type: 'standard', theme: gisTheme, size: 'large', text: 'continue_with', shape: 'pill', logo_alignment: 'left', width: 260 });
         // A client ID Google will not accept for this origin leaves the slot empty, which would be
         // the one outcome this whole card exists to avoid. So the empty slot is a failure with a code.
         for (let i = 0; i < 15 && !el.firstChild; i++) await new Promise((r) => setTimeout(r, 100));
