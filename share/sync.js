@@ -208,8 +208,13 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
 
   async function refreshUser() {
     if (!adapter || !adapter.currentUser) return null;
+    const wasUid = (user && user.uid) || '';
     user = adapter.currentUser() || null;
     provisional = false;
+    // The strip that asks people to sign in is drawn from this user, and the auth state arrives
+    // after the first paint. Without this the strip stayed on screen on a phone that was already
+    // signed in, until something else happened to redraw the page.
+    if (((user && user.uid) || '') !== wasUid) emit();
     // The page Google sends the browser back to carries Firebase's parameters. When the SDK finds
     // no account there, the return leg broke. Saying so is the difference between a dead end and a
     // report, and the code underneath it is whatever the SDK threw, kept instead of discarded.
