@@ -10,7 +10,15 @@
 // and remember the API key in a web app config is a public identifier, not a secret: the rules
 // file is what protects the data.
 
-export const FIREBASE_CONFIG = null;
+export const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyB8Trig6Ic-v9auIxsn9lwfr8YXAx5so6E',
+  authDomain: 'smartattend-719.firebaseapp.com',
+  projectId: 'smartattend-719',
+  storageBucket: 'smartattend-719.firebasestorage.app',
+  messagingSenderId: '943506987896',
+  appId: '1:943506987896:web:089bb05ccaff94a673868d',
+  measurementId: 'G-F2WN3XTJJ2',
+};
 // Example of the shape, not to be filled in here:
 // export const FIREBASE_CONFIG = {
 //   apiKey: '...', authDomain: '<project>.firebaseapp.com', projectId: '<project>',
@@ -19,7 +27,21 @@ export const FIREBASE_CONFIG = null;
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
 
-let appP = null, authP = null, dbP = null;
+let appP = null, authP = null, dbP = null, redirectP = null;
+
+// Safari on iPhone blocks the popup, and an installed home-screen copy has no browser tab to come
+// back to, so those get the redirect flow instead. Desktop keeps the popup, which signs in without
+// reloading the app. When the device cannot be read, redirect is the safe answer: it is the flow
+// that cannot be blocked.
+export function preferRedirect(nav = globalThis.navigator, win = globalThis) {
+  try {
+    const ua = String((nav && nav.userAgent) || '');
+    const iOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (Number(nav.maxTouchPoints) || 0) > 1);
+    const mobile = iOS || /Android|Mobile/.test(ua);
+    const standalone = (nav && nav.standalone === true) || !!(win && win.matchMedia && win.matchMedia('(display-mode: standalone)').matches);
+    return !!(mobile || standalone);
+  } catch (e) { return true; }
+}
 
 async function load() {
   if (!appP) {
@@ -30,9 +52,16 @@ async function load() {
   }
   const app = await appP;
   if (!authP) authP = (async () => {
-    const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = await import(`${SDK}/firebase-auth.js`);
+    const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } = await import(`${SDK}/firebase-auth.js`);
     const auth = getAuth(app);
-    return { auth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged };
+    // The return leg of a redirect sign-in only finishes when getRedirectResult is called on the
+    // page that lands back from Google, so it runs as soon as the SDK loads. A rejection here is
+    // not something the student needs to see: it only means there was no redirect to finish.
+    redirectP = getRedirectResult(auth).then((res) => {
+      if (res && res.user) globalThis.__saAuthUser = res.user;
+      return res || null;
+    }).catch(() => null);
+    return { auth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged };
   })();
   if (!dbP) dbP = (async () => {
     const { getFirestore, doc, runTransaction } = await import(`${SDK}/firebase-firestore.js`);
@@ -50,10 +79,23 @@ export function firebaseAdapter() {
       // The SDK keeps the signed-in user in IndexedDB; read it synchronously once loaded.
       try { return globalThis.__saAuthUser || null; } catch (e) { return null; }
     },
+    // Resolves once the SDK has loaded and any redirect return has been handled, with the account
+    // it found or null. The app calls this on start so a redirect sign-in finishes by itself.
+    async ready() {
+      try { await load(); if (redirectP) await redirectP; } catch (e) {}
+      return globalThis.__saAuthUser || null;
+    },
     async signIn() {
       const { auth } = await load();
-      const { GoogleAuthProvider, signInWithPopup } = auth;
-      const res = await signInWithPopup(auth.auth, new GoogleAuthProvider());
+      const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = auth;
+      const provider = new GoogleAuthProvider();
+      if (preferRedirect()) {
+        // The page leaves for Google here and comes back to a fresh load, so there is no account
+        // to hand back yet; getRedirectResult picks it up on the way in.
+        await signInWithRedirect(auth.auth, provider);
+        return { redirect: true };
+      }
+      const res = await signInWithPopup(auth.auth, provider);
       globalThis.__saAuthUser = res.user;
       return res.user;
     },
