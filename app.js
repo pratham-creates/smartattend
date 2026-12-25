@@ -811,10 +811,15 @@ export function mount(root, storage, opts = {}) {
     const foot = `${muted(SYNC_COPY.offNote)}<div class="sa-wrapchips" style="margin-top:var(--s2)"><button type="button" class="sa-btn danger" data-act="syncDelete">${SYNC_COPY.deleteBtn}</button></div><p class="small muted" style="margin:6px 0 0">${SYNC_COPY.deleteWhat}</p>`;
     let body;
     if (!g.user) {
-      body = `${muted(SYNC_COPY.signedOut)}<div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn primary" data-act="syncSignIn">${SYNC_COPY.signIn}</button></div>`;
+      // A sign-in that failed leaves no account behind, so this branch has to carry the reason and
+      // the code as well: without them the card looked untouched and the toast was all he got.
+      const why = g.status === 'paused' && g.reason
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied' }[g.reason] || 'pausedOther']}</p>${g.code ? muted('Code: ' + esc(g.code)) : ''}`
+        : '';
+      body = `${muted(SYNC_COPY.signedOut)}${why}<div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn primary" data-act="syncSignIn">${SYNC_COPY.signIn}</button></div>`;
     } else if (g.status === 'paused') {
       const key = { quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere' }[g.reason] || 'pausedOther';
-      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[key]}</p>
+      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[key]}</p>${g.code ? muted('Code: ' + esc(g.code)) : ''}
         <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">${(g.reason === 'deleted' || g.reason === 'deletedElsewhere') ? 'Turn sync back on' : 'Try again'}</button><button type="button" class="sa-btn ghost" data-act="syncSignOut">Sign out</button></div>${foot}`;
     } else {
       const when = g.lastSyncAt ? new Date(g.lastSyncAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet';
