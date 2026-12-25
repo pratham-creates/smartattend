@@ -180,7 +180,11 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
     if (!adapter || !adapter.isConfigured || !adapter.isConfigured()) return { ok: false, reason: 'not-configured' };
     set('syncing');
     try {
-      user = await adapter.signIn();
+      const res = await adapter.signIn();
+      // On a phone the sign-in leaves the page for Google and comes back to a fresh load, so there
+      // is no account yet; the return leg is picked up by the adapter on the next start.
+      if (!res || res.redirect) { set('idle'); return { ok: true, redirect: true }; }
+      user = res;
       set('idle');
       return { ok: true, user: { uid: user.uid, email: user.email || '' } };
     } catch (e) {
