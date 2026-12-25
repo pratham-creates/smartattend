@@ -1,8 +1,8 @@
 # SmartAttend
 
-> Free attendance tracker for college students. Mark lectures on a timetable, see attendance by subject, find out how many lectures you can skip or must attend, and plan your GPA. It installs from the browser, works offline, and keeps data on the user's phone unless the user signs in to sync it.
+> Free attendance tracker for college students. Mark lectures on a timetable, see attendance by subject, find out how many lectures you can skip or must attend, and plan your GPA. It installs from the browser, works offline, and keeps data on the user's phone, with a copy in the user's own Google account when signed in.
 
-SmartAttend is a web app (PWA), not a Play Store or App Store app. Signing in with Google is optional, and data syncs between devices only then. It does not connect to college portals.
+SmartAttend is a web app (PWA), not a Play Store or App Store app. It works without an account for the first few opens, then needs a free Google sign-in, which also syncs data between devices. It does not connect to college portals.
 
 ## Main page
 - [SmartAttend](https://pratham-creates.github.io/smartattend/): the app, followed by About SmartAttend, a feature comparison and an FAQ.
@@ -14,7 +14,7 @@ SmartAttend is a web app (PWA), not a Play Store or App Store app. Signing in wi
 - Default attendance target: 75%, can be changed (40 to 90 percent) to match a college rule.
 - Lectures marked Cancelled or Holiday are not counted.
 - Timetable photo: the date, times and subjects are read on the phone and checked by the user before saving.
-- Data storage: the browser on the user's own device. File backup and restore include saved timetable photos. CSV export is available for attendance.
+- Data storage: the browser on the user's own device, and the user's own Google account once signed in. File backup and restore include saved timetable photos. CSV export is available for attendance.
 - Works offline after the first load. Timetable photo reading downloads its reading tool the first time it is used.
 - Includes a GPA planner (SGPA and CGPA) with a custom grading system.
 - Install: open the site in Chrome on Android and tap Install, or in Safari on iPhone use Share, then Add to Home Screen.
