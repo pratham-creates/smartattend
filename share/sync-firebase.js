@@ -173,10 +173,9 @@ export function firebaseAdapter() {
           itp_support: true,
         });
         el.innerHTML = '';
-        // Google's own colours for the surface it sits on: filled_black is its documented dark-surface
-        // treatment (fill #202124, white label), so a dark card gets a dark button, not a white box.
-        const gisTheme = theme === 'night' ? 'filled_black' : 'outline';
-        gis.renderButton(el, { type: 'standard', theme: gisTheme, size: 'large', text: 'continue_with', shape: 'pill', logo_alignment: 'left', width: 260 });
+        // One treatment in both themes: Google's white pill with its dark label. His call, 25 Dec: the
+        // white button stays in night too. The white canvas around it is masked away in CSS instead.
+        gis.renderButton(el, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', logo_alignment: 'left', width: 260 });
         // A client ID Google will not accept for this origin leaves the slot empty, which would be
         // the one outcome this whole card exists to avoid. So the empty slot is a failure with a code.
         for (let i = 0; i < 15 && !el.firstChild; i++) await new Promise((r) => setTimeout(r, 100));

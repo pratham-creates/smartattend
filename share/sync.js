@@ -226,9 +226,9 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
     // A theme switch can land while the first draw is still loading. Queue it rather than dropping it,
     // or the card keeps the previous theme's button.
     if (mounting) { pendingMount = { el, theme }; return; }
-    // The theme is part of what was drawn: a slot already holding the light button must be redrawn
-    // when the app switches to night, or it keeps Google's white treatment on a dark card.
-    if (el.dataset.mounted === '1' && el.dataset.gisTheme === (theme || '')) return;
+    // The button looks the same in both themes now, so a slot that already holds one is done: a theme
+    // switch must not tear it down and draw it again.
+    if (el.dataset.mounted === '1') return;
     if (!adapter || !adapter.mountGoogleButton) { if (gis !== 'noid') { gis = 'noid'; emit(); } return; }
     mounting = true;
     let r;
