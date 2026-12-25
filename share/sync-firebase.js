@@ -11,7 +11,7 @@
 // file is what protects the data.
 
 // Shown in the sync card so a phone can be asked which build it is actually running.
-export const SYNC_BUILD = 'v305';
+export const SYNC_BUILD = 'v306';
 
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyB8Trig6Ic-v9auIxsn9lwfr8YXAx5so6E',
