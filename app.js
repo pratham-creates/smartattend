@@ -1286,7 +1286,6 @@ export function mount(root, storage, opts = {}) {
     // would not load): a page with no way past it would make the app unusable on a bad connection,
     // so it offers the way through instead of a dead end.
     const noWayIn = forced && (g.gis === 'noid' || g.gis === 'failed');
-    const left = Math.max(0, FREE_OPENS - openCount);
     return `<div class="sa-start" role="dialog" aria-modal="true" aria-label="Sign in to SmartAttend">
       <div class="sa-start-card">
         <img class="sa-start-mark" src="${MARK_SRC[th] || MARK_SRC.paper}" width="64" height="64" alt="" decoding="sync">
@@ -1294,9 +1293,7 @@ export function mount(root, storage, opts = {}) {
         <p class="sa-start-line">${forced ? 'Sign in with Google to keep using SmartAttend. Your records stay on this phone, and a copy goes to your own account.' : 'Your attendance, your GPA, one place.'}</p>
         ${widget}
         ${forced ? '' : '<button type="button" class="sa-start-skip" data-act="startSkip">Skip for now</button>'}
-        ${forced
-          ? `<p class="sa-start-note">You have used the ${FREE_OPENS} opens that work without an account.</p>${noWayIn ? '<button type="button" class="sa-start-skip" data-act="startSkip">Continue without signing in</button>' : ''}`
-          : `<p class="sa-start-note">${left === 1 ? '1 open left without an account' : `${left} opens left without an account`}</p>`}
+        ${forced ? `<p class="sa-start-note">A free Google sign-in is needed now to keep using the app.</p>${noWayIn ? '<button type="button" class="sa-start-skip" data-act="startSkip">Continue without signing in</button>' : ''}` : ''}
       </div>
       <svg class="sa-start-wave" viewBox="0 0 390 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26 Q 24 6 48 26 T 96 26 T 144 26 T 192 26 T 240 26 T 288 26 T 336 26 T 384 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <div class="sa-start-tag">Free \u00b7 works offline</div>
