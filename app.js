@@ -244,8 +244,14 @@ export function mount(root, storage, opts = {}) {
     // already holds a session (read locally, no network). Everything the probe decides is
     // provisional, and the SDK's own auth state replaces it as soon as the SDK loads.
     const watchAuth = () => syncAdapter.observe(() => { sync.refreshUser().then(() => { if (sync.get().user && !sampleMode) sync.syncNow().catch(() => {}); }).catch(() => {}); });
-    if (syncAdapter.isReturnLeg && syncAdapter.isReturnLeg()) watchAuth();
-    else sync.probeSession().then((had) => { if (!had) return; watchAuth(); sync.pullOnOpen().catch(() => {}); }).catch(() => {});
+    if (syncAdapter.isReturnLeg && syncAdapter.isReturnLeg()) { gateOnSession(); watchAuth(); }
+    else sync.probeSession().then((had) => {
+      // The device has answered. No session here means this open counts and the gate comes up; a
+      // session means the gate never opens and this open is not counted.
+      if (!had) { gateOnSignedOut(); return; }
+      gateOnSession();
+      watchAuth(); sync.pullOnOpen().catch(() => {});
+    }).catch(() => {});
     document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(800); });
     window.addEventListener('online', () => autoSync(800));
   }
@@ -1227,52 +1233,70 @@ export function mount(root, storage, opts = {}) {
   }
   const PH_TAGS = [['nav button[data-act="tab"]', el => 'tab_' + el.dataset.v], ['button[data-act="mark"]', () => 'attendance_mark'], ['button[data-act="sheet"][data-t="subject"]:not([data-id])', () => 'subject_add'], ['button[data-act="sheet"][data-t="extra"]', () => 'lecture_add'], ['button[data-act="sampleLoad"]', () => 'sample_load'], ['button[data-act="sampleClear"]', () => 'sample_clear'], ['form[data-form="settings"] button[type="submit"]', () => 'settings_save']];
   function tagAnalytics(host) { for (const [sel, name] of PH_TAGS) host.querySelectorAll(sel).forEach(el => { const n = name(el); if (n) el.setAttribute('data-ph-event', n); }); }
-  // The start screen. Shown once, and only when this browser has nothing saved at all: a phone that
-  // already holds records must never see it, so the gate is the absence of a save file, not a flag
-  // that could drift out of step with the data.
-  let startOpen = firstRun && !sampleMode;
-  // After a skip the app asks again on the next open, in a strip rather than a popup, with a
-  // different reason each time. The reason is picked and advanced once per page load, so it rotates
-  // across opens and never looks like the same line repeated.
-  const SYNC_WHY = [
-    'Sign in to keep your records on a new phone.',
-    'A lost phone costs nothing if you are signed in.',
-    'Sign in once and your marks follow you to any phone.',
-    'Your attendance stays on this phone. Sign in to keep a copy.',
-  ];
-  let syncWhy = SYNC_WHY[0];
-  try { const i = Number(localStorage.getItem('smartattend.syncwhy')) || 0; syncWhy = SYNC_WHY[i % SYNC_WHY.length]; localStorage.setItem('smartattend.syncwhy', String((i + 1) % SYNC_WHY.length)); } catch (e) {}
-  let syncNudgeOff = false;
-  function syncNudge() {
-    if (startOpen || syncNudgeOff || sampleMode || needsSetup()) return '';
-    // One source, the same one the Settings card reads: the signed-in user. A phone that holds a
-    // session but has not had it confirmed yet stays quiet too, so the strip can never ask someone
-    // to sign in on a phone that is already signed in.
-    const g = sync.get();
-    if (g.user || g.provisional) return '';
-    return `<div class="sa-nudge" role="status">
-      <div class="sa-nudge-txt"><span class="small muted">${esc(syncWhy)}</span></div>
-      <button type="button" class="sa-btn sm primary" data-act="nudgeSyncIn">Sign in</button>
-      <button type="button" class="sa-icon-btn" data-act="nudgeSyncOff" aria-label="Dismiss this">${ic('x', 18)}</button>
-    </div>`;
+  // The gate. His call, 25 Dec: the app opens on a sign-in page for anyone who is not signed in. The
+  // first five opens can be skipped; from the sixth there is no skip. A phone that already holds a
+  // session never sees it at all, so its opens are not counted: the counter only moves for a device
+  // that is signed out, which is the only case the gate can change. The old strip on Today is gone;
+  // the gate is the only place a signed-out phone is asked, and Settings still carries the card.
+  const OPENS_KEY = 'smartattend.opens.v1';
+  const FREE_OPENS = 5;
+  let openCount = 0;
+  try { openCount = Math.max(0, Number(localStorage.getItem(OPENS_KEY)) || 0); } catch (e) { openCount = 0; }
+  let openCounted = false;
+  function countOpen() {
+    // One open is one launch. The reload the service worker can cause inside the same visit is the
+    // same open, so the session flag stops it counting twice.
+    if (openCounted) return openCount;
+    openCounted = true;
+    try { if (sessionStorage.getItem('sa.counted') === '1') return openCount; sessionStorage.setItem('sa.counted', '1'); } catch (e) {}
+    try { openCount = Math.max(0, Number(localStorage.getItem(OPENS_KEY)) || 0) + 1; localStorage.setItem(OPENS_KEY, String(openCount)); } catch (e) { openCount += 1; }
+    return openCount;
   }
+  // False until the device has answered "is a session stored here?". The gate never goes up before
+  // that answer, so a signed-in phone cannot see it for a frame while the answer is on its way.
+  let deviceKnown = false;
+  let startOpen = false;
+  const gateConfigured = () => !!(syncAdapter && syncAdapter.isConfigured && syncAdapter.isConfigured());
+  // A browser with nothing saved has no session either, so the gate can go up on the first paint.
+  if (firstRun && gateConfigured()) { countOpen(); startOpen = true; }
+  const gateForced = () => openCount > FREE_OPENS;
+  // The device answered "no session": this open counts and the gate comes up. Called once per launch.
+  function gateOnSignedOut() {
+    if (deviceKnown) return;
+    deviceKnown = true;
+    countOpen();
+    if (!startOpen) startOpen = true;
+    render();
+  }
+  function gateOnSession() { deviceKnown = true; }
   function startScreen() {
     if (!startOpen) return '';
     const g = sync.get();
-    if (g.user) { startOpen = false; try { sessionStorage.removeItem('sa.firstopen'); } catch (e) {} return ''; }   // signed in from here: it must not come back
+    // Signed in, or a session this device holds that the SDK has not confirmed yet: the gate closes
+    // on the same state the Settings card reads, so a phone that is already signed in never sees it.
+    if (g.user || g.provisional) { startOpen = false; try { sessionStorage.removeItem('sa.firstopen'); } catch (e) {} return ''; }
     const th = theme();
+    const forced = gateForced();
     const widget = g.gis === 'noid'
       ? `<p class="small muted" style="margin:10px 0 0">${SYNC_COPY.gisNoId}</p>`
       : g.gis === 'failed'
       ? `<p class="small muted" style="margin:10px 0 0">${SYNC_COPY.gisFailed}</p>`
       : `<div class="sa-gis" data-gis="1"></div>`;
-    return `<div class="sa-start" role="dialog" aria-modal="true" aria-label="Welcome to SmartAttend">
+    // Forced, and sign-in cannot be offered at all (no client ID in this build, or Google's library
+    // would not load): a page with no way past it would make the app unusable on a bad connection,
+    // so it offers the way through instead of a dead end.
+    const noWayIn = forced && (g.gis === 'noid' || g.gis === 'failed');
+    const left = Math.max(0, FREE_OPENS - openCount);
+    return `<div class="sa-start" role="dialog" aria-modal="true" aria-label="Sign in to SmartAttend">
       <div class="sa-start-card">
         <img class="sa-start-mark" src="${MARK_SRC[th] || MARK_SRC.paper}" width="64" height="64" alt="" decoding="sync">
         <h1 class="sa-start-name">SmartAttend</h1>
-        <p class="sa-start-line">Your attendance, your GPA, one place.</p>
+        <p class="sa-start-line">${forced ? 'Sign in with Google to keep using SmartAttend. Your records stay on this phone, and a copy goes to your own account.' : 'Your attendance, your GPA, one place.'}</p>
         ${widget}
-        <button type="button" class="sa-start-skip" data-act="startSkip">Skip for now</button>
+        ${forced ? '' : '<button type="button" class="sa-start-skip" data-act="startSkip">Skip for now</button>'}
+        ${forced
+          ? `<p class="sa-start-note">You have used the ${FREE_OPENS} opens that work without an account.</p>${noWayIn ? '<button type="button" class="sa-start-skip" data-act="startSkip">Continue without signing in</button>' : ''}`
+          : `<p class="sa-start-note">${left === 1 ? '1 open left without an account' : `${left} opens left without an account`}</p>`}
       </div>
       <svg class="sa-start-wave" viewBox="0 0 390 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26 Q 24 6 48 26 T 96 26 T 144 26 T 192 26 T 240 26 T 288 26 T 336 26 T 384 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <div class="sa-start-tag">Free \u00b7 works offline</div>
@@ -1282,8 +1306,8 @@ export function mount(root, storage, opts = {}) {
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
     const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
-      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${syncNudge()}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
-    const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', sync.get().user ? 'in' : 'out', syncNudgeOff ? 'nudgeoff' : ''].join('|');
+      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
+    const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
     let morphed = false;
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
       morphed = true;
@@ -1581,8 +1605,6 @@ export function mount(root, storage, opts = {}) {
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
       case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
       case 'startSkip': { startOpen = false; try { sessionStorage.removeItem('sa.firstopen'); } catch (e) {} render(); break; }
-      case 'nudgeSyncIn': { ui.tab = 'settings'; render(); setTimeout(() => { const c = root.querySelector('.sa-card'); if (c) c.scrollIntoView({ block: 'center' }); }, 60); break; }
-      case 'nudgeSyncOff': { syncNudgeOff = true; render(); break; }
       case 'syncSignOut': { ui.sheet = { t: 'confirm', title: 'Sign out?', msg: SYNC_COPY.signOutAsk, act: 'syncSignOutYes' }; ui.fab = false; render(); break; }
       case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
       case 'syncNow': { const g0 = sync.get(); sync.syncNow({ resume: g0.reason === 'deleted' || g0.reason === 'deletedElsewhere' }).then(r => { toast(r.ok ? 'Synced' : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'size' ? 'Too big to sync' : 'Not synced'); render(); }); break; }
