@@ -1244,8 +1244,8 @@ export function mount(root, storage, opts = {}) {
     window.scrollTo(0, ui.tab !== lastTab ? 0 : keepScroll); lastTab = ui.tab;
     placePills(); placeCoach(); if (ui.toast) paintToast();
     // Google's button is an iframe it owns, so it is mounted into the card after the HTML is in place.
-    if (startOpen) sync.mountGoogleButton(root.querySelector('.sa-start [data-gis]'));
-    else if (ui.tab === 'settings') sync.mountGoogleButton(root.querySelector('[data-gis]'));
+    if (startOpen) sync.mountGoogleButton(root.querySelector('.sa-start [data-gis]'), th);
+    else if (ui.tab === 'settings') sync.mountGoogleButton(root.querySelector('[data-gis]'), th);
     const dlg = root.querySelector('dialog.sa-sheet');
     document.documentElement.classList.toggle('sa-locked', !!dlg);
     if (dlg && !morphed) enableSheetDrag(dlg);
@@ -1451,6 +1451,10 @@ export function mount(root, storage, opts = {}) {
         const th = theme(); app.dataset.theme = th; paintChrome(th);
         const btn = app.querySelector('[data-act=theme]');
         if (btn) { btn.setAttribute('aria-label', `Switch to ${th === 'night' ? 'warm paper' : 'night'} theme`); const sw = btn.querySelector('.sa-swap'); if (sw) sw.innerHTML = ic(th === 'night' ? 'sun' : 'moon', 20); }
+        // The theme switch repaints in place rather than re-rendering, so the Google button keeps the
+        // treatment it was drawn with unless it is redrawn here: white on a dark card otherwise.
+        { const slot = app.querySelector('.sa-start [data-gis]') || app.querySelector('[data-gis]');
+          if (slot) sync.mountGoogleButton(slot, th); }
         break;
       }
       case 'fab': setFab(!ui.fab); break;
