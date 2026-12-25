@@ -717,6 +717,7 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-nudge-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
 .sa-nudge-txt b{font-size:15px}
 .sa-nudge .sa-icon-btn{flex:0 0 auto;margin:-4px -4px 0 0}
+.sa-nudge .sa-btn{flex:0 0 auto;white-space:nowrap}
 
 /* Getting started: the three setup steps, ticked off as they are done. One quiet card, no modal,
    and it is gone for good the moment a lecture is marked. */
