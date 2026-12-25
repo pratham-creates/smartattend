@@ -220,8 +220,12 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   // Draws Google's button into the card after a render. The widget is an iframe Google owns, so it
   // cannot be part of the HTML string. A failure becomes a state the card can show, never a silence.
   let mounting = false;
+  let pendingMount = null;
   async function mountGoogleButton(el, theme) {
-    if (!el || mounting) return;
+    if (!el) return;
+    // A theme switch can land while the first draw is still loading. Queue it rather than dropping it,
+    // or the card keeps the previous theme's button.
+    if (mounting) { pendingMount = { el, theme }; return; }
     // The theme is part of what was drawn: a slot already holding the light button must be redrawn
     // when the app switches to night, or it keeps Google's white treatment on a dark card.
     if (el.dataset.mounted === '1' && el.dataset.gisTheme === (theme || '')) return;
@@ -231,9 +235,11 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
     try { r = await adapter.mountGoogleButton(el, (token) => { if (token) signInWithGoogle(token); else set('idle', 'cancelled'); }, theme); }
     catch (e) { r = { ok: false, reason: 'load', code: String((e && e.code) || ''), message: String((e && e.message) || '') }; }
     mounting = false;
-    if (r && r.ok) { el.dataset.mounted = '1'; el.dataset.gisTheme = theme || ''; gis = 'ready'; watchGoogleTap(); return; }
+    const queued = pendingMount; pendingMount = null;
+    if (r && r.ok) { el.dataset.mounted = '1'; el.dataset.gisTheme = theme || ''; gis = 'ready'; watchGoogleTap(); if (queued) mountGoogleButton(queued.el, queued.theme); return; }
     gis = (r && r.reason === 'no-client-id') ? 'noid' : 'failed';
     if (r && r.code) { lastCode = r.code; lastMsg = r.message || ''; }
+    if (queued) mountGoogleButton(queued.el, queued.theme);
     emit();
   }
 
