@@ -816,7 +816,7 @@ export function mount(root, storage, opts = {}) {
     const codeLine = () => (g.code ? muted('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : '');
     // Shown in both signed-in states: what signing out does, and the only thing that erases the
     // account copy. The delete is behind a confirm sheet, because it cannot be undone.
-    const foot = `${muted(SYNC_COPY.offNote)}<div class="sa-wrapchips" style="margin-top:var(--s2)"><button type="button" class="sa-btn danger" data-act="syncDelete">${SYNC_COPY.deleteBtn}</button></div><p class="small muted" style="margin:6px 0 0">${SYNC_COPY.deleteWhat}</p>`;
+    const foot = `${muted(SYNC_COPY.offNote)}`;
     let body;
     if (!g.user) {
       // A sign-in that failed leaves no account behind, so this branch has to carry the reason and
@@ -827,6 +827,8 @@ export function mount(root, storage, opts = {}) {
         ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.silent}</p>`
         : g.reason === 'cancelled'
         ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.cancelled}</p>`
+        : g.reason === 'noresult'
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.noresult}</p>`
         : g.status === 'paused' && g.reason
         ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', notenabled: 'pausedNotEnabled', return: 'pausedReturn', switched: 'pausedSwitched' }[g.reason] || 'pausedOther']}</p>${codeLine()}`
         : '';
