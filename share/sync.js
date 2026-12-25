@@ -153,12 +153,21 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   const SNAP_KEY = 'smartattend.sync.snapshot.v1';
   let status = 'idle';     // idle | syncing | ok | paused
   let reason = '';         // quota | offline | size | denied | other
+  // The raw code from the last failure, kept so the card can show it instead of the app guessing.
+  // It is the Firebase code, for example auth/operation-not-allowed, or a Firestore one.
+  let lastCode = '';
   let user = null;
   let lastSyncAt = 0;
   let busy = false;
 
   const emit = () => { try { onChange && onChange(get()); } catch (e) {} };
   const set = (s, r) => { status = s; reason = r || ''; emit(); };
+  const note = (e) => {
+    try {
+      const c = String((e && (e.code || e.message)) || '').trim().slice(0, 80);
+      if (c) { lastCode = c; try { console.info('[SmartAttend] sync error', c); } catch (x) {} }
+    } catch (x) {}
+  };
 
   function get() {
     return {
@@ -166,6 +175,7 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
       status, reason, busy,
       user: user ? { uid: user.uid, email: user.email || '' } : null,
       lastSyncAt,
+      code: lastCode,
       copy: COPY,
     };
   }
@@ -185,9 +195,11 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
       // is no account yet; the return leg is picked up by the adapter on the next start.
       if (!res || res.redirect) { set('idle'); return { ok: true, redirect: true }; }
       user = res;
+      lastCode = '';
       set('idle');
       return { ok: true, user: { uid: user.uid, email: user.email || '' } };
     } catch (e) {
+      note(e);
       const r = mapError(e);
       set('paused', r === 'other' ? 'other' : r);
       return { ok: false, reason: r };
@@ -239,10 +251,11 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
       } else if (action === 'pull' && pulled) {
         snap(); applyState(pulled); setRev(base.rev + 1); setUpdatedAt(at); setBase(forDoc(pulled));
       }
-      busy = false; lastSyncAt = now(); set('ok');
+      busy = false; lastSyncAt = now(); lastCode = ''; set('ok');
       return { ok: true, action };
     } catch (e) {
       busy = false;
+      note(e);
       const r = mapError(e);
       set('paused', r);
       return { ok: false, reason: r };
@@ -265,6 +278,7 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
       return { ok: true };
     } catch (e) {
       busy = false;
+      note(e);
       const r = mapError(e);
       set('paused', r);
       return { ok: false, reason: r };
