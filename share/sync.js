@@ -27,7 +27,7 @@ export const COPY = {
   signedOut: 'Sign in with Google to keep your attendance on more than one phone. Your records still live on this phone; sync keeps a copy so a new phone can pick them up.',
   signIn: 'Sign in with Google',
   signedIn: 'Sync is on. Changes are copied to your account and picked up on your other phones.',
-  offNote: 'Signing out stops sync on this phone. Your records stay here, and the copy in your account stays too until you delete it.',
+  offNote: 'Signing out stops sync on this phone. Your records stay here, and the copy in your account stays.',
   deleteBtn: 'Delete my synced copy',
   deleteWhat: 'This removes the copy in your Google account. Your records on this phone stay. It cannot be undone.',
   deleted: 'Cloud copy deleted. Records stay here.',
@@ -41,6 +41,7 @@ export const COPY = {
   gisNoId: 'Google sign-in is not set up in this build yet, so this card cannot sign you in.',
   gisFailed: 'Google sign-in could not load on this page. Check your connection and reload. If it keeps happening, tell me.',
   cancelled: 'Google closed without signing you in. Tap the button again when you are ready.',
+  noresult: 'Google did not come back with an account. Tap the button again; if nothing happens, reload the page.',
   pausedSwitched: 'That is a different Google account from the one this phone synced with before. Your records are still here and the earlier copy was not touched. Sign in with the account you used before, or tell me and I will look.',
   signing: 'Signing you in. This takes a moment.',
   pausedDeleted: 'The copy in your account was deleted. Sync stays paused so nothing is uploaded again until you turn it back on.',
@@ -230,10 +231,29 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
     try { r = await adapter.mountGoogleButton(el, (token) => { if (token) signInWithGoogle(token); else set('idle', 'cancelled'); }); }
     catch (e) { r = { ok: false, reason: 'load', code: String((e && e.code) || ''), message: String((e && e.message) || '') }; }
     mounting = false;
-    if (r && r.ok) { el.dataset.mounted = '1'; gis = 'ready'; return; }
+    if (r && r.ok) { el.dataset.mounted = '1'; gis = 'ready'; watchGoogleTap(); return; }
     gis = (r && r.reason === 'no-client-id') ? 'noid' : 'failed';
     if (r && r.code) { lastCode = r.code; lastMsg = r.message || ''; }
     emit();
+  }
+
+  // Google's button is an iframe we cannot listen to, so a tap that opens its chooser is only
+  // visible to us as this page losing focus. When focus comes back and neither a credential nor a
+  // dismissal followed, the card says so. That is the one case that used to look like a dead button.
+  let focusWatch = 0;
+  function watchGoogleTap() {
+    const onBlur = () => {
+      const onFocus = () => {
+        try { window.removeEventListener('focus', onFocus); } catch (e) {}
+        clearTimeout(focusWatch);
+        focusWatch = setTimeout(() => {
+          const g = get();
+          if (!g.user && !g.signingIn && g.status !== 'paused' && g.reason !== 'cancelled') set('idle', 'noresult');
+        }, 4000);
+      };
+      try { window.addEventListener('focus', onFocus, { once: true }); } catch (e) {}
+    };
+    try { window.addEventListener('blur', onBlur, { once: true }); } catch (e) {}
   }
 
   // The token Google's button handed back, exchanged for a Firebase session. There is no popup and
