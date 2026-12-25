@@ -235,7 +235,7 @@ export function mount(root, storage, opts = {}) {
     // provisional, and the SDK's own auth state replaces it as soon as the SDK loads.
     const watchAuth = () => syncAdapter.observe(() => { sync.refreshUser().then(() => { if (sync.get().user && !sampleMode) sync.syncNow().catch(() => {}); }).catch(() => {}); });
     if (syncAdapter.isReturnLeg && syncAdapter.isReturnLeg()) watchAuth();
-    else sync.probeSession().then((had) => { if (had) watchAuth(); }).catch(() => {});
+    else sync.probeSession().then((had) => { if (!had) return; watchAuth(); sync.pullOnOpen().catch(() => {}); }).catch(() => {});
     document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(800); });
     window.addEventListener('online', () => autoSync(800));
   }
@@ -914,13 +914,11 @@ export function mount(root, storage, opts = {}) {
       body = `${line('Sign in to use your records on another phone.')}${why}${widget}`;
     } else if (g.status === 'paused') {
       body = `${line(paused())}${codeLine()}
-        <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">Try again</button></div>
-        <div class="sa-wrapchips" style="margin-top:var(--s2)"><button type="button" class="sa-btn danger" data-act="syncSignOut">Sign out</button></div>`;
+        <div class="sa-syncrow"><button type="button" class="sa-btn" data-act="syncNow">Try again</button><button type="button" class="sa-signout" data-act="syncSignOut">Sign out</button></div>`;
     } else {
-      const when = g.lastSyncAt ? new Date(g.lastSyncAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet';
-      body = `${line(esc(g.user.email || '') + ' \u00b7 last synced ' + when)}
-        <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">Sync now</button></div>
-        <div class="sa-wrapchips" style="margin-top:var(--s2)"><button type="button" class="sa-btn danger" data-act="syncSignOut">Sign out</button></div>`;
+      const when = g.lastSyncAt ? new Date(g.lastSyncAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      body = `${line(esc(g.user.email || '') + (when ? ' \u00b7 last synced ' + when : ''))}
+        <div class="sa-syncrow"><button type="button" class="sa-btn" data-act="syncNow">Sync now</button><button type="button" class="sa-signout" data-act="syncSignOut">Sign out</button></div>`;
     }
     return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}<p class="small muted" style="margin:10px 0 0">Build ${esc(buildLabel)}</p></div>`;
   }
