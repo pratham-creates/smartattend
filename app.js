@@ -814,12 +814,12 @@ export function mount(root, storage, opts = {}) {
       // A sign-in that failed leaves no account behind, so this branch has to carry the reason and
       // the code as well: without them the card looked untouched and the toast was all he got.
       const why = g.status === 'paused' && g.reason
-        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied' }[g.reason] || 'pausedOther']}</p>${g.code ? muted('Code: ' + esc(g.code)) : ''}`
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied' }[g.reason] || 'pausedOther']}</p>${g.code ? muted('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : ''}`
         : '';
       body = `${muted(SYNC_COPY.signedOut)}${why}<div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn primary" data-act="syncSignIn">${SYNC_COPY.signIn}</button></div>`;
     } else if (g.status === 'paused') {
       const key = { quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere' }[g.reason] || 'pausedOther';
-      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[key]}</p>${g.code ? muted('Code: ' + esc(g.code)) : ''}
+      body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[key]}</p>${g.code ? muted('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : ''}
         <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">${(g.reason === 'deleted' || g.reason === 'deletedElsewhere') ? 'Turn sync back on' : 'Try again'}</button><button type="button" class="sa-btn ghost" data-act="syncSignOut">Sign out</button></div>${foot}`;
     } else {
       const when = g.lastSyncAt ? new Date(g.lastSyncAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet';
@@ -1411,7 +1411,7 @@ export function mount(root, storage, opts = {}) {
         render(); break; }
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
       case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
-      case 'syncSignIn': { sync.signIn().then(r => { if (r.ok && r.redirect) return; if (r.ok) { toast('Sync on'); sync.syncNow(); } else { toast(r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'offline' ? 'No connection' : 'Could not sign in'); render(); } }); break; }
+      case 'syncSignIn': { if (sync.get().signingIn) break; sync.signIn().then(r => { if (r.ok && r.redirect) return; if (r.ok) { toast('Sync on'); sync.syncNow(); } else if (r.reason === 'busy') { render(); } else { toast(r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'offline' ? 'No connection' : 'Could not sign in'); render(); } }); break; }
       case 'syncSignOut': { sync.signOut().then(() => { toast('Signed out. Records stay here; the account copy stays until you delete it.'); render(); }); break; }
       case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
       case 'syncNow': { const g0 = sync.get(); sync.syncNow({ resume: g0.reason === 'deleted' || g0.reason === 'deletedElsewhere' }).then(r => { toast(r.ok ? 'Synced' : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'size' ? 'Too big to sync' : 'Not synced'); render(); }); break; }
