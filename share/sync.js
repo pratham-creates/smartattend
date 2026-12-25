@@ -170,6 +170,9 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   // Firebase's own words for the same failure. The code says what happened; the message says why.
   let lastMsg = '';
   let user = null;
+  // True while `user` came from the device's own storage rather than from the SDK. Nothing may be
+  // written to Firestore on a provisional answer.
+  let provisional = false;
   let lastSyncAt = 0;
   let busy = false;
   // One sign-in at a time. A phone can deliver a tap twice (its own click plus the app's touch
@@ -206,6 +209,7 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   async function refreshUser() {
     if (!adapter || !adapter.currentUser) return null;
     user = adapter.currentUser() || null;
+    provisional = false;
     // The page Google sends the browser back to carries Firebase's parameters. When the SDK finds
     // no account there, the return leg broke. Saying so is the difference between a dead end and a
     // report, and the code underneath it is whatever the SDK threw, kept instead of discarded.
@@ -307,6 +311,8 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   // through a transaction so two phones cannot both "win" and lose each other's morning.
   async function syncNow(opts) {
     const resume = !!(opts && opts.resume);
+    // A provisional session must never write. The real auth state replaces it before any sync.
+    if (provisional) return { ok: false, reason: 'provisional' };
     if (busy) return { ok: false, reason: 'busy' };
     if (!adapter || !adapter.isConfigured || !adapter.isConfigured()) return { ok: false, reason: 'not-configured' };
     if (!user) await refreshUser();
@@ -381,5 +387,17 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   }
   function clearSnapshot() { try { if (storage) storage.removeItem(SNAP_KEY); } catch (e) {} }
 
-  return { get, mountGoogleButton, signInWithGoogle, signOut, syncNow, removeRemote, refreshUser, lastSnapshot, clearSnapshot, set };
+  // Ask the device, not the network, whether someone is signed in here. Used once at start so the
+  // SDK is only fetched for phones that actually have a session. The answer is provisional.
+  async function probeSession() {
+    if (!adapter || !adapter.probeSession) return false;
+    try {
+      const u = await adapter.probeSession();
+      if (!u || !u.uid) return false;
+      user = u; provisional = true; emit();
+      return true;
+    } catch (e) { return false; }
+  }
+
+  return { get, mountGoogleButton, signInWithGoogle, signOut, syncNow, removeRemote, refreshUser, lastSnapshot, clearSnapshot, set, probeSession };
 }

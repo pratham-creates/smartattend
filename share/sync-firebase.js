@@ -124,13 +124,68 @@ async function load() {
   return { auth: await authP, db: await dbP };
 }
 
+// Reads the session Firebase keeps on this device, without loading the SDK and without the network.
+// Its answer is provisional by design: the app shows it, but nothing is pushed to Firestore on the
+// strength of it, and the SDK's own auth state replaces it the moment the SDK loads.
+export function probeSession() {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+    try {
+      if (!FIREBASE_CONFIG || !FIREBASE_CONFIG.projectId) return done(null);
+      if (typeof indexedDB === 'undefined') return done(null);
+      // Never create the database just to look: a browser that has not signed in has none.
+      const look = () => {
+        let req;
+        try { req = indexedDB.open('firebaseLocalStorageDb'); } catch (e) { return done(null); }
+        req.onerror = () => done(null);
+        req.onblocked = () => done(null);
+        req.onsuccess = () => {
+          const db = req.result;
+          try {
+            if (!db.objectStoreNames.contains('firebaseLocalStorage')) { db.close(); return done(null); }
+            const tx = db.transaction('firebaseLocalStorage', 'readonly');
+            const all = tx.objectStore('firebaseLocalStorage').getAll();
+            all.onerror = () => { try { db.close(); } catch (e) {} done(null); };
+            all.onsuccess = () => {
+              const rows = all.result || [];
+              try { db.close(); } catch (e) {}
+              for (const r of rows) {
+                const k = String((r && r.fbase_key) || '');
+                const v = r && r.value;
+                if (k.indexOf('firebase:authUser:') === 0 && v && v.uid) {
+                  return done({ uid: v.uid, email: v.email || '', displayName: v.displayName || '' });
+                }
+              }
+              done(null);
+            };
+          } catch (e) { try { db.close(); } catch (x) {} done(null); }
+        };
+      };
+      if (indexedDB.databases) {
+        indexedDB.databases().then((list) => {
+          const has = (list || []).some((d) => d && d.name === 'firebaseLocalStorageDb');
+          if (!has) return done(null);
+          look();
+        }).catch(() => look());
+      } else { look(); }
+      setTimeout(() => done(null), 2000);
+    } catch (e) { done(null); }
+  });
+}
+
 export function firebaseAdapter() {
   const configured = () => !!FIREBASE_CONFIG && !!FIREBASE_CONFIG.projectId;
-  // Start fetching the SDK as soon as the app is built, so the first tap does not have to wait for
-  // it. Nothing here runs on a build with no config.
-  if (configured()) { try { load().catch(() => {}); } catch (e) {} }
+  // The SDK is fetched on demand now: on a sign-in tap, or when a session is already on the device
+  // and a sync is about to start. See probeSession below for how that is decided without the SDK.
   return {
     isConfigured: configured,
+    // Is this page the leg coming back from a Google redirect? Then the SDK has to load to finish it.
+    isReturnLeg,
+    // Answers "is a session already stored on this device?" from IndexedDB, which is the same store
+    // the SDK reads. No network, no SDK, no writes. A browser that has never signed in has no
+    // database at all, so the answer is null without creating one.
+    probeSession,
     currentUser() {
       if (!configured()) return null;
       // The SDK keeps the signed-in user in IndexedDB; read it synchronously once loaded.
