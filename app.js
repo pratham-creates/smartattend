@@ -54,6 +54,9 @@ export function processPhoto(file, max = 1400) {
 const memPhotos = () => { const m = new Map(); return { get: async d => m.get(d) || null, put: async (d, u) => { m.set(d, u); }, del: async d => { m.delete(d); } }; };
 
 export function mount(root, storage, opts = {}) {
+  // Read before anything else in the boot can write: a fresh install saves its state during the
+  // first render, so asking later would always answer "there is a save".
+  const firstRun = (() => { try { return !storage.load(); } catch (e) { return false; } })();
   root.style.setProperty('--sa-wave-img', `url("data:image/svg+xml;base64,${btoa("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'><path d='M-10 5 Q-5 0 0 5 T10 5 T20 5 T30 5' fill='none' stroke='black' stroke-width='4' stroke-linecap='butt'/></svg>")}")`);
   const todayFn = opts.today ? () => opts.today : () => L.ymd(new Date());
   let unreadable = false;
@@ -1159,11 +1162,37 @@ export function mount(root, storage, opts = {}) {
   }
   const PH_TAGS = [['nav button[data-act="tab"]', el => 'tab_' + el.dataset.v], ['button[data-act="mark"]', () => 'attendance_mark'], ['button[data-act="sheet"][data-t="subject"]:not([data-id])', () => 'subject_add'], ['button[data-act="sheet"][data-t="extra"]', () => 'lecture_add'], ['button[data-act="sampleLoad"]', () => 'sample_load'], ['button[data-act="sampleClear"]', () => 'sample_clear'], ['form[data-form="settings"] button[type="submit"]', () => 'settings_save']];
   function tagAnalytics(host) { for (const [sel, name] of PH_TAGS) host.querySelectorAll(sel).forEach(el => { const n = name(el); if (n) el.setAttribute('data-ph-event', n); }); }
+  // The start screen. Shown once, and only when this browser has nothing saved at all: a phone that
+  // already holds records must never see it, so the gate is the absence of a save file, not a flag
+  // that could drift out of step with the data.
+  let startOpen = firstRun && !sampleMode;
+  function startScreen() {
+    if (!startOpen) return '';
+    const g = sync.get();
+    if (g.user) { startOpen = false; return ''; }   // signed in from here: it must not come back
+    const th = theme();
+    const widget = g.gis === 'noid'
+      ? `<p class="small muted" style="margin:10px 0 0">${SYNC_COPY.gisNoId}</p>`
+      : g.gis === 'failed'
+      ? `<p class="small muted" style="margin:10px 0 0">${SYNC_COPY.gisFailed}</p>`
+      : `<div class="sa-gis" data-gis="1"></div>`;
+    return `<div class="sa-start" role="dialog" aria-modal="true" aria-label="Welcome to SmartAttend">
+      <div class="sa-start-card">
+        <img class="sa-start-mark" src="${MARK_SRC[th] || MARK_SRC.paper}" width="64" height="64" alt="" decoding="sync">
+        <h1 class="sa-start-name">SmartAttend</h1>
+        <p class="sa-start-line">Your attendance, your GPA, one place.</p>
+        ${widget}
+        <button type="button" class="sa-start-skip" data-act="startSkip">Use without an account</button>
+      </div>
+      <svg class="sa-start-wave" viewBox="0 0 390 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26 Q 24 6 48 26 T 96 26 T 144 26 T 192 26 T 240 26 T 288 26 T 336 26 T 384 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <div class="sa-start-tag">Free \u00b7 works offline</div>
+    </div>`;
+  }
   function render() {
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
     const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
-      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}</div></div>`;
+      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
     const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.streakMonth || '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0].join('|');
     let morphed = false;
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
@@ -1180,7 +1209,8 @@ export function mount(root, storage, opts = {}) {
     window.scrollTo(0, ui.tab !== lastTab ? 0 : keepScroll); lastTab = ui.tab;
     placePills(); placeCoach(); if (ui.toast) paintToast();
     // Google's button is an iframe it owns, so it is mounted into the card after the HTML is in place.
-    if (ui.tab === 'settings') sync.mountGoogleButton(root.querySelector('[data-gis]'));
+    if (startOpen) sync.mountGoogleButton(root.querySelector('.sa-start [data-gis]'));
+    else if (ui.tab === 'settings') sync.mountGoogleButton(root.querySelector('[data-gis]'));
     const dlg = root.querySelector('dialog.sa-sheet');
     document.documentElement.classList.toggle('sa-locked', !!dlg);
     if (dlg && !morphed) enableSheetDrag(dlg);
@@ -1452,6 +1482,7 @@ export function mount(root, storage, opts = {}) {
         render(); break; }
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
       case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
+      case 'startSkip': { startOpen = false; render(); break; }
       case 'syncSignOut': { ui.sheet = { t: 'confirm', title: 'Sign out?', msg: SYNC_COPY.signOutAsk, act: 'syncSignOutYes' }; ui.fab = false; render(); break; }
       case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
       case 'syncNow': { const g0 = sync.get(); sync.syncNow({ resume: g0.reason === 'deleted' || g0.reason === 'deletedElsewhere' }).then(r => { toast(r.ok ? 'Synced' : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'size' ? 'Too big to sync' : 'Not synced'); render(); }); break; }
