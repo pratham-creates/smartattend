@@ -156,16 +156,22 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   // The raw code from the last failure, kept so the card can show it instead of the app guessing.
   // It is the Firebase code, for example auth/operation-not-allowed, or a Firestore one.
   let lastCode = '';
+  // Firebase's own words for the same failure. The code says what happened; the message says why.
+  let lastMsg = '';
   let user = null;
   let lastSyncAt = 0;
   let busy = false;
+  // One sign-in at a time. A phone can deliver a tap twice (its own click plus the app's touch
+  // shim), and two popups cancel each other with auth/cancelled-popup-request.
+  let signingIn = false;
 
   const emit = () => { try { onChange && onChange(get()); } catch (e) {} };
   const set = (s, r) => { status = s; reason = r || ''; emit(); };
   const note = (e) => {
     try {
       const c = String((e && (e.code || e.message)) || '').trim().slice(0, 80);
-      if (c) { lastCode = c; try { console.info('[SmartAttend] sync error', c); } catch (x) {} }
+      const m = String((e && e.message) || '').trim().slice(0, 160);
+      if (c) { lastCode = c; lastMsg = m; try { console.info('[SmartAttend] sync error', c, m); } catch (x) {} }
     } catch (x) {}
   };
 
@@ -176,6 +182,8 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
       user: user ? { uid: user.uid, email: user.email || '' } : null,
       lastSyncAt,
       code: lastCode,
+      message: lastMsg,
+      signingIn,
       copy: COPY,
     };
   }
@@ -188,6 +196,8 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
 
   async function signIn() {
     if (!adapter || !adapter.isConfigured || !adapter.isConfigured()) return { ok: false, reason: 'not-configured' };
+    if (signingIn) return { ok: false, reason: 'busy' };
+    signingIn = true;
     set('syncing');
     try {
       const res = await adapter.signIn();
@@ -203,6 +213,8 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
       const r = mapError(e);
       set('paused', r === 'other' ? 'other' : r);
       return { ok: false, reason: r };
+    } finally {
+      signingIn = false;
     }
   }
 
