@@ -905,13 +905,13 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-start-wave { position: absolute; left: 0; right: 0; bottom: 64px; width: 100%; height: 44px; color: var(--teal); opacity: .55; }
 .sa-start-tag { position: absolute; bottom: 28px; left: 0; right: 0; text-align: center; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
 
-/* Streak calendar: a day's fill follows how much of that day was attended. Same hue as Present,
-   three lighter steps, each one kept strong enough to see on the cream and on the night surface. */
-.sa-cal-d { border: 0; padding: 0; font: inherit; cursor: pointer; }
-.sa-cal-d.p1 { background: var(--present-soft); background: color-mix(in srgb, var(--present-fill) 34%, var(--surface-2)); color: var(--ink); }
-.sa-cal-d.p2 { background: var(--present-soft); background: color-mix(in srgb, var(--present-fill) 52%, var(--surface-2)); color: var(--ink); }
-.sa-cal-d.p3 { background: var(--present-soft); background: color-mix(in srgb, var(--present-fill) 74%, var(--surface-2)); color: var(--ink); }
-.sa-cal-d.sa-cal-sel { outline: 2px solid var(--present-fill); outline-offset: 2px; }
-.sa-daypanel { margin-top: var(--s3); border-top: 1px solid var(--line); padding-top: var(--s3); }
-.sa-daypanel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s2); }
-.sa-daypanel-head b { font-size: var(--fs-14); }
+/* About: under the calculator, one card for How it works and one for the FAQ. Both open on load,
+   each keeps the same plus and minus header the page has always used. */
+.sa-about .sa-about-card { margin-top: var(--s5); }
+.sa-about .sa-about-card > summary { align-items: center; }
+.sa-about .sa-about-card > summary > h2 { margin: 0; font-size: var(--fs-20); line-height: 1.25; }
+.sa-about .sa-about-card .sa-how-in > section:first-child > h3:first-child { margin-top: 0; }
+.sa-about .sa-about-card .sa-faq { margin-top: 0; gap: var(--s4); }
+.sa-about .sa-faq-q > h3 { font-size: var(--fs-16); font-weight: 600; line-height: 1.35; margin: 0 0 var(--s2); }
+.sa-about .sa-faq-q > p, .sa-about .sa-faq-q > ul, .sa-about .sa-faq-q > pre { margin: 0; }
+.sa-about .sa-faq-q > p { padding: 0; line-height: 1.6; }
