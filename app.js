@@ -570,7 +570,7 @@ export function mount(root, storage, opts = {}) {
   // Month by month: the month as a real calendar, each day present, missed, or nothing marked.
   const recsByDate = () => {
     const m = {};
-    for (const r of Object.values(state.records)) { if (r.status !== 'present' && r.status !== 'absent') continue; (m[r.date] = m[r.date] || []).push(r.status); }
+    for (const r of Object.values(state.records)) { (m[r.date] = m[r.date] || []).push(r.status); }
     return m;
   };
   const monthBack = (today, n) => { const d = new Date(+today.slice(0, 4), +today.slice(5, 7) - 1 - n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -586,11 +586,15 @@ export function mount(root, storage, opts = {}) {
     for (let d = 1; d <= days; d++) {
       const iso = cur + '-' + String(d).padStart(2, '0'); const seen = byDate[iso] || [];
       const att = seen.filter(x => x === 'present').length, con = seen.length;
-      // The fill follows the day itself: all present is full strength, two of three lighter,
-      // one of three lighter still, none present keeps the missed colour it always had.
-      const k = !con ? 'none' : !att ? 'miss' : att === con ? 'present' : (att / con >= 0.66 ? 'p3' : att / con >= 0.34 ? 'p2' : 'p1');
+      const counted = seen.filter(x => x === 'present' || x === 'absent').length;
+      // The fill is the day's own ratio, attended over conducted: three of three is full, two of
+      // three is two thirds, one of three is one third, three of four is three quarters. A day with
+      // nothing attended keeps the missed colour, and a day with no classes stays as it was. The
+      // floor keeps a thin day readable instead of fading into the surface it sits on.
+      const pct = con ? Math.max(30, Math.round((att / con) * 100)) : 0;
+      const k = !counted ? 'none' : !att ? 'miss' : att === con ? 'present' : 'p';
       const say = !con ? 'no classes' : `${att} of ${con} attended`;
-      cells.push(`<button type="button" class="sa-cal-d ${k}${iso === today ? ' sa-cal-today' : ''}${iso === ui.streakDay ? ' sa-cal-sel' : ''}" data-act="streakDay" data-d="${iso}" aria-expanded="${iso === ui.streakDay}" title="${dmy(iso)} \u00b7 ${say}" aria-label="${dmy(iso)}, ${say}">${d}</button>`);
+      cells.push(`<button type="button" class="sa-cal-d ${k}${iso === today ? ' sa-cal-today' : ''}${iso === ui.streakDay ? ' sa-cal-sel' : ''}" data-act="streakDay" data-d="${iso}"${k === 'p' ? ` style="--k:${pct}%"` : ''} aria-expanded="${iso === ui.streakDay}" title="${dmy(iso)} \u00b7 ${say}" aria-label="${dmy(iso)}, ${say}">${d}</button>`);
     }
     return `<div class="sa-mchips" role="group" aria-label="Month">${chips.join('')}</div>
       <div class="sa-cal-wd" aria-hidden="true">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}</div>
@@ -607,7 +611,7 @@ export function mount(root, storage, opts = {}) {
     const rows = recs.map(r => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(subjName(r.subjectId))}<div class="sa-row-sub">${r.start ? t12(r.start) : 'All day'}</div></div>${statusChip(r.status)}</div></div>`).join('');
     return `<div class="sa-daypanel" id="sa-streak-day">
       <div class="sa-daypanel-head"><b>${longDate(d)}</b><button type="button" class="sa-icon-btn" data-act="streakDay" data-d="" aria-label="Close this day">${ic('x', 18)}</button></div>
-      ${recs.length ? `<p class="small muted" style="margin:0 0 var(--s3)">${lec.length ? `${att} of ${lec.length} attended` : 'No lectures marked'}</p><div class="sa-rows">${rows}</div>` : '<p class="small muted" style="margin:0">Nothing is marked on this day.</p>'}
+      ${recs.length ? `<p class="small muted" style="margin:0 0 var(--s3)">${lec.length ? `${att} of ${recs.length} attended` : 'No lectures marked'}</p><div class="sa-rows">${rows}</div>` : '<p class="small muted" style="margin:0">Nothing is marked on this day.</p>'}
     </div>`;
   }
   // Month by month: one row per month, the bar is that month's attendance, the tick is the target.
