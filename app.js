@@ -212,6 +212,20 @@ export function mount(root, storage, opts = {}) {
     }, wait);
   }
   autoReady = true;
+  // The build label in Settings used to be a hand-kept constant and had drifted three versions
+  // behind. The offline cache carries the real version, so read it from there; the constant stays
+  // as the fallback for a browser with no service worker yet.
+  let buildLabel = SYNC_BUILD;
+  try {
+    if (window.caches && caches.keys) caches.keys().then((ks) => {
+      const hit = (ks || []).find((k) => /^smartattend-v\d+$/.test(k));
+      if (!hit) return;
+      const v = hit.replace('smartattend-', '');
+      if (v === buildLabel) return;
+      buildLabel = v;
+      if (ui.tab === 'settings') render();
+    }).catch(() => {});
+  } catch (e) {}
   // One sync on start when an account is already there, one when the app comes back to the front,
   // and one when the connection returns. Nothing here runs on a build with no config.
   if (syncAdapter.isConfigured()) {
@@ -891,7 +905,7 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">Sync now</button></div>
         <div class="sa-wrapchips" style="margin-top:var(--s2)"><button type="button" class="sa-btn danger" data-act="syncSignOut">Sign out</button></div>`;
     }
-    return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}<p class="small muted" style="margin:10px 0 0">Build ${esc(SYNC_BUILD)}</p></div>`;
+    return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}<p class="small muted" style="margin:10px 0 0">Build ${esc(buildLabel)}</p></div>`;
   }
   /* ---------- Compare: one friend, one snapshot, no server ---------- */
   // The friend's numbers travel inside the link they send. Nothing is uploaded and nothing is
@@ -1205,7 +1219,7 @@ export function mount(root, storage, opts = {}) {
     if (sync.get().user) return '';
     return `<div class="sa-nudge" role="status">
       <div class="sa-nudge-txt"><span class="small muted">${esc(syncWhy)}</span></div>
-      <button type="button" class="sa-btn sm" data-act="nudgeSyncIn">Sign in</button>
+      <button type="button" class="sa-btn sm teal" data-act="nudgeSyncIn">Sign in</button>
       <button type="button" class="sa-icon-btn" data-act="nudgeSyncOff" aria-label="Dismiss this">${ic('x', 18)}</button>
     </div>`;
   }
