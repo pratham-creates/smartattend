@@ -215,7 +215,13 @@ export function mount(root, storage, opts = {}) {
   // One sync on start when an account is already there, one when the app comes back to the front,
   // and one when the connection returns. Nothing here runs on a build with no config.
   if (syncAdapter.isConfigured()) {
-    syncAdapter.observe(() => { sync.refreshUser().then(() => { if (sync.get().user && !sampleMode) sync.syncNow().catch(() => {}); }).catch(() => {}); });
+    // The Firebase SDK is big and most phones never sign in, so it is fetched only when it is about
+    // to be needed: when this page is the leg back from a Google redirect, or when the device
+    // already holds a session (read locally, no network). Everything the probe decides is
+    // provisional, and the SDK's own auth state replaces it as soon as the SDK loads.
+    const watchAuth = () => syncAdapter.observe(() => { sync.refreshUser().then(() => { if (sync.get().user && !sampleMode) sync.syncNow().catch(() => {}); }).catch(() => {}); });
+    if (syncAdapter.isReturnLeg && syncAdapter.isReturnLeg()) watchAuth();
+    else sync.probeSession().then((had) => { if (had) watchAuth(); }).catch(() => {});
     document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(800); });
     window.addEventListener('online', () => autoSync(800));
   }
