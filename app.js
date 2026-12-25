@@ -6,7 +6,7 @@ import * as CMP from './compare.js';
 import { normCode, readPhoto, readText, classCodeFor } from './ocr.js';
 import { SITE_URL } from './config.js';
 import { createSync, COPY as SYNC_COPY } from './share/sync.js';
-import { firebaseAdapter } from './share/sync-firebase.js';
+import { firebaseAdapter, SYNC_BUILD } from './share/sync-firebase.js';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -813,12 +813,20 @@ export function mount(root, storage, opts = {}) {
     if (!g.user) {
       // A sign-in that failed leaves no account behind, so this branch has to carry the reason and
       // the code as well: without them the card looked untouched and the toast was all he got.
-      const why = g.status === 'paused' && g.reason
+      const why = g.status === 'signing'
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.signing}</p>`
+        : g.reason === 'handoff'
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.handoff}</p>`
+        : g.reason === 'warming'
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.warming}</p>`
+        : g.reason === 'silent'
+        ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY.silent}</p>`
+        : g.status === 'paused' && g.reason
         ? `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied' }[g.reason] || 'pausedOther']}</p>${g.code ? muted('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : ''}`
         : '';
       body = `${muted(SYNC_COPY.signedOut)}${why}<div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn primary" data-act="syncSignIn">${SYNC_COPY.signIn}</button></div>`;
     } else if (g.status === 'paused') {
-      const key = { quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere' }[g.reason] || 'pausedOther';
+      const key = { quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', notenabled: 'pausedNotEnabled', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere' }[g.reason] || 'pausedOther';
       body = `<p class="small" style="margin:6px 0 0;color:var(--ink-2)">${SYNC_COPY[key]}</p>${g.code ? muted('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : ''}
         <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">${(g.reason === 'deleted' || g.reason === 'deletedElsewhere') ? 'Turn sync back on' : 'Try again'}</button><button type="button" class="sa-btn ghost" data-act="syncSignOut">Sign out</button></div>${foot}`;
     } else {
@@ -827,7 +835,7 @@ export function mount(root, storage, opts = {}) {
         <p class="small muted" style="margin:4px 0 0">${esc(g.user.email || '')} \u00b7 last synced ${when}</p>
         <div class="sa-wrapchips" style="margin-top:var(--s3)"><button type="button" class="sa-btn" data-act="syncNow">Sync now</button><button type="button" class="sa-btn ghost" data-act="syncSignOut">Sign out</button></div>${foot}`;
     }
-    return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}</div>`;
+    return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}<p class="small muted" style="margin:10px 0 0">Build ${esc(SYNC_BUILD)}</p></div>`;
   }
   /* ---------- Compare: one friend, one snapshot, no server ---------- */
   // The friend's numbers travel inside the link they send. Nothing is uploaded and nothing is
@@ -1411,7 +1419,10 @@ export function mount(root, storage, opts = {}) {
         render(); break; }
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
       case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
-      case 'syncSignIn': { if (sync.get().signingIn) break; sync.signIn().then(r => { if (r.ok && r.redirect) return; if (r.ok) { toast('Sync on'); sync.syncNow(); } else if (r.reason === 'busy') { render(); } else { toast(r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'offline' ? 'No connection' : 'Could not sign in'); render(); } }); break; }
+      case 'syncSignIn': { if (sync.get().signingIn) break;
+        // If nothing at all happens, the card must say so rather than leave the button looking idle.
+        setTimeout(() => { const g = sync.get(); if (!g.user && g.status !== 'paused' && g.reason !== 'warming' && !g.signingIn) { sync.set('idle', 'silent'); render(); } }, 8000);
+        sync.signIn().then(r => { if (r.ok && r.handoff) { const u = siteLink(); if (u) { try { window.open(u + (u.indexOf('?') < 0 ? '?' : '&') + 'signin=1', '_blank', 'noopener'); } catch (e) {} } render(); return; } if (r.ok && r.redirect) return; if (r.ok) { toast('Sync on'); sync.syncNow(); } else if (r.reason === 'busy' || r.reason === 'warming') { render(); } else { toast(r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'offline' ? 'No connection' : 'Could not sign in'); render(); } }); break; }
       case 'syncSignOut': { sync.signOut().then(() => { toast('Signed out. Records stay here; the account copy stays until you delete it.'); render(); }); break; }
       case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
       case 'syncNow': { const g0 = sync.get(); sync.syncNow({ resume: g0.reason === 'deleted' || g0.reason === 'deletedElsewhere' }).then(r => { toast(r.ok ? 'Synced' : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'size' ? 'Too big to sync' : 'Not synced'); render(); }); break; }
@@ -1620,6 +1631,12 @@ export function mount(root, storage, opts = {}) {
   window.addEventListener('resize', () => placePills());
   if (opts.sharedFile && !sampleMode) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(() => toast('Could not read the shared photo'));
   if (seedPlanFromSubjects()) save();
+  // Opened from an installed app to finish signing in: land on Settings with the card in view.
+  if (/[?&]signin=1/.test(location.search) && !needsSetup()) {
+    ui.tab = 'settings';
+    render();
+    setTimeout(() => { const el = root.querySelector('[data-act="syncSignIn"]'); if (el) el.scrollIntoView({ block: 'center' }); }, 400);
+  }
   { const sp = new URLSearchParams(location.search).get('subject'); if (sp && state.subjects.some(s => s.id === sp)) { ui.subj = sp; ui.tab = 'subjects'; } }
   // A comparison link carries the friend's snapshot in the fragment, which never leaves the phone.
   // Nothing is stored until they tap Compare.
