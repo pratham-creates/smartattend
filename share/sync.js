@@ -17,6 +17,9 @@ export const DOC_HARD_LIMIT = 1024 * 1024;      // Firestore refuses a document 
 export const DOC_SAFE_LIMIT = 900 * 1024;       // stop well before that, with room for wrapping
 
 export const COLLECTION = 'users';
+// Which Firebase account this phone last synced with, so a second account is noticed rather than
+// quietly starting a fresh copy beside the old one.
+const UID_KEY = 'smartattend.sync.uid';
 
 // What the card in Settings says, in one place so the wording is not scattered through the UI.
 export const COPY = {
@@ -34,13 +37,16 @@ export const COPY = {
   pausedDenied: 'Sync is paused: the account was refused access. Sign in again to continue.',
   pausedOther: 'Sync is paused after a problem. Your records are safe on this phone.',
   pausedNotEnabled: 'Google sign-in is not switched on for this app yet. That is a setting in the app\u2019s Firebase project, not something on this phone.',
-  warming: 'Getting sign-in ready. Tap Sign in with Google once more in a moment.',
-  silent: 'Sign-in did not start. Tap Sign in with Google again, or open the site in Chrome and try there.',
-  handoff: 'Opening Chrome to finish signing in. Come back to the app when you are done; it picks the account up by itself.',
-  signing: 'Waiting for Google. If nothing opens, close it and tap again.',
+  silent: 'Sign-in did not start. Try the Google button again; if nothing happens, reload the page.',
+  gisNoId: 'Google sign-in is not set up in this build yet, so this card cannot sign you in.',
+  gisFailed: 'Google sign-in could not load on this page. Check your connection and reload. If it keeps happening, tell me.',
+  cancelled: 'Google closed without signing you in. Tap the button again when you are ready.',
+  pausedSwitched: 'That is a different Google account from the one this phone synced with before. Your records are still here and the earlier copy was not touched. Sign in with the account you used before, or tell me and I will look.',
+  signing: 'Signing you in. This takes a moment.',
   pausedDeleted: 'The copy in your account was deleted. Sync stays paused so nothing is uploaded again until you turn it back on.',
   pausedDeletedElsewhere: 'The copy in your account was deleted on another phone. Sync stays paused here so it is not uploaded again until you turn it back on.',
   signedOutData: 'You are signed out. Your records stay on this phone and are not copied anywhere.',
+  pausedReturn: 'Google sent you back without an account, so the sign-in did not finish. That is a problem with this app\u2019s sign-in setup, not with your phone. Try once more in Chrome; if it keeps happening, tell me.',
 };
 
 // Device-only fields never leave the phone: the account holds the save, not this phone's bookkeeping.
@@ -170,6 +176,9 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   // One sign-in at a time. A phone can deliver a tap twice (its own click plus the app's touch
   // shim), and two popups cancel each other with auth/cancelled-popup-request.
   let signingIn = false;
+  // Where Google's button is: '' before it is asked for, 'ready' once it is drawn, 'noid' when this
+  // build has no client ID, 'failed' when the library could not load. The card says which.
+  let gis = '';
 
   const emit = () => { try { onChange && onChange(get()); } catch (e) {} };
   const set = (s, r) => { status = s; reason = r || ''; emit(); };
@@ -190,6 +199,7 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
       code: lastCode,
       message: lastMsg,
       signingIn,
+      gis,
       copy: COPY,
     };
   }
@@ -197,29 +207,58 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   async function refreshUser() {
     if (!adapter || !adapter.currentUser) return null;
     user = adapter.currentUser() || null;
+    // The page Google sends the browser back to carries Firebase's parameters. When the SDK finds
+    // no account there, the return leg broke. Saying so is the difference between a dead end and a
+    // report, and the code underneath it is whatever the SDK threw, kept instead of discarded.
+    if (!user && adapter.returnBroke && adapter.returnBroke()) {
+      const p = adapter.returnProblem && adapter.returnProblem();
+      if (p && p.code) { lastCode = p.code; lastMsg = p.message || ''; }
+      set('paused', 'return');
+    }
     return user;
   }
 
-  async function signIn() {
+  // Draws Google's button into the card after a render. The widget is an iframe Google owns, so it
+  // cannot be part of the HTML string. A failure becomes a state the card can show, never a silence.
+  let mounting = false;
+  async function mountGoogleButton(el) {
+    if (!el || mounting) return;
+    if (el.dataset.mounted === '1') return;
+    if (!adapter || !adapter.mountGoogleButton) { if (gis !== 'noid') { gis = 'noid'; emit(); } return; }
+    mounting = true;
+    let r;
+    try { r = await adapter.mountGoogleButton(el, (token) => { if (token) signInWithGoogle(token); else set('idle', 'cancelled'); }); }
+    catch (e) { r = { ok: false, reason: 'load', code: String((e && e.code) || ''), message: String((e && e.message) || '') }; }
+    mounting = false;
+    if (r && r.ok) { el.dataset.mounted = '1'; gis = 'ready'; return; }
+    gis = (r && r.reason === 'no-client-id') ? 'noid' : 'failed';
+    if (r && r.code) { lastCode = r.code; lastMsg = r.message || ''; }
+    emit();
+  }
+
+  // The token Google's button handed back, exchanged for a Firebase session. There is no popup and
+  // no redirect left to leave the button dead, and the guard below still covers a slow exchange.
+  async function signInWithGoogle(idToken) {
     if (!adapter || !adapter.isConfigured || !adapter.isConfigured()) return { ok: false, reason: 'not-configured' };
+    if (!idToken) { set('idle', 'silent'); return { ok: false, reason: 'no-token' }; }
     if (signingIn) return { ok: false, reason: 'busy' };
     signingIn = true;
     set('signing');
-    // A popup that never settles must not leave the button dead for good: after this the guard is
-    // released and the card says the attempt went nowhere.
     const guard = setTimeout(() => { signingIn = false; set('idle', 'silent'); }, 15000);
     try {
-      const res = await adapter.signIn();
-      if (res && res.handoff) { clearTimeout(guard); set('idle', 'handoff'); return { ok: true, handoff: true }; }
-      // The SDK was still loading, so this tap could not open the popup. Nothing failed; ask again.
-      if (res && res.warming) { set('idle', 'warming'); return { ok: false, reason: 'warming' }; }
-      // On a phone the sign-in leaves the page for Google and comes back to a fresh load, so there
-      // is no account yet; the return leg is picked up by the adapter on the next start.
-      if (!res || res.redirect) { set('idle'); return { ok: true, redirect: true }; }
-      user = res;
-      lastCode = '';
+      const u = await adapter.signInWithGoogleIdToken(idToken);
+      user = u;
+      lastCode = ''; lastMsg = '';
+      // The account this phone last synced with. A different uid means a different Firebase user,
+      // so the earlier copy would be left behind under its own document and this phone would start
+      // a second one. That is worth a sentence, not a silent fresh start.
+      let prev = '';
+      try { prev = (storage && storage.getItem(UID_KEY)) || ''; } catch (e) {}
+      if (prev && prev !== u.uid) { set('paused', 'switched'); return { ok: true, switched: true, user: { uid: u.uid, email: u.email || '' } }; }
+      try { if (storage) storage.setItem(UID_KEY, u.uid); } catch (e) {}
       set('idle');
-      return { ok: true, user: { uid: user.uid, email: user.email || '' } };
+      await syncNow();
+      return { ok: true, user: { uid: u.uid, email: u.email || '' } };
     } catch (e) {
       note(e);
       const r = mapError(e);
@@ -316,5 +355,5 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
   }
   function clearSnapshot() { try { if (storage) storage.removeItem(SNAP_KEY); } catch (e) {} }
 
-  return { get, signIn, signOut, syncNow, removeRemote, refreshUser, lastSnapshot, clearSnapshot, set };
+  return { get, mountGoogleButton, signInWithGoogle, signOut, syncNow, removeRemote, refreshUser, lastSnapshot, clearSnapshot, set };
 }
