@@ -22,7 +22,7 @@ There is also a standalone attendance percentage calculator at [calculator/](cal
 
 ## Your data
 
-Everything you enter stays in the browser on your own device. There is no account, no sign-up and no server behind the app, and nothing you type is uploaded anywhere.
+Everything you enter stays in the browser on your own device. Signing in with Google is optional and is only used to sync between phones; nothing you type is uploaded anywhere except that sync.
 
 That also means the data belongs to that browser on that phone. Clearing site data, or uninstalling the browser, takes it with it. Use Backup in Settings to keep a copy, and Restore to put it on a new phone.
 
