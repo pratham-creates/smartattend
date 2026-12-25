@@ -33,6 +33,11 @@ export const COPY = {
   pausedSize: 'Sync is paused: this save file has grown past what one synced record can hold. Your records are safe on this phone. Backup to a file still works.',
   pausedDenied: 'Sync is paused: the account was refused access. Sign in again to continue.',
   pausedOther: 'Sync is paused after a problem. Your records are safe on this phone.',
+  pausedNotEnabled: 'Google sign-in is not switched on for this app yet. That is a setting in the app\u2019s Firebase project, not something on this phone.',
+  warming: 'Getting sign-in ready. Tap Sign in with Google once more in a moment.',
+  silent: 'Sign-in did not start. Tap Sign in with Google again, or open the site in Chrome and try there.',
+  handoff: 'Opening Chrome to finish signing in. Come back to the app when you are done; it picks the account up by itself.',
+  signing: 'Waiting for Google. If nothing opens, close it and tap again.',
   pausedDeleted: 'The copy in your account was deleted. Sync stays paused so nothing is uploaded again until you turn it back on.',
   pausedDeletedElsewhere: 'The copy in your account was deleted on another phone. Sync stays paused here so it is not uploaded again until you turn it back on.',
   signedOutData: 'You are signed out. Your records stay on this phone and are not copied anywhere.',
@@ -60,6 +65,7 @@ export function sizeOf(state) {
 export function mapError(err) {
   const code = String((err && (err.code || err.message)) || '').toLowerCase();
   if (code.includes('resource-exhausted') || code.includes('quota') || code.includes('429')) return 'quota';
+  if (code.includes('operation-not-allowed') || code.includes('operation_not_allowed')) return 'notenabled';
   if (code.includes('permission-denied') || code.includes('unauthenticated') || code.includes('401') || code.includes('403')) return 'denied';
   if (code.includes('unavailable') || code.includes('offline') || code.includes('network') || code.includes('timeout')) return 'offline';
   return 'other';
@@ -198,9 +204,15 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
     if (!adapter || !adapter.isConfigured || !adapter.isConfigured()) return { ok: false, reason: 'not-configured' };
     if (signingIn) return { ok: false, reason: 'busy' };
     signingIn = true;
-    set('syncing');
+    set('signing');
+    // A popup that never settles must not leave the button dead for good: after this the guard is
+    // released and the card says the attempt went nowhere.
+    const guard = setTimeout(() => { signingIn = false; set('idle', 'silent'); }, 15000);
     try {
       const res = await adapter.signIn();
+      if (res && res.handoff) { clearTimeout(guard); set('idle', 'handoff'); return { ok: true, handoff: true }; }
+      // The SDK was still loading, so this tap could not open the popup. Nothing failed; ask again.
+      if (res && res.warming) { set('idle', 'warming'); return { ok: false, reason: 'warming' }; }
       // On a phone the sign-in leaves the page for Google and comes back to a fresh load, so there
       // is no account yet; the return leg is picked up by the adapter on the next start.
       if (!res || res.redirect) { set('idle'); return { ok: true, redirect: true }; }
@@ -214,6 +226,7 @@ export function createSync({ adapter, getState, applyState, getUpdatedAt = () =>
       set('paused', r === 'other' ? 'other' : r);
       return { ok: false, reason: r };
     } finally {
+      clearTimeout(guard);
       signingIn = false;
     }
   }
