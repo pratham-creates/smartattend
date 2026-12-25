@@ -172,6 +172,7 @@ export function mount(root, storage, opts = {}) {
   // Off until a Firebase project is configured. Nothing here touches the network on a build with
   // no config: the adapter reports "not configured" and the card stays hidden. Free tier only.
   const syncAdapter = firebaseAdapter();
+  let lastSyncKey = '';
   const sync = createSync({
     adapter: syncAdapter,
     getState: () => state,
@@ -182,7 +183,16 @@ export function mount(root, storage, opts = {}) {
     setRev: (v) => { state.syncRev = v; save(); },
     getBase: () => state.syncBase || null,
     setBase: (b) => { state.syncBase = b; save(); },
-    onChange: () => { if (ui && ui.tab === 'settings') render(); },
+    // The strip on Today and the card in Settings read the same state, so a change in who is
+    // signed in has to redraw whichever screen is on show. Only an identity change redraws; the
+    // status chatter during a sync does not.
+    onChange: () => {
+      const g = sync.get();
+      const key = (g.user ? 'in:' + (g.user.uid || '') : 'out') + (g.provisional ? ':p' : '');
+      if (key === lastSyncKey) return;
+      lastSyncKey = key;
+      render();
+    },
     storage: localStorage,
   });
   // Automatic sync. A local change used to sit on the phone until somebody pressed Sync now, so a
@@ -1231,7 +1241,11 @@ export function mount(root, storage, opts = {}) {
   let syncNudgeOff = false;
   function syncNudge() {
     if (startOpen || syncNudgeOff || sampleMode || needsSetup()) return '';
-    if (sync.get().user) return '';
+    // One source, the same one the Settings card reads: the signed-in user. A phone that holds a
+    // session but has not had it confirmed yet stays quiet too, so the strip can never ask someone
+    // to sign in on a phone that is already signed in.
+    const g = sync.get();
+    if (g.user || g.provisional) return '';
     return `<div class="sa-nudge" role="status">
       <div class="sa-nudge-txt"><span class="small muted">${esc(syncWhy)}</span></div>
       <button type="button" class="sa-btn sm primary" data-act="nudgeSyncIn">Sign in</button>
