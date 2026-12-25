@@ -11,7 +11,7 @@
 // file is what protects the data.
 
 // Shown in the sync card so a phone can be asked which build it is actually running.
-export const SYNC_BUILD = 'v306';
+export const SYNC_BUILD = 'v308';
 
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyB8Trig6Ic-v9auIxsn9lwfr8YXAx5so6E',
@@ -173,7 +173,7 @@ export function firebaseAdapter() {
           itp_support: true,
         });
         el.innerHTML = '';
-        gis.renderButton(el, { type: 'standard', theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', logo_alignment: 'left', width: 260 });
+        gis.renderButton(el, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', logo_alignment: 'left', width: 260 });
         // A client ID Google will not accept for this origin leaves the slot empty, which would be
         // the one outcome this whole card exists to avoid. So the empty slot is a failure with a code.
         for (let i = 0; i < 15 && !el.firstChild; i++) await new Promise((r) => setTimeout(r, 100));
