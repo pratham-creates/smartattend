@@ -905,16 +905,16 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-start-wave { position: absolute; left: 0; right: 0; bottom: 64px; width: 100%; height: 44px; color: var(--teal); opacity: .55; }
 .sa-start-tag { position: absolute; bottom: 28px; left: 0; right: 0; text-align: center; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
 
-/* Streak calendar: a day's fill follows how much of that day was attended. Same hue as Present,
-   three lighter steps, each one kept strong enough to see on the cream and on the night surface. */
-.sa-cal-d { border: 0; padding: 0; font: inherit; cursor: pointer; }
-.sa-cal-d.p1 { background: var(--present-soft); background: color-mix(in srgb, var(--present-fill) 34%, var(--surface-2)); color: var(--ink); }
-.sa-cal-d.p2 { background: var(--present-soft); background: color-mix(in srgb, var(--present-fill) 52%, var(--surface-2)); color: var(--ink); }
-.sa-cal-d.p3 { background: var(--present-soft); background: color-mix(in srgb, var(--present-fill) 74%, var(--surface-2)); color: var(--ink); }
-.sa-cal-d.sa-cal-sel { outline: 2px solid var(--present-fill); outline-offset: 2px; }
-.sa-daypanel { margin-top: var(--s3); border-top: 1px solid var(--line); padding-top: var(--s3); }
-.sa-daypanel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s2); }
-.sa-daypanel-head b { font-size: var(--fs-14); }
+/* About: under the calculator, a How it works card and a FAQ section. Both open on load.
+   How it works keeps one header toggle; every FAQ question is its own card with its own toggle. */
+.sa-about .sa-about-card { margin-top: var(--s5); }
+.sa-about .sa-about-card > summary { align-items: center; }
+.sa-about .sa-about-card > summary > h2 { margin: 0; font-size: var(--fs-20); line-height: 1.25; }
+.sa-about .sa-about-card .sa-how-in > section:first-child > h3:first-child { margin-top: 0; }
+.sa-about-faqsec { margin-top: var(--s5); }
+.sa-about-faqsec > h2 { font-size: var(--fs-20); line-height: 1.25; margin: 0 0 var(--s3); }
+.sa-about .sa-faq { margin-top: 0; gap: var(--s3); }
+.sa-about .sa-faq-q > summary > h3 { margin: 0; font-size: var(--fs-16); font-weight: 600; line-height: 1.35; }
 
 /* Settings sync card: Sign out sits on the Sync now row as plain red text, no border, no fill. */
 .sa-syncrow { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s3); }
