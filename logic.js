@@ -277,6 +277,49 @@ export function remainingLectures(state, subjectId, fromDate, toDate) {
   return n;
 }
 
+// The lectures that will actually happen between two dates, in order. Cancelled classes and
+// holidays never count, and lectures already marked on the first day are left out because the tally
+// already holds them. Same counting rules as remainingLectures, which only returns the number.
+export function upcomingLectures(state, subjectId, fromDate, toDate) {
+  const out = [];
+  if (!toDate || toDate < fromDate) return out;
+  for (let d = fromDate, i = 0; d <= toDate && i < 800; d = addDays(d, 1), i++) {
+    for (const l of lecturesOn(state, d)) {
+      if (subjectId && l.subjectId !== subjectId) continue;
+      if (l.status === 'cancelled' || l.status === 'holiday') continue;
+      if (l.status != null && d === fromDate) continue;
+      out.push({ date: d, start: l.start || '' });
+    }
+  }
+  return out;
+}
+
+// The rate they have been going at lately: attended out of the last `n` lectures that were held.
+// Cancelled classes and holidays were never lectures, so they are not in it. null when nothing is
+// marked yet, because there is no rate to project from.
+export function recentRate(records, n = 10) {
+  const held = (records || []).filter(r => r && (r.status === 'present' || r.status === 'absent'))
+    .sort((x, y) => (x.date === y.date ? String(x.start || '').localeCompare(String(y.start || '')) : x.date.localeCompare(y.date)));
+  if (!held.length) return null;
+  const last = held.slice(-n);
+  return last.filter(r => r.status === 'present').length / last.length;
+}
+
+// Carrying on at `rate`, how many more lectures before the percentage falls below target. 0 when it
+// is already below, null when that rate keeps it at or above target for good.
+export function lecturesUntilBelow(a, c, T, rate) {
+  if (c === 0 || rate == null) return null;
+  if (a / c < T - EPS) return 0;
+  if (rate >= T - EPS) return null;
+  const gap = a - T * c;      // how far above the line they are, counted in lectures
+  const step = T - rate;      // how much of that gap one lecture at this rate takes away
+  let n = Math.max(1, Math.floor(gap / step + EPS) + 1);
+  let guard = 0;
+  while (n > 1 && project(a, c, n - 1, (n - 1) * rate) < T * 100 - EPS && guard++ < 1000) n--;
+  while (project(a, c, n, n * rate) >= T * 100 - EPS && guard++ < 1000) n++;
+  return n;
+}
+
 /* ---------- defaults ---------- */
 export const DEFAULT_RULE = { max: 5, minElig: 75, slabs: [{ from: 75, marks: 1 }, { from: 80, marks: 2 }, { from: 85, marks: 3 }, { from: 90, marks: 4 }, { from: 95, marks: 5 }] };
 export function blankState() {
