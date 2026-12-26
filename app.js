@@ -48,8 +48,15 @@ const longDate = d => `${DAYS[L.dow(d)]}, ${dmy(d)}`;
 const shortDate = d => dmy(d);
 
 // Shrink a picked or shared photo so it stays small enough to keep on the device.
+// His call, 26 Dec: 15 MB is the ceiling for a photo. Checked on the file itself, before anything is
+// decoded, so a huge photo is refused instead of being loaded into memory first. The message is one
+// line and goes through the app's own toast.
+export const PHOTO_MAX_BYTES = 15 * 1024 * 1024;
+export const PHOTO_TOO_BIG = 'Over 15 MB. Use a smaller photo.';
+export function photoTooBig(file) { return !!(file && file.size > PHOTO_MAX_BYTES); }
 export function processPhoto(file, max = 1400) {
   return new Promise((resolve, reject) => {
+    if (photoTooBig(file)) { reject(Object.assign(new Error('too big'), { code: 'photo-too-big' })); return; }
     const url = URL.createObjectURL(file); const img = new Image();
     img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.8)); };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
@@ -256,8 +263,8 @@ export function mount(root, storage, opts = {}) {
     window.addEventListener('online', () => autoSync(800));
   }
   const hideToast = () => { clearTimeout(toast.t); const d = root.querySelector('.sa-toast'); if (!d || d.classList.contains('is-out')) { ui.toast = ''; return; } d.classList.add('is-out'); clearTimeout(toast.o); toast.o = setTimeout(() => { ui.toast = ''; paintToast(); }, 200); };
-  const toast = (msg, undo = false) => { toast.undo = undo; if (!undo) ui.undo = null; const hold = undo ? 6000 : 2600; clearTimeout(toast.t); clearTimeout(toast.o); const live = root.querySelector('.sa-toast'); if (msg === ui.toast && live && !live.classList.contains('is-out')) { toast.t = setTimeout(hideToast, hold); return; } if (live) live.remove(); ui.toast = msg; paintToast(); toast.t = setTimeout(hideToast, hold); };
-  const paintToast = () => { const old = root.querySelector('.sa-toast'); const host = root.querySelector('.sa'); if (!ui.toast || !host) { if (old) old.remove(); return; } if (old && old.dataset.msg === ui.toast && !old.classList.contains('is-out')) return; if (old) old.remove(); const d = document.createElement('div'); d.className = 'sa-toast ph-no-capture ph-mask'; d.setAttribute('role', 'status'); d.dataset.msg = ui.toast; d.textContent = ui.toast; if (toast.undo && ui.undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'sa-toast-undo'; b.dataset.act = 'undo'; b.textContent = 'Undo'; d.appendChild(b); } host.appendChild(d); };
+  const toast = (msg, undo = false, centred = false) => { toast.undo = undo; toast.centred = centred; if (!undo) ui.undo = null; const hold = undo ? 6000 : 2600; clearTimeout(toast.t); clearTimeout(toast.o); const live = root.querySelector('.sa-toast'); if (msg === ui.toast && live && !live.classList.contains('is-out')) { toast.t = setTimeout(hideToast, hold); return; } if (live) live.remove(); ui.toast = msg; paintToast(); toast.t = setTimeout(hideToast, hold); };
+  const paintToast = () => { const old = root.querySelector('.sa-toast'); const host = root.querySelector('.sa'); if (!ui.toast || !host) { if (old) old.remove(); return; } if (old && old.dataset.msg === ui.toast && !old.classList.contains('is-out')) return; if (old) old.remove(); const d = document.createElement('div'); d.className = 'sa-toast ph-no-capture ph-mask'; d.setAttribute('role', 'status'); d.dataset.msg = ui.toast; d.textContent = ui.toast; d.style.textAlign = toast.centred ? 'center' : ''; if (toast.undo && ui.undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'sa-toast-undo'; b.dataset.act = 'undo'; b.textContent = 'Undo'; d.appendChild(b); } host.appendChild(d); };
   const subjects = () => state.subjects.filter(s => s.sem === state.sem);
   // Subjects feed the Plan tab: one plan row per subject name, matched loosely so a rename does not duplicate.
   const normName = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -600,7 +607,7 @@ export function mount(root, storage, opts = {}) {
       <button type="button" class="sa-btn block" data-act="setupOwn">No, I'll add my own</button>
       <button type="button" class="sa-link" data-act="setupRestore">I have a backup from another phone</button></div>`;
     return `<div class="sa-view sa-welcome"><button type="button" class="sa-link" data-act="setupBack">${ic('chevL', 18)} Back</button><h2>Add your subjects</h2><p class="muted">Paste your subject list, or upload the sheet as a CSV or XLSX file. Three columns: course code, subject name, credits.</p>
-      <label class="sa-btn block">${ic('image', 18)}Read from a photo<input class="sa-file" type="file" accept="image/*" data-in="subjectPhoto"></label>
+      <label class="sa-btn primary block">${ic('image', 18)}Read from a photo<input class="sa-file" type="file" accept="image/*" data-in="subjectPhoto"></label>
       <label class="sa-btn block">${ic('note', 18)}Upload a CSV or XLSX<input class="sa-file" type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-in="sheetFile"></label>
       ${ui.setupMsg ? `<p class="small muted" role="status">${esc(ui.setupMsg)}</p>` : ''}
       <label class="sa-label" for="setup-text">Paste the list</label>
@@ -1785,9 +1792,9 @@ export function mount(root, storage, opts = {}) {
       if (key === 'subjectId' && el.value && ui.sheet.err === 'unset' && ui.sheet.draft.filter(x => x !== e && !x.subjectId).length === 0) ui.sheet.err = '';
       if (key === 'subjectId' && el.value) { e.subjectId = el.value; if (e.code) { (state.codeMap = state.codeMap || {})[normCode(e.code)] = el.value; L.addAlias(state, el.value, e.code); save(); } render(); return; }
       e[key] = el.value; if (key === 'start' && el.value && (!e.end || e.end <= el.value)) { e.end = L.endFrom(el.value); const box = root.querySelector(`[data-in="dd:${i}:end"]`); if (box) box.value = e.end; } if (ui.sheet.err === 'time') { ui.sheet.err = ''; const m = root.querySelector('dialog [data-err]'); if (m) m.remove(); } return; }
-    if (k === 'dayPhotoStart') { const f = el.files && el.files[0]; if (!f) return; const d0 = el.dataset.d || tomorrow(); processPhoto(f).then(u => { ui.sheet = { t: 'day', d: d0, draft: dayEntries(d0), photo: u }; ui.fab = false; render(); startOcr(f, ui.sheet); }).catch(() => toast('Could not read that photo')); return; }
-    if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); startOcr(f, ui.sheet); }).catch(() => toast('Could not read that photo')); return; }
-    if (k === 'dayPhoto') { if (e.type === 'input') return; const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; const pd = ui.sheet.pd || (ui.sheet.pd = {}); pd[ui.sheet.d] = u; render(); startOcr(f, ui.sheet); } }).catch(() => toast('Could not read that photo')); return; }
+    if (k === 'dayPhotoStart') { const f = el.files && el.files[0]; if (!f) return; const d0 = el.dataset.d || tomorrow(); processPhoto(f).then(u => { ui.sheet = { t: 'day', d: d0, draft: dayEntries(d0), photo: u }; ui.fab = false; render(); startOcr(f, ui.sheet); }).catch(e => toast(e && e.code === 'photo-too-big' ? PHOTO_TOO_BIG : 'Could not read that photo', false, e && e.code === 'photo-too-big')); return; }
+    if (k === 'timetablePhoto') { const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { const d = tomorrow(); ui.sheet = { t: 'day', d, draft: dayEntries(d), photo: u }; render(); startOcr(f, ui.sheet); }).catch(e => toast(e && e.code === 'photo-too-big' ? PHOTO_TOO_BIG : 'Could not read that photo', false, e && e.code === 'photo-too-big')); return; }
+    if (k === 'dayPhoto') { if (e.type === 'input') return; const f = el.files && el.files[0]; if (!f) return; processPhoto(f).then(u => { if (ui.sheet && ui.sheet.t === 'day') { ui.sheet.photo = u; const pd = ui.sheet.pd || (ui.sheet.pd = {}); pd[ui.sheet.d] = u; render(); startOcr(f, ui.sheet); } }).catch(e => toast(e && e.code === 'photo-too-big' ? PHOTO_TOO_BIG : 'Could not read that photo', false, e && e.code === 'photo-too-big')); return; }
     if (k === 'target') { state.target = Math.max(40, Math.min(90, +el.value)); save(); const sl = el.closest('.sa-slider'); sl.style.setProperty('--p', (state.target - 40) / 50); const tv = root.querySelector('.tgv'); if (tv) tv.innerHTML = `${state.target}<small>%</small>`; const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
     if (k.startsWith('calc.')) { const key = k.slice(5); ui.calc[key] = el.value; if (key === 'subj') { render(); return; } const o = root.querySelector('#calc-out'); if (!o) return; if (key === 'remain' || key === 'p' || key === 'q') { const tmp = document.createElement('div'); tmp.innerHTML = calcOut(); ['#sim-note', '#ach-note'].forEach(sel => { const live = o.querySelector(sel); const fresh = tmp.querySelector(sel); if (live && fresh) live.innerHTML = fresh.innerHTML; }); return; } o.innerHTML = calcOut(); return; }
     if (k === 'marksSubj') { ui.marksSubj = el.value; render(); return; }
@@ -1929,7 +1936,7 @@ export function mount(root, storage, opts = {}) {
   }
   root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', e => { if (e.target.matches('select[data-in], input[type=file][data-in]')) onInput(e); }); root.addEventListener('submit', onSubmit);
   window.addEventListener('resize', () => placePills());
-  if (opts.sharedFile && !sampleMode) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(() => toast('Could not read the shared photo'));
+  if (opts.sharedFile && !sampleMode) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(e => toast(e && e.code === 'photo-too-big' ? PHOTO_TOO_BIG : 'Could not read the shared photo', false, e && e.code === 'photo-too-big'));
   if (seedPlanFromSubjects()) save();
   // Opened from an installed app to finish signing in: land on Settings with the card in view.
   if (/[?&]signin=1/.test(location.search) && !needsSetup()) {
