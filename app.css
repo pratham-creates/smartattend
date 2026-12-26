@@ -369,6 +369,10 @@ dialog.sa-sheet { scrollbar-width: none; } dialog.sa-sheet::-webkit-scrollbar { 
 .sa-qr-empty { width: min(240px, 100%); aspect-ratio: 1; display: grid; place-items: center; text-align: center; padding: var(--s4); border-radius: var(--r-inner); border: 1px dashed var(--line-strong); color: var(--ink-2); font-size: var(--fs-14); }
 .sa-linkline { text-align: center; overflow-wrap: anywhere; margin-bottom: var(--s3); }
 .sa-install .sa-wrapchips { justify-content: flex-start; }
+/* The Subjects header: title and one action. It wraps rather than colliding, at 390 and at 320. */
+.sa-h-subj { flex-wrap: wrap; align-items: center; row-gap: var(--s3); }
+.sa-h-subj h2 { flex: 0 1 auto; min-width: 0; }
+.sa-h-subj .sa-wrapchips { flex: 0 1 auto; }
 #install-how.flash { animation: sa-flash 1.2s var(--ease); }
 @keyframes sa-flash { 0% { background: var(--teal-soft); } 100% { background: transparent; } }
 .sa-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); margin-bottom: var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-inner); background: var(--surface); }
