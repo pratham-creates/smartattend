@@ -435,7 +435,7 @@ export async function readSheet(file, onProgress, known) {
   if (!bands.length) return { rows: [], text: '' };
   const plain = bands.map(b => b.text).join('\n');
   // A course code is not always three digits: printed schemes use BIT2150, 21CS31, VAC0002.
-  const looksCode = (t) => { const c = String(t || '').replace(/\s+/g, '').toUpperCase(); return c.length >= 2 && c.length <= 14 && /^[A-Z0-9\/\-]+$/.test(c) && /\d/.test(c); };
+  const looksCode = (t) => { const c = String(t || '').replace(/\s+/g, '').toUpperCase(); if (!(c.length >= 2 && c.length <= 16 && /^[A-Z0-9\/\-]+$/.test(c))) return false; if (/\d/.test(c)) return true; return /^[A-Z]{2,}\/[A-Z]{2,}\//.test(c); };
   // the heading rows: the first band that names columns, then the bands under it until a course code
   const head = [];
   for (let i = 0; i < Math.min(bands.length, 5); i++) {
@@ -522,8 +522,11 @@ export async function readSheet(file, onProgress, known) {
   for (let i = headEnd + 1; i < bands.length; i++) {
     const cells = bands[i].cells;
     // the code cell can hold the title too when the rule between them was missed: take the first token
+    // The code cell can hold a stray glyph, a bracket or the beginning of the title. Clean the
+    // punctuation off each token and take the token that actually carries a digit.
     const rawCode = String(cells[map.code] || '').trim();
-    const code = (rawCode.split(/\s+/)[0] || '').replace(/\s+/g, '');
+    const toks = rawCode.split(/\s+/).map(t => t.replace(/[^A-Za-z0-9\/-]/g, '')).filter(Boolean);
+    const code = (toks.find(t => /\d/.test(t)) || toks[0] || '');
     if (!looksCode(code)) continue;
     let title = tidyTitle(cells[map.name]);
     // A title that starts with a lower-case letter has lost its first letter to the rule beside it.
@@ -536,11 +539,56 @@ export async function readSheet(file, onProgress, known) {
         if (t2 && /^[A-Z]/.test(t2) && t2.length >= title.length - 1) title = t2;
       }
     }
+    // A valid code with a title that is too thin means the title landed in the next cell along.
+    if ((title.match(/[A-Za-z]/g) || []).length < 3) {
+      let alt = '', altW = 0;
+      for (let k = 0; k < g.cols.length - 1; k++) {
+        if (k === map.code || k === map.name) continue;
+        const t = tidyTitle(cells[k]);
+        const w = (t.match(/[A-Za-z]/g) || []).length;
+        if (w >= 3 && (g.cols[k + 1] - g.cols[k]) >= altW) { alt = t; altW = g.cols[k + 1] - g.cols[k]; }
+      }
+      if (alt) title = alt;
+    }
     if ((title.match(/[A-Za-z]/g) || []).length < 3) continue;
     // A band with no code of its own is a wrapped line of the row above it: fold its title text in.
     const prev = rows[rows.length - 1];
     if (prev && !looksCode(code) && i === prev.band + 1) { prev.title = tidyTitle(prev.title + ' ' + cells[map.name]); continue; }
     rows.push({ band: i, code, title, cells });
+  }
+  // A column of codes shares one shape (BIT2150, 25ITU101, SET/BIT/CC101). A single code that
+  // breaks the shape has a digit read as a letter or the reverse: put it back to the shape.
+  {
+    const shapeOf = (c) => c.replace(/[A-Z]/g, 'A').replace(/[0-9]/g, '9');
+    const counts = {};
+    for (const r of rows) { const sh = shapeOf(r.code); counts[sh] = (counts[sh] || 0) + 1; }
+    const dom = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+    if (dom && counts[dom] >= Math.ceil(rows.length * 0.6)) {
+      const swap = { '1': 'I', '0': 'O', '5': 'S', '2': 'Z', '8': 'B', 'I': '1', 'O': '0', 'S': '5', 'Z': '2', 'B': '8' };
+      for (const r of rows) {
+        if (shapeOf(r.code) === dom) continue;
+        // one character too many: a rule or a speck read as a glyph. Drop the character whose
+        // removal makes the code match the column's shape.
+        if (r.code.length === dom.length + 1) {
+          for (let i = 0; i < r.code.length; i++) {
+            const t = r.code.slice(0, i) + r.code.slice(i + 1);
+            if (shapeOf(t) === dom) { r.code = t; break; }
+          }
+          if (shapeOf(r.code) === dom) continue;
+        }
+        if (r.code.length !== dom.length) continue;
+        let c = r.code;
+        for (let i = 0; i < c.length; i++) {
+          if (shapeOf(c) === dom) break;
+          if (shapeOf(c[i]) !== dom[i] && swap[c[i]]) {
+            const t = c.slice(0, i) + swap[c[i]] + c.slice(i + 1);
+            const bad = (x) => shapeOf(x).split('').filter((y, j) => y !== dom[j]).length;
+            if (bad(t) < bad(c)) c = t;
+          }
+        }
+        if (shapeOf(c) === dom) r.code = c;
+      }
+    }
   }
   if (!rows.length) return { rows: [], text: plain };
   // the numbers decide a subject's marks, so those cells are read on their own, digits only.
