@@ -486,20 +486,125 @@ export function mount(root, storage, opts = {}) {
   }
   /* ---------- first launch: whose subjects? ---------- */
   const needsSetup = () => !!state.needsSetup && !sampleMode;
+  /* ---------- subject import: pasted text, CSV, XLSX ---------------------------------- */
+  // His ask, 26 Dec: the sheet reader must not wait on a photo. Pasted text and a CSV or XLSX file
+  // both land in the same three-column table (code, name, credits) and go through the same fix and
+  // save step. The photo path is untouched and still parked.
+  const SHEET_HEAD = (cells) => cells.some(c => /^(course\s*)?code$/i.test(c) || /course\s*code/i.test(c)) && cells.some(c => /name|title|subject/i.test(c));
+  function sheetCells(line) {
+    const t = String(line == null ? '' : line).trim();
+    if (!t) return null;
+    if (t.indexOf('\t') >= 0) return t.split('\t').map(c => c.trim());
+    if (t.indexOf(';') >= 0 && t.indexOf(',') < 0) return t.split(';').map(c => c.trim());
+    if (t.indexOf(',') >= 0) return t.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+    return null;
+  }
+  const looksCode = (v) => /^[A-Za-z]{0,4}[- ]?\d{2,5}[A-Za-z]?$/.test(String(v || '').trim()) || /^[A-Z]{2,6}$/.test(String(v || '').trim());
+  const numOrBlank = (v) => { const m = String(v == null ? '' : v).replace(/[^\d.]/g, ''); const n = Number(m); return m && isFinite(n) && n > 0 && n < 40 ? String(n) : ''; };
+  // One row per line, in the order the sheet prints them: code, name, credits. A cell that is clearly
+  // a code or clearly a small number wins over its position, so a sheet that prints them in another
+  // order still lands right. A line with no separators is a plain subject name.
+  function sheetRows(text) {
+    const out = [];
+    String(text == null ? '' : text).split(/\r?\n/).forEach((line, i) => {
+      const cells = sheetCells(line);
+      if (!cells) { const name = String(line || '').trim(); if (name) out.push({ line: i, code: '', name, credits: '' }); return; }
+      if (!cells.filter(Boolean).length) return;
+      if (SHEET_HEAD(cells)) return;
+      let code = '', name = '', credits = '';
+      const rest = [];
+      cells.forEach((c, k) => {
+        if (!code && k < 2 && looksCode(c) && !/\d+\s*credit/i.test(c)) { code = c; return; }
+        if (!credits && k >= 1 && /^\d+(\.\d+)?$/.test(c) && Number(c) < 40) { credits = c; return; }
+        rest.push(c);
+      });
+      name = rest.join(' ').trim() || cells.filter(Boolean).join(' ').trim();
+      if (!name) return;
+      out.push({ line: i, code, name, credits });
+    });
+    return out;
+  }
+  function sheetText(rows) { return rows.map(r => [r.code, r.name, r.credits].join(', ')).join('\n'); }
+  // XLSX is a zip. Read the first sheet, take the shared strings and the inline values, and hand the
+  // rows to the same parser as a CSV. No library: the browser's own inflate does the work.
+  async function xlsxText(buf) {
+    const dv = new DataView(buf);
+    const u8 = new Uint8Array(buf);
+    const dec = new TextDecoder('utf-8');
+    let end = -1;
+    for (let i = u8.length - 22; i >= 0 && i > u8.length - 66000; i--) { if (dv.getUint32(i, true) === 0x06054b50) { end = i; break; } }
+    if (end < 0) throw new Error('not a zip');
+    const count = dv.getUint16(end + 10, true);
+    let p = dv.getUint32(end + 16, true);
+    const files = {};
+    for (let k = 0; k < count; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true);
+      const csize = dv.getUint32(p + 20, true);
+      const nameLen = dv.getUint16(p + 28, true);
+      const extraLen = dv.getUint16(p + 30, true);
+      const cmtLen = dv.getUint16(p + 32, true);
+      const off = dv.getUint32(p + 42, true);
+      const nm = dec.decode(u8.subarray(p + 46, p + 46 + nameLen));
+      files[nm] = { method, csize, off };
+      p += 46 + nameLen + extraLen + cmtLen;
+    }
+    const inflate = async (nm) => {
+      const f = files[nm]; if (!f) return '';
+      const lo = dv.getUint16(f.off + 26, true), le = dv.getUint16(f.off + 28, true);
+      const start = f.off + 30 + lo + le;
+      const body = u8.subarray(start, start + f.csize);
+      if (f.method === 0) return dec.decode(body);
+      if (typeof DecompressionStream === 'undefined') throw new Error('no inflate');
+      const stream = new Blob([body]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return dec.decode(new Uint8Array(await new Response(stream).arrayBuffer()));
+    };
+    const shared = [];
+    const sst = await inflate('xl/sharedStrings.xml');
+    if (sst) { (sst.match(/<si>[\s\S]*?<\/si>/g) || []).forEach(si => { shared.push((si.match(/<t[^>]*>([\s\S]*?)<\/t>/g) || []).map(x => x.replace(/<[^>]+>/g, '')).join('')); }); }
+    let sheetName = Object.keys(files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
+    const sheet = await inflate(sheetName || '');
+    if (!sheet) throw new Error('no sheet');
+    const un = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    const lines = [];
+    (sheet.match(/<row[\s\S]*?<\/row>/g) || []).forEach(row => {
+      const cells = [];
+      (row.match(/<c[^>]*>[\s\S]*?<\/c>|<c[^>]*\/>/g) || []).forEach(c => {
+        const t = (c.match(/ t="([^"]+)"/) || [])[1] || '';
+        const v = (c.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
+        const isT = (c.match(/<is>[\s\S]*?<\/is>/) || [])[0];
+        if (t === 's' && v != null) cells.push(un(shared[Number(v)] || ''));
+        else if (isT) cells.push(un((isT.match(/<t[^>]*>([\s\S]*?)<\/t>/) || [])[1] || ''));
+        else if (v != null) cells.push(un(v));
+        else cells.push('');
+      });
+      lines.push(cells.join(', '));
+    });
+    return lines.join('\n');
+  }
+  async function sheetFromFile(file) {
+    if (!file) return '';
+    const nm = String(file.name || '').toLowerCase();
+    if (/\.xlsx$/.test(nm)) return xlsxText(await file.arrayBuffer());
+    const txt = await file.text();
+    return txt;
+  }
   function foundHtml() {
-    const list = L.parseSubjects(ui.setupText);
-    return `<div id="setup-found" aria-live="polite">${list.length ? `<p class="small muted">${list.length} subject${list.length === 1 ? '' : 's'} found. Wrong one? Fix its line above.</p><ul class="sa-found">${list.map(x => `<li><b>${esc(x.name)}</b><small>${[x.code, x.credits ? x.credits + ' credits' : ''].filter(Boolean).map(esc).join(' \u00b7 ')}</small></li>`).join('')}</ul>` : ''}<button type="button" class="sa-btn primary block" data-act="setupAdd" data-ph-event="setup_own" ${list.length ? '' : 'disabled'}>${list.length ? `Add ${list.length} subject${list.length === 1 ? '' : 's'}` : 'Add subjects'}</button></div>`;
+    const list = sheetRows(ui.setupText);
+    const table = list.length ? `<table class="sa-table sa-sheet"><thead><tr><th>Course code</th><th>Subject name</th><th>Credits</th><th></th></tr></thead><tbody>${list.map((r, i) => `<tr><td><input class="sa-input sa-cell" data-in="sheetCell:${i}:code" value="${esc(r.code)}" placeholder="Code" autocomplete="off" spellcheck="false" aria-label="Course code, row ${i + 1}"></td><td><input class="sa-input sa-cell" data-in="sheetCell:${i}:name" value="${esc(r.name)}" placeholder="Subject name" autocomplete="off" aria-label="Subject name, row ${i + 1}"></td><td><input class="sa-input sa-cell sa-cell-num" data-in="sheetCell:${i}:credits" value="${esc(r.credits)}" inputmode="decimal" placeholder="--" aria-label="Credits, row ${i + 1}"></td><td><button type="button" class="sa-btn sm ghost sa-del" data-act="sheetDrop" data-v="${i}" aria-label="Remove ${esc(r.name)}">${ic('trash', 18)}</button></td></tr>`).join('')}</tbody></table>` : '';
+    return `<div id="setup-found" aria-live="polite">${table}${list.length ? `<p class="small muted">${list.length} subject${list.length === 1 ? '' : 's'} read. Fix any cell, then add them.</p>` : ''}<button type="button" class="sa-btn primary block" data-act="setupAdd" data-ph-event="setup_own" ${list.length ? '' : 'disabled'}>${list.length ? `Add ${list.length} subject${list.length === 1 ? '' : 's'}` : 'Add subjects'}</button></div>`;
   }
   function vSetup() {
     if (ui.setup !== 'add') return `<div class="sa-view sa-welcome"><p class="micro">Quick question</p><h2>Are you in MSc IT, Semester 4?</h2><p class="muted">SDJ International College, Integrated MSc IT. If yes, your seven subjects are ready.</p>
       <button type="button" class="sa-btn primary block" data-act="setupSem4" data-ph-event="setup_sem4">Yes, add my 7 subjects</button>
       <button type="button" class="sa-btn block" data-act="setupOwn">No, I'll add my own</button>
       <button type="button" class="sa-link" data-act="setupRestore">I have a backup from another phone</button></div>`;
-    return `<div class="sa-view sa-welcome"><button type="button" class="sa-link" data-act="setupBack">${ic('chevL', 18)} Back</button><h2>Add your subjects</h2><p class="muted">One per line. Paste the list from your class group, or read it from a photo.</p>
+    return `<div class="sa-view sa-welcome"><button type="button" class="sa-link" data-act="setupBack">${ic('chevL', 18)} Back</button><h2>Add your subjects</h2><p class="muted">Paste your subject list, or upload the sheet as a CSV or XLSX file. Three columns: course code, subject name, credits.</p>
       <label class="sa-btn block">${ic('image', 18)}Read from a photo<input class="sa-file" type="file" accept="image/*" data-in="subjectPhoto"></label>
+      <label class="sa-btn block">${ic('note', 18)}Upload a CSV or XLSX<input class="sa-file" type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-in="sheetFile"></label>
       ${ui.setupMsg ? `<p class="small muted" role="status">${esc(ui.setupMsg)}</p>` : ''}
-      <label class="sa-label" for="setup-text">Subjects</label>
-      <textarea id="setup-text" class="sa-input sa-setup-text" data-in="setupText" rows="7" placeholder="Data Structures&#10;Operating Systems (4)&#10;303 Maths">${esc(ui.setupText)}</textarea>
+      <label class="sa-label" for="setup-text">Paste the list</label>
+      <textarea id="setup-text" class="sa-input sa-setup-text" data-in="setupText" rows="6" placeholder="401, IT Business Communication - II, 4&#10;402, RDBMS and NoSQL Databases, 4&#10;Operating Systems">${esc(ui.setupText)}</textarea>
       ${foundHtml()}</div>`;
   }
   function finishSetup() {
@@ -1513,8 +1618,9 @@ export function mount(root, storage, opts = {}) {
       case 'setupSem4': if (!state.needsSetup) break; L.addSem4(state); state.profile = 'mscit4'; finishSetup(); break;
       case 'setupOwn': ui.setup = 'add'; render(); window.scrollTo(0, 0); break;
       case 'setupBack': ui.setup = null; ui.setupMsg = ''; render(); break;
+      case 'sheetDrop': { const rows = sheetRows(ui.setupText); rows.splice(Number(v), 1); ui.setupText = sheetText(rows); ui.setupMsg = ''; render(); break; }
       case 'setupRestore': delete state.needsSetup; ui.tab = 'settings'; ui.sec.backup = true; save(); render(); setTimeout(() => { const h = root.querySelector('#restore-file'); if (h) h.scrollIntoView({ block: 'center' }); }, 50); break;
-      case 'setupAdd': { if (!state.needsSetup) break; const list = L.parseSubjects(ui.setupText); if (!list.length) break; state.profile = 'other'; list.forEach(x => state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code, faculty: '', credits: x.credits, sem: state.sem })); finishSetup(); break; }
+      case 'setupAdd': { if (!state.needsSetup) break; const list = sheetRows(ui.setupText); if (!list.length) break; state.profile = 'other'; list.forEach(x => state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code, faculty: '', credits: x.credits, sem: state.sem })); finishSetup(); break; }
       case 'tourAdd': { const d = todayFn(); const rows = todaysLecs().map(l => ({ id: l.slotId || undefined, subjectId: l.subjectId, start: l.start, end: l.end, room: l.room })); if (rows.length >= 10) break; rows.push({ subjectId: el.dataset.id, ...L.nextTimes(rows, L.DEFAULT_LEN, dayStart()) }); L.setDayPlan(state, d, rows); done(); break; }
       case 'tourPick': ui.tourPick = v === '1'; render(); break;
       case 'tourRemove': { const d = todayFn(); const rows = []; todaysLecs().filter(l => l.key !== el.dataset.k).forEach(l => rows.push({ id: l.slotId, subjectId: l.subjectId, room: l.room, ...L.nextTimes(rows, L.DEFAULT_LEN, dayStart()) })); delete state.records[el.dataset.k]; if (rows.length) L.setDayPlan(state, d, rows); else L.clearDayPlan(state, d); done(); break; }
@@ -1646,6 +1752,21 @@ export function mount(root, storage, opts = {}) {
       toast('Reading the photo'); 
       readText(file).then(text => { const list = L.parseSubjects(text); if (!list.length) { toast('No subjects found in that photo'); return; } ui.sheet = { t: 'subjPhoto', list }; ui.fab = false; render(); })
         .catch(() => toast('Could not read that photo'));
+      return; }
+    if (k === 'sheetFile') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = '';
+      ui.setupMsg = 'Reading the file'; render();
+      sheetFromFile(file).then(text => { const rows = sheetRows(text); if (!rows.length) { ui.setupMsg = 'No subject rows in that file. It needs a course code, a subject name and credits.'; render(); return; }
+        ui.setupText = [ui.setupText.trim(), sheetText(rows)].filter(Boolean).join('\n');
+        ui.setupMsg = `${rows.length} subject${rows.length === 1 ? '' : 's'} read from ${file.name}. Check the table below.`; render(); })
+        .catch(() => { ui.setupMsg = 'Could not read that file. A CSV works, and so does an XLSX with the three columns.'; render(); });
+      return; }
+    if (k.indexOf('sheetCell:') === 0) {
+      // The table is a view of the same lines the paste box holds, so a fix here and a fix there are
+      // the same fix. Nothing redraws while a cell has focus; the redraw waits for the blur.
+      const parts = k.split(':'); const i = Number(parts[1]); const field = parts[2];
+      const rows = sheetRows(ui.setupText);
+      if (rows[i]) { rows[i][field] = el.value; ui.setupText = sheetText(rows); }
+      if (e.type === 'change') render();
       return; }
     if (k === 'subjectPhoto') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = ''; const run = ui.setupRun = (ui.setupRun || 0) + 1; const live = () => run === ui.setupRun && needsSetup() && ui.setup === 'add'; ui.setupMsg = 'Reading the photo. The first time needs internet.'; render();
       readText(file, (st, p) => { if (!live()) return; const pct = Math.round(p * 100); if (st === 'recognizing text') { ui.setupMsg = `Reading the photo ${pct}%`; render(); } }).then(text => { if (!live()) return; const list = L.parseSubjects(text); if (list.length) { const lines = list.map(x => [x.code, x.name].filter(Boolean).join(' ') + (x.credits ? ` (${x.credits})` : '')).join('\n'); ui.setupText = [ui.setupText.trim(), lines].filter(Boolean).join('\n'); const box = root.querySelector('#setup-text'); if (box) { box.blur(); box.value = ui.setupText; } } ui.setupMsg = list.length ? 'Check the lines below. Photos are read on your phone and can get letters wrong.' : 'No subjects found in that photo. Type them below.'; render(); })
