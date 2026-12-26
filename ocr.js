@@ -534,7 +534,10 @@ export async function readSheet(file, onProgress, known) {
         if (t2 && /^[A-Z]/.test(t2) && t2.length >= title.length - 1) title = t2;
       }
     }
-    if ((title.match(/[A-Za-z]/g) || []).length < 2) continue;
+    if ((title.match(/[A-Za-z]/g) || []).length < 3) continue;
+    // A band with no code of its own is a wrapped line of the row above it: fold its title text in.
+    const prev = rows[rows.length - 1];
+    if (prev && !looksCode(code) && i === prev.band + 1) { prev.title = tidyTitle(prev.title + ' ' + cells[map.name]); continue; }
     rows.push({ band: i, code, title, cells });
   }
   if (!rows.length) return { rows: [], text: plain };
@@ -542,6 +545,54 @@ export async function readSheet(file, onProgress, known) {
   // The sheet's own Total row is the checksum: if a column does not add up, that column is read
   // again with the crop shifted off the rule, once, and the reading that matches the total wins.
   await setMode(w, 7, true);
+  // Roles from arithmetic, not from heading words: the printed Total row gives the credit total and
+  // the marks total. A column whose sum matches a printed total is a total column; the credit column
+  // is the one with small values, the marks total the one with large ones; external is the column
+  // whose remainder row by row is another column's value.
+  {
+    const lastB = rows[rows.length - 1].band;
+    let tB = -1;
+    for (let i = lastB + 1; i < bands.length; i++) if (/total/i.test(bands[i].text + ' ' + bands[i].cells.join(' '))) { tB = i; break; }
+    if (tB >= 0) {
+      const nC = g.cols.length - 1;
+      const numOf = (cells, k) => +(DIGITS((cells || [])[k]) || 0);
+      const printed = [];
+      for (let k = 0; k < nC; k++) { const v = numOf(bands[tB].cells, k); if (v) printed.push(v); }
+      const usedK = new Set(Object.values(map));
+      const cand = [];
+      for (let k = 0; k < nC; k++) {
+        if (usedK.has(k)) continue;
+        const hits = rows.filter(r => DIGITS(r.cells[k])).length;
+        if (hits >= Math.ceil(rows.length * 0.6)) cand.push(k);
+      }
+      const sumOf = (k) => rows.reduce((a, r) => a + numOf(r.cells, k), 0);
+      const maxOf = (k) => Math.max(0, ...rows.map(r => numOf(r.cells, k)));
+      if (map.credits == null) {
+        let pick = -1;
+        for (const k of cand) if (printed.includes(sumOf(k)) && maxOf(k) <= 8 && (pick < 0 || sumOf(k) > sumOf(pick))) pick = k;
+        if (pick >= 0) { map.credits = pick; usedK.add(pick); }
+      }
+      if (map.maxMarks == null) {
+        let pick = -1;
+        for (const k of cand) if (!usedK.has(k) && printed.includes(sumOf(k)) && maxOf(k) >= 10) pick = k;
+        if (pick >= 0) { map.maxMarks = pick; usedK.add(pick); }
+      }
+      if (map.maxExternal == null && map.maxMarks != null) {
+        let bestK = -1, bestHit = 0;
+        for (const k of cand) {
+          if (usedK.has(k)) continue;
+          let hit = 0;
+          for (const r of rows) {
+            const t = numOf(r.cells, map.maxMarks), e = numOf(r.cells, k);
+            if (!t || !e) continue;
+            if (cand.some(j => j !== k && j !== map.maxMarks && numOf(r.cells, j) === t - e)) hit++;
+          }
+          if (hit > bestHit) { bestHit = hit; bestK = k; }
+        }
+        if (bestK >= 0 && bestHit >= Math.ceil(rows.length * 0.5)) { map.maxExternal = bestK; usedK.add(bestK); }
+      }
+    }
+  }
   const numCols = ['credits', 'maxExternal', 'maxInternal', 'maxMarks'].filter(k => map[k] != null);
   const cellAt = (bandIdx, k, dx) => {
     const x0 = g.cols[k] + dx, x1 = g.cols[k + 1] - dx;
