@@ -210,20 +210,26 @@ export async function prepare(file) {
   return o;
 }
 
-// The engine (about 4 MB) and the English data (about 5 MB) come from the jsDelivr CDN the first time a photo is read. The browser keeps them after that.
-const CORE = 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-simd-lstm.wasm.js';
+// The engine and the English data ship in the repo (ocr/), so a photo reads with no download and no
+// network at all. Nothing here waits on a CDN, which is what used to hang the first read.
+const CORE = 'tesseract-core-simd-lstm.wasm.js';
+const LANG = '.';
 let workerP = null;
 const loadScript = src => new Promise((res, rej) => { if (window.Tesseract) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('library')); document.head.appendChild(s); });
 const abs = p => new URL(p, document.baseURI || location.href).href;
 
+// The worker is created once and reused for every photo, so its parameters carry over from one read
+// to the next. Anything set for one phase has to be set back, or the digits-only pass leaves the
+// next photo unable to read a single letter.
+const setMode = (w, psm, digits) => w.setParameters({ tessedit_pageseg_mode: String(psm), preserve_interword_spaces: '1', tessedit_char_whitelist: digits ? '0123456789' : '' });
 async function getWorker(onProgress) {
   if (!workerP) workerP = (async () => {
     await loadScript(abs('ocr/tesseract.min.js'));
     const w = await window.Tesseract.createWorker('eng', 1, {
-      workerPath: abs('ocr/worker.min.js'), corePath: CORE,
+      workerPath: abs('ocr/worker.min.js'), corePath: abs(CORE), langPath: abs(LANG), gzip: true,
       logger: m => { if (onProgress && m && typeof m.progress === 'number') onProgress(m.status, m.progress); },
     });
-    await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+    await setMode(w, 6, false);
     return w;
   })().catch(e => { workerP = null; throw e; });
   return workerP;
@@ -233,6 +239,7 @@ async function getWorker(onProgress) {
 export async function readText(file, onProgress) {
   const canvas = await prepare(file);
   const w = await getWorker(onProgress);
+  await setMode(w, 6, false);
   const { data } = await w.recognize(canvas);
   return data.text;
 }
@@ -271,18 +278,36 @@ const inkRuns = (list, gap = 3) => {
   return out;
 };
 // The printed rules: a row that is dark across most of the width, a column dark down most of the table.
+// A phone photo of a printed sheet is not a clean scan: the rules can be grey, broken by a shadow,
+// or thinner than a JPEG artefact. So the rules are looked for at several ink levels and several
+// coverage levels, and the grid that looks most like a table wins. No table found is not an error:
+// the caller falls back to the line reader.
 function gridOf(p) {
-  const d = p.ctx.getImageData(0, 0, p.W, p.H).data;
-  const dark = (i) => LUM(d, i) < 200;
-  const rowInk = new Uint32Array(p.H), colInk = new Uint32Array(p.W);
-  for (let y = 0; y < p.H; y++) for (let x = 0; x < p.W; x++) if (dark(4 * (y * p.W + x))) { rowInk[y]++; colInk[x]++; }
-  const rows = [];
-  for (let y = 0; y < p.H; y++) if (rowInk[y] > 0.6 * p.W) rows.push(y);
-  const top = rows.length ? rows[0] : 0, bot = rows.length ? rows[rows.length - 1] : p.H - 1;
-  const span = Math.max(1, bot - top + 1);
-  const cols = [];
-  for (let x = 0; x < p.W; x++) { let n = 0; for (let y = top; y <= bot; y++) if (dark(4 * (y * p.W + x))) n++; if (n > 0.6 * span) cols.push(x); }
-  return { rows: inkRuns(rows), cols: inkRuns(cols) };
+  const W = p.W, H = p.H;
+  const d = p.ctx.getImageData(0, 0, W, H).data;
+  const lum = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) lum[i] = LUM(d, 4 * i);
+  let best = { rows: [], cols: [] };
+  for (const th of [200, 185, 170, 155]) {
+    const rowInk = new Uint32Array(H), colFull = new Uint32Array(W);
+    for (let y = 0; y < H; y++) { const off = y * W; let n = 0; for (let x = 0; x < W; x++) if (lum[off + x] < th) { n++; colFull[x]++; } rowInk[y] = n; }
+    for (const rf of [0.6, 0.45, 0.3]) {
+      const rows = []; for (let y = 0; y < H; y++) if (rowInk[y] > rf * W) rows.push(y);
+      const rr = inkRuns(rows); if (rr.length < 3) continue;
+      const top = rr[0], bot = rr[rr.length - 1], span = Math.max(1, bot - top + 1);
+      if (span < H * 0.15) continue;
+      const colSpan = new Uint32Array(W);
+      for (let y = top; y <= bot; y++) { const off = y * W; for (let x = 0; x < W; x++) if (lum[off + x] < th) colSpan[x]++; }
+      for (const cf of [0.6, 0.45, 0.3]) {
+        const cols = []; for (let x = 0; x < W; x++) if (colSpan[x] > cf * span) cols.push(x);
+        const cc = inkRuns(cols);
+        if (cc.length < 4 || cc.length > 26) continue;
+        const score = rr.length * cc.length;
+        if (score > best.rows.length * best.cols.length) best = { rows: rr, cols: cc };
+      }
+    }
+  }
+  return best;
 }
 const DIGITS = (t) => {
   const m = fixDigits(String(t == null ? '' : t).replace(/\s+/g, '')).match(/\d+/g) || [];
@@ -315,7 +340,7 @@ export async function readSheet(file, onProgress, known) {
     for (let j = 0; j < g.cols.length - 1; j++) if (x >= g.cols[j] && x < g.cols[j + 1]) return j;
     return x < g.cols[0] ? 0 : g.cols.length - 2;
   };
-  await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+  await setMode(w, 6, false);
   const bands = [];
   const nB = g.rows.length - 1;
   for (let i = 0; i < nB; i++) {
@@ -385,7 +410,7 @@ export async function readSheet(file, onProgress, known) {
   }
   if (!rows.length) return { rows: [], text: plain };
   // the numbers decide a subject's marks, so those cells are read on their own, digits only
-  await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
+  await setMode(w, 7, true);
   const numCols = ['credits', 'maxExternal', 'maxInternal', 'maxMarks'].filter(k => map[k] != null);
   for (const r of rows) {
     r.marks = {};
@@ -405,7 +430,7 @@ export async function readSheet(file, onProgress, known) {
     }
     say(rows.indexOf(r), rows.length);
   }
-  await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+  await setMode(w, 6, false);
   const known4 = (known || []);
   return {
     rows: rows.filter(r => !/summer\s*internship/i.test(r.title + ' ' + r.cells.join(' '))).map(r => {
@@ -427,6 +452,7 @@ export async function readSheet(file, onProgress, known) {
 export async function readPhoto(file, subjects, codeMap, onProgress) {
   const canvas = await prepare(file);
   const w = await getWorker(onProgress);
+  await setMode(w, 6, false);
   const { data } = await w.recognize(canvas);
   return { text: data.text, ...parseTimetable(data.text, subjects, codeMap) };
 }
