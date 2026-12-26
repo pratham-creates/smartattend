@@ -1090,6 +1090,20 @@ export function mount(root, storage, opts = {}) {
         return readText(file).then(text => L.parseSubjects(text)).catch(() => []).then(list => { end(); return stopped ? null : { rows: list, table: false }; });
       });
   }
+  // A plain list with no rules still reads as lines. Junk from a table the grid reader missed does
+  // not: that goes to the paste page, where he can fix it or upload a CSV.
+  function photoRowsClean(list) {
+    if (!Array.isArray(list) || list.length < 2) return false;
+    const codes = new Set();
+    for (const x of list) {
+      if (!x || !x.code || !x.name) return false;
+      const n = String(x.name).trim();
+      if (n.length < 3 || n.length > 60 || !/[a-z]/.test(n)) return false;
+      if (codes.has(x.code)) return false;
+      codes.add(x.code);
+    }
+    return true;
+  }
   function skipForecast() {
     const subs = subjects(); if (!subs.length) return '';
     const today = todayFn(); const Tg = T(); const end = state.semEnd;
@@ -1930,8 +1944,11 @@ export function mount(root, storage, opts = {}) {
       toast('Reading the photo');
       readSubjectsPhoto(file, () => toast('Still reading. You can paste the list instead.'), () => { }).then(r => {
         const list = (r && r.rows) || [];
-        if (list.length) { ui.sheet = { t: 'subjPhoto', list, msg: r.table ? '' : PHOTO_NOTABLE }; ui.fab = false; render(); return; }
-        ui.addMany = true; ui.setup = 'add'; ui.setupText = ''; ui.setupMsg = PHOTO_NONE; render(); window.scrollTo(0, 0);
+        const table = !!(r && r.table);
+        const clean = photoRowsClean(list);
+        if (list.length && (table || clean)) { ui.sheet = { t: 'subjPhoto', list, msg: table ? '' : PHOTO_NOTABLE }; ui.fab = false; render(); return; }
+        ui.addMany = true; ui.setup = 'add'; ui.setupText = '';
+        ui.setupMsg = list.length ? PHOTO_NOTABLE : PHOTO_NONE; render(); window.scrollTo(0, 0);
       })
         .catch(() => toast('Could not read that photo'));
       return; }
@@ -1951,7 +1968,7 @@ export function mount(root, storage, opts = {}) {
       if (e.type === 'change') render();
       return; }
     if (k === 'subjectPhoto') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = ''; const run = ui.setupRun = (ui.setupRun || 0) + 1; const live = () => run === ui.setupRun && ui.setup === 'add'; ui.setupMsg = 'Reading the photo. The first time needs internet.'; render();
-      readSubjectsPhoto(file, () => { if (!live()) return; ui.setupMsg = 'Still reading the photo. Paste the list below, or upload a CSV, if it does not finish.'; render(); }, (why) => { if (!live()) return; ui.setupMsg = why === 'timeout' ? PHOTO_STOPPED : PHOTO_NONE; render(); }).then(r => { if (!live()) return; if (r === null) return; const list = r.rows; if (list.length) { const withMarks = list.some(x => x.maxMarks || x.maxInternal || x.maxExternal) && !ui.setupText.trim(); const lines = withMarks ? ['Code, Subject, Credits, Full marks, Internal out of, External out of'].concat(list.map(x => [x.code, x.name, x.credits || '', x.maxMarks || '', x.maxInternal || '', x.maxExternal || ''].join(', '))).join('\n') : list.map(x => [x.code, x.name].filter(Boolean).join(' ') + (x.credits ? ` (${x.credits})` : '')).join('\n'); ui.setupText = [ui.setupText.trim(), lines].filter(Boolean).join('\n'); const box = root.querySelector('#setup-text'); if (box) { box.blur(); box.value = ui.setupText; } } ui.setupMsg = list.length ? (r.table ? 'Check the lines below. Photos are read on your phone and can get letters wrong.' : PHOTO_NOTABLE) : PHOTO_NONE; render(); })
+      readSubjectsPhoto(file, () => { if (!live()) return; ui.setupMsg = 'Still reading the photo. Paste the list below, or upload a CSV, if it does not finish.'; render(); }, (why) => { if (!live()) return; ui.setupMsg = why === 'timeout' ? PHOTO_STOPPED : PHOTO_NONE; render(); }).then(r => { if (!live()) return; if (r === null) return; const list = (r.table || photoRowsClean(r.rows)) ? r.rows : []; if (list.length) { const withMarks = list.some(x => x.maxMarks || x.maxInternal || x.maxExternal) && !ui.setupText.trim(); const lines = withMarks ? ['Code, Subject, Credits, Full marks, Internal out of, External out of'].concat(list.map(x => [x.code, x.name, x.credits || '', x.maxMarks || '', x.maxInternal || '', x.maxExternal || ''].join(', '))).join('\n') : list.map(x => [x.code, x.name].filter(Boolean).join(' ') + (x.credits ? ` (${x.credits})` : '')).join('\n'); ui.setupText = [ui.setupText.trim(), lines].filter(Boolean).join('\n'); const box = root.querySelector('#setup-text'); if (box) { box.blur(); box.value = ui.setupText; } } ui.setupMsg = list.length ? (r.table ? 'Check the lines below. Photos are read on your phone and can get letters wrong.' : PHOTO_NOTABLE) : (r.rows && r.rows.length ? PHOTO_NOTABLE : PHOTO_NONE); render(); })
         .catch(() => { if (!live()) return; ui.setupMsg = 'Could not read that photo. Type or paste the subjects below.'; render(); });
       return; }
     if (k === 'cmpText') { ui.cmpText = el.value; ui.cmpMsg = ''; return; }
