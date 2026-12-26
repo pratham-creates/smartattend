@@ -443,7 +443,9 @@ export async function readSheet(file, onProgress, known) {
     if (bands[i].cells.some(looksCode)) break;
     head.push(i);
   }
-  if (!head.length) return { rows: [], text: plain };
+  // A table whose heading names no column still has rows: start at the first band and let the
+  // positional fallback below find the code and title columns.
+  if (!head.length) head.push(0);
   // Each heading cell is read on its own: the words are small and a whole header band read at once
   // comes back as "mg" for "External Marks".
   const cellCanvas = (bandIdx, k) => {
@@ -481,6 +483,29 @@ export async function readSheet(file, onProgress, known) {
     if (map.maxExternal == null) map.maxExternal = markQ[0];
     if (map.maxInternal == null) map.maxInternal = markQ[1];
     if (map.maxMarks == null) map.maxMarks = markQ[2];
+  }
+  // No heading named a code or a title: assign by position. The code column is the first whose
+  // cells are short alphanumeric values on most rows; the title column is the widest text column.
+  const dataBands = bands.slice(headEnd + 1);
+  const flatCell = (b, k) => String((b.cells || [])[k] || '').replace(/\s+/g, '');
+  if ((map.code == null || map.name == null) && dataBands.length >= 2) {
+    const near = Math.max(1, Math.ceil(dataBands.length * 0.5));
+    if (map.code == null) {
+      for (let k = 0; k < g.cols.length - 1; k++) {
+        const ok = dataBands.filter(b => looksCode(flatCell(b, k))).length;
+        if (ok >= near) { map.code = k; break; }
+      }
+    }
+    if (map.name == null) {
+      let bestW = -1, bestK = -1;
+      for (let k = 0; k < g.cols.length - 1; k++) {
+        if (k === map.code) continue;
+        const texty = dataBands.filter(b => /[A-Za-z]{3,}/.test(String((b.cells || [])[k] || ''))).length;
+        const w = g.cols[k + 1] - g.cols[k];
+        if (texty >= near && w > bestW) { bestW = w; bestK = k; }
+      }
+      if (bestK >= 0) map.name = bestK;
+    }
   }
   if (map.code == null || map.name == null) return { rows: [], text: plain };
   const rows = [];
@@ -564,6 +589,10 @@ export async function readSheet(file, onProgress, known) {
     if (t && e && i2 && e + i2 !== t) {
       const fix = t - e;
       if (fix > 0 && fix < 100) r.marks.maxInternal = String(fix);
+    } else if (t && e && !i2 && map.maxInternal == null) {
+      // only two marks columns were printed: they are external and total
+      const fix = t - e;
+      if (fix > 0 && fix < 100) { r.marks.maxInternal = String(fix); map.maxInternal = map.maxMarks; }
     }
   }
   // The Total row also prints the credit total. With exactly one blank credit cell, the missing
