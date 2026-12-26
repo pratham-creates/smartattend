@@ -309,6 +309,70 @@ function gridOf(p) {
   }
   return best;
 }
+
+// A printed page has margins, a header and a footer, and a rule that spans only the table never
+// covers the page - which is why the full-page rule test misses every printed table. This looks
+// for the table block first and measures the rules against the block instead of the page.
+function gridInBlock(p) {
+  const W = p.W, H = p.H;
+  const d = p.ctx.getImageData(0, 0, W, H).data;
+  const lum = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) lum[i] = LUM(d, 4 * i);
+  const DARK = 205;
+  const rowInk = new Uint32Array(H);
+  for (let y = 0; y < H; y++) { const off = y * W; let n = 0; for (let x = 0; x < W; x++) if (lum[off + x] < DARK) n++; rowInk[y] = n; }
+  const minRow = Math.max(1, Math.round(W * 0.02));
+  const maxGap = Math.max(4, Math.round(H * 0.012));
+  let b0 = 0, b1 = H - 1, bestLen = 0, st = -1, gap = 0;
+  for (let y = 0; y < H; y++) {
+    if (rowInk[y] >= minRow) { if (st < 0) st = y; gap = 0; }
+    else if (st >= 0) { gap++; if (gap > maxGap) { const len = y - gap - st; if (len > bestLen) { bestLen = len; b0 = st; b1 = y - gap; } st = -1; gap = 0; } }
+  }
+  if (st >= 0) { const len = H - st; if (len > bestLen) { bestLen = len; b0 = st; b1 = H - 1; } }
+  const colInk = new Uint32Array(W);
+  for (let y = b0; y <= b1; y++) { const off = y * W; for (let x = 0; x < W; x++) if (lum[off + x] < DARK) colInk[x]++; }
+  const minCol = Math.max(1, Math.round((b1 - b0 + 1) * 0.02));
+  let c0 = 0, c1 = W - 1;
+  for (let x = 0; x < W; x++) if (colInk[x] >= minCol) { c0 = x; break; }
+  for (let x = W - 1; x >= 0; x--) if (colInk[x] >= minCol) { c1 = x; break; }
+  const bw = Math.max(1, c1 - c0 + 1), bh = Math.max(1, b1 - b0 + 1);
+  let best = { rows: [], cols: [] };
+  for (const th of [235, 215, 195, 170]) {
+    const rInk = new Uint32Array(bh), cInk = new Uint32Array(bw);
+    for (let y = b0; y <= b1; y++) { const off = y * W; for (let x = c0; x <= c1; x++) if (lum[off + x] < th) { rInk[y - b0]++; cInk[x - c0]++; } }
+    for (const rf of [0.85, 0.7, 0.6, 0.45]) {
+      const rows = []; for (let i = 0; i < bh; i++) if (rInk[i] > rf * bw) rows.push(b0 + i);
+      const rr = inkRuns(rows); if (rr.length < 3) continue;
+      const top = rr[0], bot = rr[rr.length - 1], span = Math.max(1, bot - top + 1);
+      if (span < bh * 0.12) continue;
+      const cs = new Uint32Array(bw);
+      for (let y = top; y <= bot; y++) { const off = y * W; for (let x = c0; x <= c1; x++) if (lum[off + x] < th) cs[x - c0]++; }
+      for (const cf of [0.85, 0.7, 0.6, 0.45]) {
+        const cols = []; for (let i = 0; i < bw; i++) if (cs[i] > cf * span) cols.push(c0 + i);
+        const cc = inkRuns(cols);
+        if (cc.length < 4 || cc.length > 30) continue;
+        const score = rr.length * cc.length;
+        if (score > best.rows.length * best.cols.length) best = { rows: rr, cols: cc };
+      }
+    }
+  }
+  if (best.rows.length >= 3 && best.cols.length < 4) {
+    const top = best.rows[0], bot = best.rows[best.rows.length - 1];
+    const cs = new Uint32Array(bw);
+    for (let y = top; y <= bot; y++) { const off = y * W; for (let x = c0; x <= c1; x++) if (lum[off + x] < DARK) cs[x - c0]++; }
+    const gut = []; let gs = -1;
+    for (let i = 0; i <= bw; i++) {
+      const empty = i < bw ? cs[i] <= Math.max(1, Math.round((bot - top + 1) * 0.01)) : true;
+      if (empty) { if (gs < 0) gs = i; } else if (gs >= 0) { if (i - gs >= 10) gut.push(Math.round(c0 + (gs + i - 1) / 2)); gs = -1; }
+    }
+    if (gut.length >= 3) {
+      const cols = [Math.max(c0, gut[0] - 12)].concat(gut, [Math.min(c1, gut[gut.length - 1] + 12)]);
+      if (cols.length >= 4 && cols.length <= 30) best = { rows: best.rows, cols };
+    }
+  }
+  return best;
+}
+
 const DIGITS = (t) => {
   const m = fixDigits(String(t == null ? '' : t).replace(/\s+/g, '')).match(/\d+/g) || [];
   return m.length ? m.sort((a, b) => b.length - a.length)[0] : '';
@@ -340,7 +404,8 @@ const HEAD_KEYS = [
 export async function readSheet(file, onProgress, known) {
   const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const p = await pageFor(file, 3200);
-  const g = gridOf(p);
+  let g = gridOf(p);
+  if (g.rows.length < 3 || g.cols.length < 4) g = gridInBlock(p);
   if (g.rows.length < 3 || g.cols.length < 4) return { rows: [], text: '' };
   const w = await getWorker(onProgress);
   const say = (i, n) => { if (onProgress) onProgress('recognizing text', Math.min(0.99, 0.05 + 0.8 * (i / Math.max(1, n)))); };
@@ -369,7 +434,8 @@ export async function readSheet(file, onProgress, known) {
   }
   if (!bands.length) return { rows: [], text: '' };
   const plain = bands.map(b => b.text).join('\n');
-  const looksCode = (t) => /^\d{3}$/.test(String(t || '').replace(/\s+/g, ''));
+  // A course code is not always three digits: printed schemes use BIT2150, 21CS31, VAC0002.
+  const looksCode = (t) => { const c = String(t || '').replace(/\s+/g, '').toUpperCase(); return c.length >= 2 && c.length <= 10 && /^[A-Z0-9]+$/.test(c) && /\d/.test(c); };
   // the heading rows: the first band that names columns, then the bands under it until a course code
   const head = [];
   for (let i = 0; i < Math.min(bands.length, 5); i++) {
@@ -404,7 +470,8 @@ export async function readSheet(file, onProgress, known) {
   const map = {};
   labels.forEach((t, k) => {
     if (!t) return;
-    for (const [re, key] of HEAD_KEYS) if (!(key in map) && re.test(t)) { map[key] = k; return; }
+    const flat = t.replace(/\s+/g, '');
+    for (const [re, key] of HEAD_KEYS) if (!(key in map) && (re.test(t) || re.test(flat))) { map[key] = k; return; }
   });
   // A phone read of a small heading comes back as "AT na Marks" for "External Marks", so the three
   // marks columns are taken in printed order from any heading that says "Marks" at all.
