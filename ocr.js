@@ -319,18 +319,26 @@ const similar = (a, b) => {
   const d = lev(a, b);
   return 1 - d / Math.max(a.length, b.length);
 };
+// A title cell sits next to a code cell, so a phone read drags pieces of the neighbour in:
+// "\u00bb IT Business Communication - 1", "1 I Object Oriented Programming", "Value Added Course \u20143".
 const tidyTitle = (t) => String(t == null ? '' : t)
   .replace(/[|_\[\]{}~`]/g, ' ')
-  .replace(/^[\s.,:;'"\u2018\u2019\u201c\u201d\-]+/, '')
+  .replace(/^[^A-Za-z0-9]+/, '')
+  .replace(/^(?:[0-9]{1,2}\s+[A-Za-z]\s+)+/, '')
+  .replace(/^[A-Za-z]\s+(?=[A-Z][a-z])/, '')
   .replace(/\s+/g, ' ')
   .trim()
-  .replace(/[\s\-]+$/, '');
+  .replace(/[^A-Za-z0-9)]+$/, '')
+  .replace(/\s*[\u2013\u2014-]\s*(\d{1,2})$/, ' - $1')
+  .trim();
 // Which field a printed heading names. The order matters: "Course Category" is not a title.
 const HEAD_KEYS = [
-  [/code/i, 'code'], [/credit/i, 'credits'], [/external/i, 'maxExternal'], [/internal/i, 'maxInternal'],
+  [/code/i, 'code'], [/credit/i, 'credits'], [/th\s*\.?\s*\+|theory\s*\+\s*practical/i, 'credits'],
+  [/external/i, 'maxExternal'], [/internal/i, 'maxInternal'],
   [/(total|full|maximum|\bmax\b)/i, 'maxMarks'], [/title/i, 'name']
 ];
 export async function readSheet(file, onProgress, known) {
+  const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const p = await pageFor(file, 3200);
   const g = gridOf(p);
   if (g.rows.length < 3 || g.cols.length < 4) return { rows: [], text: '' };
@@ -398,6 +406,15 @@ export async function readSheet(file, onProgress, known) {
     if (!t) return;
     for (const [re, key] of HEAD_KEYS) if (!(key in map) && re.test(t)) { map[key] = k; return; }
   });
+  // A phone read of a small heading comes back as "AT na Marks" for "External Marks", so the three
+  // marks columns are taken in printed order from any heading that says "Marks" at all.
+  const markQ = [];
+  labels.forEach((t, k) => { if (t && /mark/i.test(t) && !Object.values(map).includes(k)) markQ.push(k); });
+  if (markQ.length === 3) {
+    if (map.maxExternal == null) map.maxExternal = markQ[0];
+    if (map.maxInternal == null) map.maxInternal = markQ[1];
+    if (map.maxMarks == null) map.maxMarks = markQ[2];
+  }
   if (map.code == null || map.name == null) return { rows: [], text: plain };
   const rows = [];
   for (let i = headEnd + 1; i < bands.length; i++) {
@@ -409,26 +426,81 @@ export async function readSheet(file, onProgress, known) {
     rows.push({ band: i, code, title, cells });
   }
   if (!rows.length) return { rows: [], text: plain };
-  // the numbers decide a subject's marks, so those cells are read on their own, digits only
+  // the numbers decide a subject's marks, so those cells are read on their own, digits only.
+  // The sheet's own Total row is the checksum: if a column does not add up, that column is read
+  // again with the crop shifted off the rule, once, and the reading that matches the total wins.
   await setMode(w, 7, true);
   const numCols = ['credits', 'maxExternal', 'maxInternal', 'maxMarks'].filter(k => map[k] != null);
-  for (const r of rows) {
-    r.marks = {};
+  const cellAt = (bandIdx, k, dx) => {
+    const x0 = g.cols[k] + dx, x1 = g.cols[k + 1] - dx;
+    const y0 = bands[bandIdx].top + 3, y1 = bands[bandIdx].bottom - 3;
+    if (x1 - x0 < 8 || y1 - y0 < 8) return null;
+    const cw = x1 - x0, ch = y1 - y0;
+    const c = document.createElement('canvas'); c.width = cw + 12; c.height = ch + 12;
+    const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+    cx.drawImage(p.canvas, x0, y0, cw, ch, 6, 6, cw, ch);
+    return c;
+  };
+  // Tesseract can stall on a tiny, nearly empty cell. One stall stops cell reads for the rest of
+  // this photo: the row read already has the number, and a photo must never hang the app.
+  let stuck = false;
+  const ocrDigits = async (c) => {
+    if (stuck || !c) return '';
+    const got = await Promise.race([
+      w.recognize(c).then(x => DIGITS(x.data.text)).catch(() => ''),
+      new Promise(res => setTimeout(() => res(null), 1200)),
+    ]);
+    if (got === null) { stuck = true; return ''; }
+    return got;
+  };
+  const readRow = async (r, dx) => {
+    const out = {};
     for (const k of numCols) {
-      const x0 = g.cols[map[k]] + 4, x1 = g.cols[map[k] + 1] - 4;
-      const y0 = bands[r.band].top + 3, y1 = bands[r.band].bottom - 3;
-      if (x1 - x0 < 8 || y1 - y0 < 8) continue;
-      const cw = x1 - x0, ch = y1 - y0;
-      const c = document.createElement('canvas'); c.width = cw + 12; c.height = ch + 12;
-      const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
-      cx.drawImage(p.canvas, x0, y0, cw, ch, 6, 6, cw, ch);
-      const { data } = await w.recognize(c);
-      const cell = DIGITS(data.text);
       const wide = DIGITS(r.cells[map[k]]);
-      // a cell that read 0 or nothing while the row read a number is the row's number
-      r.marks[k] = cell && cell !== '0' ? cell : (wide || cell || '');
+      if (wide) { out[k] = wide; continue; }
+      const got = await ocrDigits(cellAt(r.band, k, dx));
+      out[k] = got === '0' ? '' : (got || '');
     }
-    say(rows.indexOf(r), rows.length);
+    return out;
+  };
+  const lastBand = rows[rows.length - 1].band;
+  let totalBand = -1;
+  for (let i = lastBand + 1; i < bands.length; i++) if (/total/i.test(bands[i].text + ' ' + bands[i].cells.join(' '))) { totalBand = i; break; }
+  const totalNums = {};
+  if (totalBand >= 0) for (const k of numCols) {
+    const got = await ocrDigits(cellAt(totalBand, k, 4));
+    if (got) totalNums[k] = got;
+  }
+  const scoreOf = (set) => {
+    let bad = 0;
+    for (const k of numCols) {
+      const t = +(totalNums[k] || 0);
+      const sum = set.reduce((a, r) => a + (+(r.marks[k] || 0)), 0);
+      if (t) bad += Math.abs(sum - t);
+      bad += set.filter(r => !r.marks[k]).length * 2;
+    }
+    if (map.maxExternal != null && map.maxInternal != null && map.maxMarks != null)
+      for (const r of set) { const e = +(r.marks.maxExternal || 0), i2 = +(r.marks.maxInternal || 0), t = +(r.marks.maxMarks || 0); if (t && e + i2 !== t) bad += 5; }
+    return bad;
+  };
+  for (let ri = 0; ri < rows.length; ri++) { rows[ri].marks = await readRow(rows[ri], 4); say(ri, rows.length); }
+  // External + internal must equal the printed total. When a cell bleeds ("550" for 50), the total
+  // and the external marks are the two that agree, so the internal mark is the difference.
+  for (const r of rows) {
+    const e = +(r.marks.maxExternal || 0), i2 = +(r.marks.maxInternal || 0), t = +(r.marks.maxMarks || 0);
+    if (t && e && i2 && e + i2 !== t) {
+      const fix = t - e;
+      if (fix > 0 && fix < 100) r.marks.maxInternal = String(fix);
+    }
+  }
+  if (totalBand >= 0 && scoreOf(rows) > 0 && !stuck) {
+    const first = rows.map(r => ({ ...r.marks }));
+    const alt = [];
+    for (const r of rows) alt.push(await readRow(r, 7));
+    rows.forEach((r, i) => { r.marks = alt[i]; });
+    const scAlt = scoreOf(rows);
+    rows.forEach((r, i) => { r.marks = { ...first[i] }; });
+    if (scAlt < scoreOf(rows)) rows.forEach((r, i) => { r.marks = { ...alt[i] }; });
   }
   await setMode(w, 6, false);
   const known4 = (known || []);
@@ -438,7 +510,8 @@ export async function readSheet(file, onProgress, known) {
       let name = r.title;
       // A code the app already knows, read with a title that is close to it: the printed title wins
       // over a smudged read. A title that is nothing like it is left as read.
-      if (k && (similar(normWords(name), normWords(k[0])) >= 0.7 || !name)) name = k[0];
+      const sim = k ? similar(normWords(name), normWords(k[0])) : 0;
+      if (k && (sim >= 0.6 || !name)) name = k[0];
       const row = { code: r.code, name, credits: r.marks.credits || '' };
       if (r.marks.maxExternal) row.maxExternal = +r.marks.maxExternal;
       if (r.marks.maxInternal) row.maxInternal = +r.marks.maxInternal;
