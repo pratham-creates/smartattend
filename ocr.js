@@ -521,7 +521,9 @@ export async function readSheet(file, onProgress, known) {
   const rows = [];
   for (let i = headEnd + 1; i < bands.length; i++) {
     const cells = bands[i].cells;
-    const code = (cells[map.code] || '').replace(/\s+/g, '');
+    // the code cell can hold the title too when the rule between them was missed: take the first token
+    const rawCode = String(cells[map.code] || '').trim();
+    const code = (rawCode.split(/\s+/)[0] || '').replace(/\s+/g, '');
     if (!looksCode(code)) continue;
     let title = tidyTitle(cells[map.name]);
     // A title that starts with a lower-case letter has lost its first letter to the rule beside it.
@@ -660,10 +662,11 @@ export async function readSheet(file, onProgress, known) {
     if (t && e && i2 && e + i2 !== t) {
       const fix = t - e;
       if (fix > 0 && fix < 100) r.marks.maxInternal = String(fix);
-    } else if (t && e && !i2 && map.maxInternal == null) {
-      // only two marks columns were printed: they are external and total
+    } else if (t && e && !i2) {
+      // only two marks columns were printed: they are external and total, so the internal mark is
+      // the difference on every row, not only the first
       const fix = t - e;
-      if (fix > 0 && fix < 100) { r.marks.maxInternal = String(fix); map.maxInternal = map.maxMarks; }
+      if (fix > 0 && fix < 100) r.marks.maxInternal = String(fix);
     }
   }
   // The Total row also prints the credit total. With exactly one blank credit cell, the missing
