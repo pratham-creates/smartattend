@@ -2,7 +2,7 @@ import { SAMPLE_KEY, makeSample } from './sample-data.js';
 import * as L from './logic.js';
 import { qrcode } from './qr.js';
 import * as CMP from './compare.js';
-import { normCode, readPhoto, readText, classCodeFor } from './ocr.js';
+import { normCode, readPhoto, readSheet, classCodeFor } from './ocr.js';
 import { SITE_URL } from './config.js';
 import { createSync, COPY as SYNC_COPY } from './share/sync.js';
 import { firebaseAdapter, SYNC_BUILD } from './share/sync-firebase.js';
@@ -1905,7 +1905,8 @@ export function mount(root, storage, opts = {}) {
     if (k === 'setupText') { ui.setupText = el.value; const box = root.querySelector('#setup-found'); if (box) { const t = document.createElement('template'); t.innerHTML = foundHtml(); box.replaceWith(t.content); } return; }
     if (k === 'subjPhoto') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = '';
       toast('Reading the photo'); 
-      readText(file).then(text => { const list = L.parseSubjects(text); if (!list.length) { toast('No subjects found in that photo'); return; } ui.sheet = { t: 'subjPhoto', list }; ui.fab = false; render(); })
+      toast('Reading the photo');
+      readSheet(file, null, L.SEM4_SUBJECTS).then(r => { const list = r.rows.length ? r.rows : L.parseSubjects(r.text); if (!list.length) { toast('No subjects found in that photo'); return; } ui.sheet = { t: 'subjPhoto', list }; ui.fab = false; render(); })
         .catch(() => toast('Could not read that photo'));
       return; }
     if (k === 'sheetFile') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = '';
@@ -1924,7 +1925,7 @@ export function mount(root, storage, opts = {}) {
       if (e.type === 'change') render();
       return; }
     if (k === 'subjectPhoto') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = ''; const run = ui.setupRun = (ui.setupRun || 0) + 1; const live = () => run === ui.setupRun && needsSetup() && ui.setup === 'add'; ui.setupMsg = 'Reading the photo. The first time needs internet.'; render();
-      readText(file, (st, p) => { if (!live()) return; const pct = Math.round(p * 100); if (st === 'recognizing text') { ui.setupMsg = `Reading the photo ${pct}%`; render(); } }).then(text => { if (!live()) return; const list = L.parseSubjects(text); if (list.length) { const withMarks = list.some(x => x.maxMarks || x.maxInternal || x.maxExternal) && !ui.setupText.trim(); const lines = withMarks ? ['Code, Subject, Credits, Full marks, Internal out of, External out of'].concat(list.map(x => [x.code, x.name, x.credits || '', x.maxMarks || '', x.maxInternal || '', x.maxExternal || ''].join(', '))).join('\n') : list.map(x => [x.code, x.name].filter(Boolean).join(' ') + (x.credits ? ` (${x.credits})` : '')).join('\n'); ui.setupText = [ui.setupText.trim(), lines].filter(Boolean).join('\n'); const box = root.querySelector('#setup-text'); if (box) { box.blur(); box.value = ui.setupText; } } ui.setupMsg = list.length ? 'Check the lines below. Photos are read on your phone and can get letters wrong.' : 'No subjects found in that photo. Type them below.'; render(); })
+      readSheet(file, (st, p) => { if (!live()) return; const pct = Math.round(p * 100); ui.setupMsg = `Reading the photo ${pct}%`; render(); }, L.SEM4_SUBJECTS).then(r => { if (!live()) return; const text = r.text || ''; const list = r.rows.length ? r.rows : L.parseSubjects(text); if (list.length) { const withMarks = list.some(x => x.maxMarks || x.maxInternal || x.maxExternal) && !ui.setupText.trim(); const lines = withMarks ? ['Code, Subject, Credits, Full marks, Internal out of, External out of'].concat(list.map(x => [x.code, x.name, x.credits || '', x.maxMarks || '', x.maxInternal || '', x.maxExternal || ''].join(', '))).join('\n') : list.map(x => [x.code, x.name].filter(Boolean).join(' ') + (x.credits ? ` (${x.credits})` : '')).join('\n'); ui.setupText = [ui.setupText.trim(), lines].filter(Boolean).join('\n'); const box = root.querySelector('#setup-text'); if (box) { box.blur(); box.value = ui.setupText; } } ui.setupMsg = list.length ? 'Check the lines below. Photos are read on your phone and can get letters wrong.' : 'No subjects found in that photo. Type them below.'; render(); })
         .catch(() => { if (!live()) return; ui.setupMsg = 'Could not read that photo. Type or paste the subjects below.'; render(); });
       return; }
     if (k === 'cmpText') { ui.cmpText = el.value; ui.cmpMsg = ''; return; }
