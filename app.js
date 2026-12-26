@@ -1064,6 +1064,43 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-field"><label for="remain">Lectures left${auto > 0 ? ` (${auto} on your timetable)` : ''}</label><input id="remain" class="sa-input" type="number" min="0" inputmode="numeric" data-in="calc.remain" placeholder="${auto > 0 ? auto : 'Type how many lectures are left'}" value="${esc(c.remain)}"></div>
         <div id="ach-note">${R === 0 && ach ? `<p class="sa-note ${ach.ok ? 'ok' : 'bad'}" style="margin-top:var(--s3)">${ach.ok ? 'Yes. No lectures are left, and you are already at the target.' : `No. With no lectures left, you stay at ${n1(p)}%.`}</p>` : ach ? `<p class="sa-note ${ach.ok ? 'ok' : 'bad'}" style="margin-top:var(--s3)">${ach.ok ? `Yes. Attend at least <b>${ach.needAttend}</b> of the remaining ${ach.R}, which means you can skip up to <b>${ach.canSkip}</b>. Best possible: ${n1(ach.bestPct)}%.` : `No. Even if you attend all ${ach.R}, you get to ${n1(ach.bestPct)}%. You are ${ach.impossibleBy} lecture${ach.impossibleBy === 1 ? '' : 's'} short.`}</p>` : '<p class="small muted" style="margin-top:var(--s3)">Set a semester end date in Settings, or type how many lectures are left.</p>'}</div></div>`;
   }
+  // His ask, 26 Dec: what is coming, not only where they stand today. Every figure is the app's own
+  // attendance maths: safeToSkip and mustAttend for the count, the same tally for the percentage, and
+  // only the lectures still going to happen for the runway. The date is an estimate from how they
+  // have been marking lately, and the line says so.
+  function skipForecast() {
+    const subs = subjects(); if (!subs.length) return '';
+    const today = todayFn(); const Tg = T(); const end = state.semEnd;
+    const any = subs.some(s => L.tally(L.subjectRecords(state, s.id)).conducted > 0);
+    const rows = subs.map(s => {
+      const recs = L.subjectRecords(state, s.id);
+      const t = L.tally(recs); const p = L.pct(t.attended, t.conducted);
+      const ahead = end ? L.upcomingLectures(state, s.id, today, end) : [];
+      const left = ahead.length;
+      const under = p !== null && p < state.target - 1e-9;
+      const canSkip = L.safeToSkip(t.attended, t.conducted, Tg);
+      const need = L.mustAttend(t.attended, t.conducted, Tg);
+      const rate = L.recentRate(recs);
+      let line;
+      if (t.conducted === 0) line = 'No lectures marked yet';
+      else if (under) line = `You need ${fmtInf(need)} in a row${end && left && need > left ? `, more than the ${left} left` : ''}`;
+      else if (left && canSkip >= left) line = `Safe to skip all ${left} left`;
+      else if (left) line = `Safe to skip ${Math.min(canSkip, left)} more`;
+      else line = `Safe to skip ${fmtInf(canSkip)}`;
+      let est = '';
+      if (t.conducted > 0 && rate !== null) {
+        if (under) est = `below ${state.target}% now`;
+        else {
+          const n = L.lecturesUntilBelow(t.attended, t.conducted, Tg, rate);
+          if (n === null) est = `stays above ${state.target}% at this rate`;
+          else if (end) est = n > left ? 'not before the semester ends' : `estimated below ${state.target}% around ${shortDate(ahead[n - 1].date)}`;
+        }
+      }
+      const tone = p === null ? 'dash' : under ? 'bad' : 'ok';
+      return `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(pickName(s))}<div class="sa-row-sub">${esc([line, est].filter(Boolean).join(' \u00b7 '))}</div></div><span class="sa-chip ${tone}">${p === null ? '\u2013' : n1(p) + '%'}</span></div></div>`;
+    }).join('');
+    return `<div class="sa-section"><div class="sa-h"><h3>Skip forecast</h3></div>${any ? `<div class="sa-rows">${rows}</div>` : '<p class="muted">No lectures marked yet. Mark a few and this fills in.</p>'}</div>`;
+  }
   function tAttendance() {
     const c = ui.calc;
     return `<div class="sa-card"><div class="sa-form"><div class="sa-two"><div class="sa-field"><label for="cs">Subject</label><select id="cs" class="sa-input" data-in="calc.subj">${subjectOptions(c.subj, 'All subjects')}</select></div>
@@ -1071,7 +1108,7 @@ export function mount(root, storage, opts = {}) {
       ${c.manual ? `<div class="sa-two"><div class="sa-field"><label for="ma">Attended</label><input id="ma" class="sa-input" type="number" min="0" inputmode="numeric" data-in="calc.a" value="${esc(c.a)}"></div><div class="sa-field"><label for="mc">Conducted</label><input id="mc" class="sa-input" type="number" min="0" inputmode="numeric" data-in="calc.c" value="${esc(c.c)}"></div></div>` : ''}
       <div class="sa-field"><label for="tg">Target attendance</label><div class="sa-big-input"><span class="sa-big num tgv">${state.target}<small>%</small></span></div>
         <div class="sa-slider" style="--p:${(state.target - 40) / 50}"><i></i><b></b><input id="tg" type="range" min="40" max="90" step="5" value="${state.target}" data-in="target" aria-label="Target attendance percent"></div></div>
-      <div id="calc-out">${calcOut()}</div></div></div>`;
+      <div id="calc-out">${calcOut()}</div></div></div>${skipForecast()}`;
   }
   function tMarks() {
     const subs = subjects(); if (!subs.length) return empty('Add subjects first', 'Marks are worked out per subject.', '<button class="sa-btn primary" data-act="addMany">Add a subject</button>');
