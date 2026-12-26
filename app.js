@@ -271,18 +271,30 @@ export function mount(root, storage, opts = {}) {
   const gpaRowFor = name => (state.gpa.courses || []).find(c => normName(c.name) === normName(name));
   // A plan row starts from what the subject already knows, so marks read from a sheet are already
   // in the GPA tab the first time it opens instead of showing blank boxes.
-  const planRowFor = (name, s) => ({ id: L.uid(), name, credits: (s && s.credits) || '', maxInternal: (s && s.maxInternal) || '', maxExternal: (s && s.maxExternal) || '', fullMarks: (s && s.maxMarks) || '', expInternal: (s && s.expInternal) || 0, expExternal: (s && s.expExternal) || 0, expMarks: (s && s.expMarks) || 0 });
-  // A row seeded before this version has no marks even when its subject does. Fill only the empty
-  // boxes, once, so a figure the student clears by hand is never put back.
-  const fillPlanMarks = () => {
-    if (!state.gpa || state.gpa.fillMarks) return false;
-    state.gpa.fillMarks = 1;
+  const planRowFor = (name, s) => ({ id: L.uid(), name, credits: (s && s.credits) || '', maxInternal: (s && s.maxInternal) || '', maxExternal: (s && s.maxExternal) || '', fullMarks: (s && !+s.maxInternal && !+s.maxExternal && s.maxMarks) || '', expInternal: (s && s.expInternal) || 0, expExternal: (s && s.expExternal) || 0, expMarks: (s && s.expMarks) || 0 });
+  // One-time marks fill, run once per version of this table so a phone that already ran an older
+  // fill still gets the figures the syllabus sheet adds. It only ever writes into a blank box, so a
+  // number the student typed is never replaced.
+  const MARKS_FILL = 2;
+  const fillMarks = () => {
+    if (+state.marksFill >= MARKS_FILL) return false;
+    state.marksFill = MARKS_FILL;
+    // 1. the syllabus sheet's own subjects: the split and the total, into blank boxes only
+    state.subjects.forEach(s => {
+      const row = L.SEM4_SUBJECTS.find(x => normCode(x[2]) === normCode(s.code)) || L.SEM4_SUBJECTS.find(x => normName(x[0]) === normName(s.name));
+      if (!row) return;
+      if (!+s.maxInternal && +row[4]) s.maxInternal = row[4];
+      if (!+s.maxExternal && +row[5]) s.maxExternal = row[5];
+      if (!+s.maxMarks && +row[6]) s.maxMarks = row[6];
+    });
+    // 2. any subject that has a split but no total: its total is the two halves added
+    state.subjects.forEach(s => { if (!+s.maxMarks && (+s.maxInternal || +s.maxExternal)) s.maxMarks = (+s.maxInternal || 0) + (+s.maxExternal || 0); });
+    // 3. the GPA rows: whatever maximum the subject now carries, into blank boxes only
     (state.gpa.courses || []).forEach(c => {
-      if (+c.maxInternal || +c.maxExternal || +c.fullMarks) return;
       const s2 = state.subjects.find(x => normName(x.name) === normName(c.name)); if (!s2) return;
-      if (+s2.maxInternal) c.maxInternal = +s2.maxInternal;
-      if (+s2.maxExternal) c.maxExternal = +s2.maxExternal;
-      if (+s2.maxMarks) c.fullMarks = +s2.maxMarks;
+      if (!+c.maxInternal && +s2.maxInternal) c.maxInternal = +s2.maxInternal;
+      if (!+c.maxExternal && +s2.maxExternal) c.maxExternal = +s2.maxExternal;
+      if (!+c.maxInternal && !+c.maxExternal && !+c.fullMarks && +s2.maxMarks) c.fullMarks = +s2.maxMarks;
     });
     return true;
   };
@@ -1932,7 +1944,7 @@ export function mount(root, storage, opts = {}) {
       if (!sb) {
         const name = cls ? cls[0] : (raw.replace(/^\d{2,3}\s*/, '').replace(/^[-.:\s]+/, '').trim() || ('Subject ' + code));
         sb = { id: L.uid(), name, shortName: cls ? cls[1] : '', code, faculty: '', credits: cls ? cls[3] : 0, sem: state.sem };
-        if (cls) { sb.maxInternal = cls[4]; sb.maxExternal = cls[5]; }
+        if (cls) { sb.maxInternal = cls[4]; sb.maxExternal = cls[5]; sb.maxMarks = cls[6]; }
         state.subjects.push(sb); made.push(name);
         if (!gpaRowFor(name)) state.gpa.courses.push(planRowFor(name, sb));
       }
@@ -2036,7 +2048,7 @@ export function mount(root, storage, opts = {}) {
   root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', e => { if (e.target.matches('select[data-in], input[type=file][data-in]')) onInput(e); }); root.addEventListener('submit', onSubmit);
   window.addEventListener('resize', () => placePills());
   if (opts.sharedFile && !sampleMode) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(e => toast(e && e.code === 'photo-too-big' ? PHOTO_TOO_BIG : 'Could not read the shared photo', false, e && e.code === 'photo-too-big'));
-  const seeded = seedPlanFromSubjects(); const filled = fillPlanMarks(); if (seeded || filled) save();
+  const seeded = seedPlanFromSubjects(); const filled = fillMarks(); if (seeded || filled) save();
   // Opened from an installed app to finish signing in: land on Settings with the card in view.
   if (/[?&]signin=1/.test(location.search) && !needsSetup()) {
     ui.tab = 'settings';
