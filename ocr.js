@@ -435,7 +435,7 @@ export async function readSheet(file, onProgress, known) {
   if (!bands.length) return { rows: [], text: '' };
   const plain = bands.map(b => b.text).join('\n');
   // A course code is not always three digits: printed schemes use BIT2150, 21CS31, VAC0002.
-  const looksCode = (t) => { const c = String(t || '').replace(/\s+/g, '').toUpperCase(); return c.length >= 2 && c.length <= 10 && /^[A-Z0-9]+$/.test(c) && /\d/.test(c); };
+  const looksCode = (t) => { const c = String(t || '').replace(/\s+/g, '').toUpperCase(); return c.length >= 2 && c.length <= 14 && /^[A-Z0-9\/\-]+$/.test(c) && /\d/.test(c); };
   // the heading rows: the first band that names columns, then the bands under it until a course code
   const head = [];
   for (let i = 0; i < Math.min(bands.length, 5); i++) {
@@ -508,12 +508,32 @@ export async function readSheet(file, onProgress, known) {
     }
   }
   if (map.code == null || map.name == null) return { rows: [], text: plain };
+  const cropCell = (bandIdx, k, dx) => {
+    const x0 = g.cols[k] + dx, x1 = g.cols[k + 1] - dx;
+    const y0 = bands[bandIdx].top + 3, y1 = bands[bandIdx].bottom - 3;
+    if (x1 - x0 < 8 || y1 - y0 < 8) return null;
+    const cw = x1 - x0, ch = y1 - y0;
+    const c = document.createElement('canvas'); c.width = cw + 12; c.height = ch + 12;
+    const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+    cx.drawImage(p.canvas, x0, y0, cw, ch, 6, 6, cw, ch);
+    return c;
+  };
   const rows = [];
   for (let i = headEnd + 1; i < bands.length; i++) {
     const cells = bands[i].cells;
     const code = (cells[map.code] || '').replace(/\s+/g, '');
     if (!looksCode(code)) continue;
-    const title = tidyTitle(cells[map.name]);
+    let title = tidyTitle(cells[map.name]);
+    // A title that starts with a lower-case letter has lost its first letter to the rule beside it.
+    // Read that one cell on its own, cropped clear of the rule, and take the fuller reading.
+    if (title && /[a-z]/.test(title[0] || '')) {
+      const c = cropCell(i, map.name, 4);
+      if (c) {
+        const { data } = await w.recognize(c);
+        const t2 = tidyTitle(String(data.text || '').replace(/\s+/g, ' '));
+        if (t2 && /^[A-Z]/.test(t2) && t2.length >= title.length - 1) title = t2;
+      }
+    }
     if ((title.match(/[A-Za-z]/g) || []).length < 2) continue;
     rows.push({ band: i, code, title, cells });
   }
