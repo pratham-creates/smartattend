@@ -1035,7 +1035,7 @@ export function mount(root, storage, opts = {}) {
   function syncCard() {
     const g = sync.get();
     if (!g.configured) return '';
-    const line = (t) => `<p class="small muted" style="margin:6px 0 0">${t}</p>`;
+    const line = (t, cls) => `<p class="small muted${cls ? ' ' + cls : ''}" style="margin:6px 0 0">${t}</p>`;
     const codeLine = () => (g.code ? line('Code: ' + esc(g.code) + (g.message ? ' \u00b7 ' + esc(String(g.message).replace(/^Firebase:\s*/i, '')) : '')) : '');
     const paused = () => SYNC_COPY[{ quota: 'pausedQuota', offline: 'pausedOffline', size: 'pausedSize', denied: 'pausedDenied', notenabled: 'pausedNotEnabled', return: 'pausedReturn', switched: 'pausedSwitched', deleted: 'pausedDeleted', deletedElsewhere: 'pausedDeletedElsewhere' }[g.reason] || 'pausedOther'];
     let body;
@@ -1058,7 +1058,9 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-syncrow"><button type="button" class="sa-btn" data-act="syncNow">Try again</button><button type="button" class="sa-signout" data-act="syncSignOut">Sign out</button></div>`;
     } else {
       const when = g.lastSyncAt ? new Date(g.lastSyncAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-      body = `${line(esc(g.user.email || '') + (when ? ' \u00b7 last synced ' + when : ''))}
+      // His call, 26 Dec: the signed-in address is masked in session replay, so a recording never
+      // carries a student's email. Only this line is masked; the buttons beside it stay capturable.
+      body = `${line(esc(g.user.email || '') + (when ? ' \u00b7 last synced ' + when : ''), 'ph-mask')}
         <div class="sa-syncrow"><button type="button" class="sa-btn" data-act="syncNow">Sync now</button><button type="button" class="sa-signout" data-act="syncSignOut">Sign out</button></div>`;
     }
     return `<div class="sa-card" style="margin-top:var(--s4)"><b>${SYNC_COPY.title}</b>${body}<p class="small muted" style="margin:10px 0 0">Build ${esc(buildLabel)}</p></div>`;
