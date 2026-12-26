@@ -269,8 +269,24 @@ export function mount(root, storage, opts = {}) {
   // Subjects feed the Plan tab: one plan row per subject name, matched loosely so a rename does not duplicate.
   const normName = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const gpaRowFor = name => (state.gpa.courses || []).find(c => normName(c.name) === normName(name));
-  const planRowFor = name => ({ id: L.uid(), name, credits: '', maxInternal: '', maxExternal: '', expInternal: 0, expExternal: 0 });
-  const seedPlanFromSubjects = () => { if (!state.gpa || state.gpa.seedSubjects) return false; state.gpa.seedSubjects = 1; subjects().forEach(s => { const n = String((s && s.name) || '').trim(); if (!n || gpaRowFor(n)) return; state.gpa.courses.push(planRowFor(n)); }); return true; };
+  // A plan row starts from what the subject already knows, so marks read from a sheet are already
+  // in the GPA tab the first time it opens instead of showing blank boxes.
+  const planRowFor = (name, s) => ({ id: L.uid(), name, credits: (s && s.credits) || '', maxInternal: (s && s.maxInternal) || '', maxExternal: (s && s.maxExternal) || '', fullMarks: (s && s.maxMarks) || '', expInternal: (s && s.expInternal) || 0, expExternal: (s && s.expExternal) || 0, expMarks: (s && s.expMarks) || 0 });
+  // A row seeded before this version has no marks even when its subject does. Fill only the empty
+  // boxes, once, so a figure the student clears by hand is never put back.
+  const fillPlanMarks = () => {
+    if (!state.gpa || state.gpa.fillMarks) return false;
+    state.gpa.fillMarks = 1;
+    (state.gpa.courses || []).forEach(c => {
+      if (+c.maxInternal || +c.maxExternal || +c.fullMarks) return;
+      const s2 = state.subjects.find(x => normName(x.name) === normName(c.name)); if (!s2) return;
+      if (+s2.maxInternal) c.maxInternal = +s2.maxInternal;
+      if (+s2.maxExternal) c.maxExternal = +s2.maxExternal;
+      if (+s2.maxMarks) c.fullMarks = +s2.maxMarks;
+    });
+    return true;
+  };
+  const seedPlanFromSubjects = () => { if (!state.gpa || state.gpa.seedSubjects) return false; state.gpa.seedSubjects = 1; subjects().forEach(s => { const n = String((s && s.name) || '').trim(); if (!n || gpaRowFor(n)) return; state.gpa.courses.push(planRowFor(n, s)); }); return true; };
   function filterName(s) {
     const name = s.name || '';
     const tag = (name.match(/\(\s*sec[^)]*\)/i) || [''])[0];
@@ -498,6 +514,29 @@ export function mount(root, storage, opts = {}) {
   // both land in the same three-column table (code, name, credits) and go through the same fix and
   // save step. The photo path is untouched and still parked.
   const SHEET_HEAD = (cells) => cells.some(c => /^(course\s*)?code$/i.test(c) || /course\s*code/i.test(c)) && cells.some(c => /name|title|subject/i.test(c));
+  // A sheet that carries marks names them in its heading row. The heading words decide which column
+  // is which, so a sheet printed in another order still lands right. A sheet whose headings name no
+  // marks column keeps the plain three-column reading below, unchanged.
+  const MARK_KEYS = ['maxMarks', 'maxInternal', 'maxExternal', 'expInternal', 'expExternal', 'expMarks'];
+  const MARK_HEAD = { maxMarks: 'Full marks', maxInternal: 'Internal out of', maxExternal: 'External out of', expInternal: 'Internal obtained', expExternal: 'External obtained', expMarks: 'Marks obtained' };
+  function sheetHeadMap(cells) {
+    const map = {}; let hits = 0; let k0 = 0;
+    const take = (key) => { if (map[key] == null) { map[key] = k0; hits++; } };
+    cells.forEach((c, k) => {
+      k0 = k;
+      const t = String(c == null ? '' : c).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); if (!t) return;
+      const got = /obtain|scor|secur|award|\bgot\b|actual/.test(t);
+      if (/credit|\bcr\b/.test(t)) return take('credits');
+      if (/internal/.test(t)) return take(got ? 'expInternal' : 'maxInternal');
+      if (/external/.test(t)) return take(got ? 'expExternal' : 'maxExternal');
+      if (/full|total|maximum|\bmax\b|aggregate/.test(t) && /mark|score|point/.test(t)) return take('maxMarks');
+      if (got && /mark|score/.test(t)) return take('expMarks');
+      if (/code/.test(t)) return take('code');
+      if (/subject|name|title|paper|course/.test(t)) return take('name');
+    });
+    return (map.name != null || map.code != null) && hits >= 2 ? map : null;
+  }
+  const numCell = (v) => { const m = String(v == null ? '' : v).replace(/[^\d.]/g, ''); const n = Number(m); return m && isFinite(n) && n > 0 ? String(n) : ''; };
   function sheetCells(line) {
     const t = String(line == null ? '' : line).trim();
     if (!t) return null;
@@ -512,18 +551,39 @@ export function mount(root, storage, opts = {}) {
   // a code or clearly a small number wins over its position, so a sheet that prints them in another
   // order still lands right. A line with no separators is a plain subject name.
   function sheetRows(text) {
+    const lines = String(text == null ? '' : text).split(/\r?\n/);
+    let head = null, headAt = -1;
+    for (let i = 0; i < Math.min(lines.length, 8); i++) {
+      const cells = sheetCells(lines[i]); if (!cells) continue;
+      const m = sheetHeadMap(cells); if (m) { head = m; headAt = i; break; }
+    }
+    const markCols = head ? MARK_KEYS.filter(k => head[k] != null) : [];
     const out = [];
-    String(text == null ? '' : text).split(/\r?\n/).forEach((line, i) => {
+    lines.forEach((line, i) => {
       const cells = sheetCells(line);
       if (!cells) { const name = String(line || '').trim(); if (name) out.push({ line: i, code: '', name, credits: '' }); return; }
       if (!cells.filter(Boolean).length) return;
-      if (SHEET_HEAD(cells)) return;
+      if (i === headAt) return;
+      if (head) { if (sheetHeadMap(cells)) return; }
+      else if (SHEET_HEAD(cells)) return;
+      if (markCols.length) {
+        const at = (k) => (head[k] == null ? '' : String(cells[head[k]] == null ? '' : cells[head[k]]).trim());
+        const marks = {};
+        markCols.forEach(k => { const v = numCell(cells[head[k]]); if (v !== '') marks[k] = v; });
+        let code = at('code'), name = at('name').replace(/\s+/g, ' ');
+        const cr = Number(at('credits').replace(/[^\d.]/g, ''));
+        const credits = at('credits') && isFinite(cr) && cr > 0 && cr < 40 ? String(cr) : '';
+        if (!name) name = cells.filter((c, k) => !Object.values(head).includes(k)).join(' ').replace(/\s+/g, ' ').trim();
+        if (!name) return;
+        out.push({ line: i, code, name, credits, ...marks });
+        return;
+      }
       let code = '', name = '', credits = '';
       const rest = [];
       cells.forEach((c, k) => {
         if (!code && k < 2 && looksCode(c) && !/\d+\s*credit/i.test(c)) { code = c; return; }
         if (!credits && k >= 1 && /^\d+(\.\d+)?$/.test(c) && Number(c) < 40) { credits = c; return; }
-        rest.push(c);
+        if (c !== '') rest.push(c);
       });
       name = rest.join(' ').trim() || cells.filter(Boolean).join(' ').trim();
       if (!name) return;
@@ -531,7 +591,24 @@ export function mount(root, storage, opts = {}) {
     });
     return out;
   }
-  function sheetText(rows) { return rows.map(r => [r.code, r.name, r.credits].join(', ')).join('\n'); }
+  function sheetText(rows) {
+    const keys = MARK_KEYS.filter(k => rows.some(r => r && r[k] !== undefined && r[k] !== ''));
+    if (!keys.length) return rows.map(r => [r.code, r.name, r.credits].join(', ')).join('\n');
+    const line = (r) => [r.code, r.name, r.credits].concat(keys.map(k => (r[k] == null ? '' : r[k]))).join(', ');
+    return [['Code', 'Subject', 'Credits'].concat(keys.map(k => MARK_HEAD[k])).join(', ')].concat(rows.map(line)).join('\n');
+  }
+  const marksOfRow = (x) => { const o = {}; MARK_KEYS.forEach(k => { if (x && x[k] !== undefined && x[k] !== '' && isFinite(+x[k]) && +x[k] > 0) o[k] = +x[k]; }); return o; };
+  // One short line for marks read off a sheet: "50 full", "25 + 25", "25 + 25 . scored 40".
+  const marksShort = (x) => {
+    if (!x) return '';
+    const mi = +x.maxInternal || 0, me = +x.maxExternal || 0, mm = +x.maxMarks || 0;
+    const got = ((+x.expInternal || 0) + (+x.expExternal || 0)) || (+x.expMarks || 0);
+    const bits = [];
+    if (mm) bits.push(mm + ' full');
+    if (mi || me) bits.push(mi + ' + ' + me);
+    if (got) bits.push('scored ' + got);
+    return bits.join(' \u00b7 ');
+  };
   // XLSX is a zip. Read the first sheet, take the shared strings and the inline values, and hand the
   // rows to the same parser as a CSV. No library: the browser's own inflate does the work.
   async function xlsxText(buf) {
@@ -598,7 +675,7 @@ export function mount(root, storage, opts = {}) {
   }
   function foundHtml() {
     const list = sheetRows(ui.setupText);
-    const table = list.length ? `<table class="sa-table sa-sheet"><thead><tr><th scope="col">Code</th><th scope="col">Subject</th><th scope="col">Credits</th><th></th></tr></thead><tbody>${list.map((r, i) => `<tr><td><input class="sa-input sa-cell" data-in="sheetCell:${i}:code" value="${esc(r.code)}" placeholder="Code" autocomplete="off" spellcheck="false" aria-label="Course code, row ${i + 1}"></td><td><input class="sa-input sa-cell" data-in="sheetCell:${i}:name" value="${esc(r.name)}" placeholder="Subject name" autocomplete="off" aria-label="Subject name, row ${i + 1}"></td><td><input class="sa-input sa-cell sa-cell-num" data-in="sheetCell:${i}:credits" value="${esc(r.credits)}" inputmode="decimal" placeholder="--" aria-label="Credits, row ${i + 1}"></td><td><button type="button" class="sa-btn sm ghost sa-del" data-act="sheetDrop" data-v="${i}" aria-label="Remove ${esc(r.name)}">${ic('trash', 18)}</button></td></tr>`).join('')}</tbody></table>` : '';
+    const table = list.length ? `<table class="sa-table sa-sheet"><thead><tr><th scope="col">Code</th><th scope="col">Subject</th><th scope="col">Credits</th><th></th></tr></thead><tbody>${list.map((r, i) => `<tr><td><input class="sa-input sa-cell" data-in="sheetCell:${i}:code" value="${esc(r.code)}" placeholder="Code" autocomplete="off" spellcheck="false" aria-label="Course code, row ${i + 1}"></td><td><input class="sa-input sa-cell" data-in="sheetCell:${i}:name" value="${esc(r.name)}" placeholder="Subject name" autocomplete="off" aria-label="Subject name, row ${i + 1}">${marksShort(r) ? `<small class="sa-cell-note">${esc(marksShort(r))}</small>` : ''}</td><td><input class="sa-input sa-cell sa-cell-num" data-in="sheetCell:${i}:credits" value="${esc(r.credits)}" inputmode="decimal" placeholder="--" aria-label="Credits, row ${i + 1}"></td><td><button type="button" class="sa-btn sm ghost sa-del" data-act="sheetDrop" data-v="${i}" aria-label="Remove ${esc(r.name)}">${ic('trash', 18)}</button></td></tr>`).join('')}</tbody></table>` : '';
     return `<div id="setup-found" aria-live="polite">${table}${list.length ? `<p class="small muted">${list.length} subject${list.length === 1 ? '' : 's'} read. Fix any cell, then add them.</p>` : ''}<button type="button" class="sa-btn primary block" data-act="setupAdd" data-ph-event="setup_own" ${list.length ? '' : 'disabled'}>${list.length ? `Add ${list.length} subject${list.length === 1 ? '' : 's'}` : 'Add subjects'}</button></div>`;
   }
   // The same page serves onboarding and the Subjects tab, so there is one place to add subjects in
@@ -622,7 +699,7 @@ export function mount(root, storage, opts = {}) {
   }
   function finishSetup() {
     delete state.needsSetup; state.gpa.seedSubjects = 1;
-    subjects().forEach(s => { if (!gpaRowFor(s.name)) state.gpa.courses.push({ ...planRowFor(s.name), credits: s.credits || '' }); });
+    subjects().forEach(s => { if (!gpaRowFor(s.name)) state.gpa.courses.push(planRowFor(s.name, s)); });
     state.tour = 'day'; ui.setup = null; ui.setupText = ''; ui.setupMsg = ''; ui.tab = 'today'; ui.day = todayFn(); save(); render(); window.scrollTo(0, 0);
   }
 
@@ -897,6 +974,7 @@ export function mount(root, storage, opts = {}) {
     const mk = L.marksFor(ruleOf(s), p);
     return `<div class="sa-view" style="view-transition-name:subj-${s.id}"><button class="sa-link" data-act="closeSubj" style="margin-left:-4px">${ic('chevL', 18)} All subjects</button>
       <div class="sa-h" style="margin-top:var(--s2)"><div><h2 style="font-size:28px;letter-spacing:-.02em">${esc(s.name)}</h2><p class="small muted">${esc(s.code || '')}${s.code && +s.credits ? ' \u00b7 ' : ''}${+s.credits ? +s.credits + ' credits' : ''}${s.faculty ? ' \u00b7 ' + esc(s.faculty) : ''}</p></div></div>
+      ${marksShort(s) ? `<p class="small muted" style="margin-bottom:var(--s3)">Marks: ${esc(marksShort(s))}</p>` : ''}
       <section class="sa-card sa-hero"><div class="sa-hero-top"><div><div class="micro">Attendance</div><div class="sa-big num">${n1(p)}<small>%</small></div></div><div class="sa-verdict">${st.chip}</div></div>${wave(p, '', true)}
         <div class="sa-facts"><div class="sa-fact"><span class="micro">Conducted</span><b>${t.conducted}</b></div><div class="sa-fact"><span class="micro">Attended</span><b>${t.attended}</b></div><div class="sa-fact"><span class="micro">Missed</span><b>${t.missed}</b></div></div>
         <p class="small muted">${st.text} ${t.cancelled + t.holiday ? `${t.cancelled} cancelled and ${t.holiday} holiday not counted.` : ''} Attendance marks: <b>${mk.marks}</b> of ${ruleOf(s).max}${mk.eligible ? '' : ' (below minimum)'}.</p></section>
@@ -1009,9 +1087,14 @@ export function mount(root, storage, opts = {}) {
   function gpaCourse(c) {
     const m1 = ui.gpaMode === 1; const g = state.grades;
     const num = (k, label) => `<div class="sa-field"><label>${label}</label><input class="sa-input" type="number" min="0" inputmode="decimal" data-in="course:${c.id}:${k}" value="${esc(c[k])}"></div>`;
-    let pv = ''; if (m1) { const tot = (+c.expInternal || 0) + (+c.expExternal || 0); const mx = (+c.maxInternal || 0) + (+c.maxExternal || 0); if (tot > 0 && mx > 0) { const gr = L.gradeFor(g, L.coursePercent(c, tot)); pv = `<span class="sa-chip">${tot} / ${mx} \u00b7 ${gr.label} \u00b7 ${gr.point}</span>`; } }
+    const split = (+c.maxInternal || 0) > 0 || (+c.maxExternal || 0) > 0;
+    const whole = !split && ((+c.fullMarks || 0) > 0 || (+c.expMarks || 0) > 0);
+    // A sheet can give the two halves of what was scored without saying what each half was out of.
+    const gotSplit = whole && (((+c.expInternal || 0) + (+c.expExternal || 0)) > 0 || ((+c.minInternal || 0) + (+c.minExternal || 0) + (+c.maxExpInternal || 0) + (+c.maxExpExternal || 0)) > 0);
+    const tot = L.courseTotal(c), mx = L.courseMax(c);
+    let pv = ''; if (m1 && tot > 0 && mx > 0) { const gr = L.gradeFor(g, L.coursePercent(c, tot)); pv = `<span class="sa-chip">${tot} / ${mx} \u00b7 ${gr.label} \u00b7 ${gr.point}</span>`; }
     return `<div class="sa-row"><div class="sa-row-top"><div class="sa-field" style="flex:1;min-width:0"><label>Subject</label><input class="sa-input" data-in="course:${c.id}:name" value="${esc(c.name)}" placeholder="Subject name"></div><div class="sa-field" style="width:84px;flex:none"><label>Credits</label><input class="sa-input" type="number" min="0" step="0.5" inputmode="decimal" data-in="course:${c.id}:credits" value="${esc(c.credits)}"></div></div>
-      <div class="sa-two">${m1 ? num('expInternal', 'Internal') + num('maxInternal', 'Internal out of') + num('expExternal', 'External') + num('maxExternal', 'External out of') : num('minInternal', 'Internal low') + num('maxExpInternal', 'Internal high') + num('minExternal', 'External low') + num('maxExpExternal', 'External high')}</div>
+      <div class="sa-two">${m1 ? (whole ? (gotSplit ? num('expInternal', 'Internal') + num('expExternal', 'External') + num('fullMarks', 'Full marks') : num('expMarks', 'Marks') + num('fullMarks', 'Full marks')) : num('expInternal', 'Internal') + num('maxInternal', 'Internal out of') + num('expExternal', 'External') + num('maxExternal', 'External out of')) : (whole ? (gotSplit ? num('minInternal', 'Internal low') + num('maxExpInternal', 'Internal high') + num('minExternal', 'External low') + num('maxExpExternal', 'External high') + num('fullMarks', 'Full marks') : num('minMarks', 'Marks low') + num('maxExpMarks', 'Marks high') + num('fullMarks', 'Full marks')) : num('minInternal', 'Internal low') + num('maxExpInternal', 'Internal high') + num('minExternal', 'External low') + num('maxExpExternal', 'External high'))}</div>
       <div class="sa-state-note sa-course-foot"><span class="gpa-prev">${pv}</span><button type="button" class="sa-btn sm ghost sa-del" data-act="delCourse" data-id="${c.id}" aria-label="Delete ${esc(c.name) || 'subject'}" title="Delete subject">${ic('trash', 18)}</button></div></div>`;
   }
   function tGpa() {
@@ -1336,7 +1419,7 @@ export function mount(root, storage, opts = {}) {
     if (sh.t === 'subjPhoto') {
       const list = sh.list || [];
       inner = `<h2>Subjects in that photo</h2><p class="small muted">Read on this phone. Photos can get letters wrong, so check the lines before adding.</p>
-        <ul class="sa-found">${list.map(x => `<li><b>${esc(x.name)}</b><small>${[x.code, x.credits ? x.credits + ' credits' : ''].filter(Boolean).map(esc).join(' \u00b7 ')}</small></li>`).join('')}</ul>
+        <ul class="sa-found">${list.map(x => `<li><b>${esc(x.name)}</b><small>${[x.code, x.credits ? x.credits + ' credits' : '', marksShort(x)].filter(Boolean).map(esc).join(' \u00b7 ')}</small></li>`).join('')}</ul>
         ${sh.msg ? `<p class="small muted" role="status">${esc(sh.msg)}</p>` : ''}
         <div class="sa-pa"><button type="button" class="sa-btn primary" data-act="subjPhotoAdd">Add ${list.length} subject${list.length === 1 ? '' : 's'}</button>${close}</div>`;
     }
@@ -1601,7 +1684,7 @@ export function mount(root, storage, opts = {}) {
     }
     return n;
   }
-  const blankCourse = () => ({ id: L.uid(), name: '', credits: 3, maxInternal: 40, maxExternal: 60, expInternal: 30, expExternal: 40, minInternal: 24, minExternal: 24, maxExpInternal: 36, maxExpExternal: 54 });
+  const blankCourse = () => ({ id: L.uid(), name: '', credits: 3, maxInternal: 40, maxExternal: 60, expInternal: 30, expExternal: 40, minInternal: 24, minExternal: 24, maxExpInternal: 36, maxExpExternal: 54, fullMarks: '', expMarks: 0, minMarks: 0, maxExpMarks: 0 });
 
   async function onClick(e) {
     const sb = e.target.closest('button[type=submit]'); if (sb && sb.form && sb.form.matches('[data-form]')) { e.preventDefault(); const f = sb.form; if (!f.checkValidity()) { f.reportValidity(); return; } onSubmit({ target: f, preventDefault() {} }); return; }
@@ -1642,7 +1725,8 @@ export function mount(root, storage, opts = {}) {
       case 'sheetDrop': { const rows = sheetRows(ui.setupText); rows.splice(Number(v), 1); ui.setupText = sheetText(rows); ui.setupMsg = ''; render(); break; }
       case 'setupRestore': delete state.needsSetup; ui.tab = 'settings'; ui.sec.backup = true; save(); render(); setTimeout(() => { const h = root.querySelector('#restore-file'); if (h) h.scrollIntoView({ block: 'center' }); }, 50); break;
       case 'setupAdd': { if (!state.needsSetup && !ui.addMany) break; const list = sheetRows(ui.setupText); if (!list.length) break;
-        if (!state.needsSetup) { list.forEach(x => state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code, faculty: '', credits: x.credits, sem: state.sem })); ui.addMany = false; ui.setupText = ''; ui.setupMsg = ''; toast(`${list.length} subject${list.length === 1 ? '' : 's'} added`); done(); break; } state.profile = 'other'; list.forEach(x => state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code, faculty: '', credits: x.credits, sem: state.sem })); finishSetup(); break; }
+        const addRows = () => list.forEach(x => { const s2 = { id: L.uid(), name: x.name, shortName: '', code: x.code, faculty: '', credits: x.credits, ...marksOfRow(x), sem: state.sem }; state.subjects.push(s2); if (!gpaRowFor(s2.name)) state.gpa.courses.push(planRowFor(s2.name, s2)); });
+        if (!state.needsSetup) { addRows(); ui.addMany = false; ui.setupText = ''; ui.setupMsg = ''; toast(`${list.length} subject${list.length === 1 ? '' : 's'} added`); done(); break; } state.profile = 'other'; addRows(); finishSetup(); break; }
       case 'tourAdd': { const d = todayFn(); const rows = todaysLecs().map(l => ({ id: l.slotId || undefined, subjectId: l.subjectId, start: l.start, end: l.end, room: l.room })); if (rows.length >= 10) break; rows.push({ subjectId: el.dataset.id, ...L.nextTimes(rows, L.DEFAULT_LEN, dayStart()) }); L.setDayPlan(state, d, rows); done(); break; }
       case 'tourPick': ui.tourPick = v === '1'; render(); break;
       case 'tourRemove': { const d = todayFn(); const rows = []; todaysLecs().filter(l => l.key !== el.dataset.k).forEach(l => rows.push({ id: l.slotId, subjectId: l.subjectId, room: l.room, ...L.nextTimes(rows, L.DEFAULT_LEN, dayStart()) })); delete state.records[el.dataset.k]; if (rows.length) L.setDayPlan(state, d, rows); else L.clearDayPlan(state, d); done(); break; }
@@ -1728,7 +1812,7 @@ export function mount(root, storage, opts = {}) {
           left: fr.left - br.left + box.scrollLeft };
         render(); break; }
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
-      case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, sem: state.sem }); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
+      case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; const s2 = { id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, ...marksOfRow(x), sem: state.sem }; state.subjects.push(s2); if (!gpaRowFor(s2.name)) state.gpa.courses.push(planRowFor(s2.name, s2)); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
       case 'startSkip': { startOpen = false; try { sessionStorage.removeItem('sa.firstopen'); } catch (e) {} render(); break; }
       case 'syncSignOut': { ui.sheet = { t: 'confirm', title: 'Sign out?', msg: SYNC_COPY.signOutAsk, act: 'syncSignOutYes' }; ui.fab = false; render(); break; }
       case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
@@ -1746,7 +1830,7 @@ export function mount(root, storage, opts = {}) {
       case 'closeSheet': ui.sheet = null; render(); break;
       case 'wipe': if (ui.confirm === 'wipe') { state = L.newUserState(); ui.confirm = null; ui.tab = 'today'; toast('All data erased'); done(); } else { ui.confirm = 'wipe'; render(); } break;
       case 'addCourse': state.gpa.courses.push(blankCourse()); done(); break;
-      case 'delCourse': { const c = state.gpa.courses.find(x => x.id === el.dataset.id); if (!c) break; const tot = (+c.expInternal || 0) + (+c.expExternal || 0); const max = (+c.maxInternal || 0) + (+c.maxExternal || 0); ui.sheet = { t: 'confirm', title: 'Delete this row?', msg: ((c.name || '').trim() || 'This row') + ' is removed from the plan.' + (tot > 0 ? ' It has marks typed in: ' + tot + (max ? ' of ' + max : '') + '.' : ''), act: 'delCourse', id: c.id }; ui.fab = false; render(); break; }
+      case 'delCourse': { const c = state.gpa.courses.find(x => x.id === el.dataset.id); if (!c) break; const tot = L.courseTotal(c); const max = L.courseMax(c); ui.sheet = { t: 'confirm', title: 'Delete this row?', msg: ((c.name || '').trim() || 'This row') + ' is removed from the plan.' + (tot > 0 ? ' It has marks typed in: ' + tot + (max ? ' of ' + max : '') + '.' : ''), act: 'delCourse', id: c.id }; ui.fab = false; render(); break; }
       case 'importCourses': state.gpa.courses = subjects().map(s => ({ ...blankCourse(), name: s.name, credits: +s.credits || 3, maxInternal: +s.maxInternal || 40, maxExternal: +s.maxExternal || 60, expInternal: 0, expExternal: 0 })); done(); break;
       case 'saveScenario': { const cs = state.gpa.courses; if (!cs.length) { toast('Add a subject first'); break; } const nm = `Scenario ${state.gpa.scenarios.length + 1}`; if (ui.gpaMode === 1) { const r = L.sgpaExpected(cs, state.grades); state.gpa.scenarios.push({ id: L.uid(), name: nm, mode: 1, v: r.value || 0 }); } else { const r = L.sgpaRange(cs, state.grades); state.gpa.scenarios.push({ id: L.uid(), name: nm, mode: 2, low: r.low.value || 0, high: r.high.value || 0 }); } done(); break; }
       case 'delScenario': state.gpa.scenarios = state.gpa.scenarios.filter(s => s.id !== el.dataset.id); done(); break;
@@ -1791,7 +1875,7 @@ export function mount(root, storage, opts = {}) {
       if (e.type === 'change') render();
       return; }
     if (k === 'subjectPhoto') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = ''; const run = ui.setupRun = (ui.setupRun || 0) + 1; const live = () => run === ui.setupRun && needsSetup() && ui.setup === 'add'; ui.setupMsg = 'Reading the photo. The first time needs internet.'; render();
-      readText(file, (st, p) => { if (!live()) return; const pct = Math.round(p * 100); if (st === 'recognizing text') { ui.setupMsg = `Reading the photo ${pct}%`; render(); } }).then(text => { if (!live()) return; const list = L.parseSubjects(text); if (list.length) { const lines = list.map(x => [x.code, x.name].filter(Boolean).join(' ') + (x.credits ? ` (${x.credits})` : '')).join('\n'); ui.setupText = [ui.setupText.trim(), lines].filter(Boolean).join('\n'); const box = root.querySelector('#setup-text'); if (box) { box.blur(); box.value = ui.setupText; } } ui.setupMsg = list.length ? 'Check the lines below. Photos are read on your phone and can get letters wrong.' : 'No subjects found in that photo. Type them below.'; render(); })
+      readText(file, (st, p) => { if (!live()) return; const pct = Math.round(p * 100); if (st === 'recognizing text') { ui.setupMsg = `Reading the photo ${pct}%`; render(); } }).then(text => { if (!live()) return; const list = L.parseSubjects(text); if (list.length) { const withMarks = list.some(x => x.maxMarks || x.maxInternal || x.maxExternal) && !ui.setupText.trim(); const lines = withMarks ? ['Code, Subject, Credits, Full marks, Internal out of, External out of'].concat(list.map(x => [x.code, x.name, x.credits || '', x.maxMarks || '', x.maxInternal || '', x.maxExternal || ''].join(', '))).join('\n') : list.map(x => [x.code, x.name].filter(Boolean).join(' ') + (x.credits ? ` (${x.credits})` : '')).join('\n'); ui.setupText = [ui.setupText.trim(), lines].filter(Boolean).join('\n'); const box = root.querySelector('#setup-text'); if (box) { box.blur(); box.value = ui.setupText; } } ui.setupMsg = list.length ? 'Check the lines below. Photos are read on your phone and can get letters wrong.' : 'No subjects found in that photo. Type them below.'; render(); })
         .catch(() => { if (!live()) return; ui.setupMsg = 'Could not read that photo. Type or paste the subjects below.'; render(); });
       return; }
     if (k === 'cmpText') { ui.cmpText = el.value; ui.cmpMsg = ''; return; }
@@ -1813,7 +1897,7 @@ export function mount(root, storage, opts = {}) {
     if (k === 'target') { state.target = Math.max(40, Math.min(90, +el.value)); save(); const sl = el.closest('.sa-slider'); sl.style.setProperty('--p', (state.target - 40) / 50); const tv = root.querySelector('.tgv'); if (tv) tv.innerHTML = `${state.target}<small>%</small>`; const o = root.querySelector('#calc-out'); if (o) o.innerHTML = calcOut(); return; }
     if (k.startsWith('calc.')) { const key = k.slice(5); ui.calc[key] = el.value; if (key === 'subj') { render(); return; } const o = root.querySelector('#calc-out'); if (!o) return; if (key === 'remain' || key === 'p' || key === 'q') { const tmp = document.createElement('div'); tmp.innerHTML = calcOut(); ['#sim-note', '#ach-note'].forEach(sel => { const live = o.querySelector(sel); const fresh = tmp.querySelector(sel); if (live && fresh) live.innerHTML = fresh.innerHTML; }); return; } o.innerHTML = calcOut(); return; }
     if (k === 'marksSubj') { ui.marksSubj = el.value; render(); return; }
-    if (k.startsWith('course:')) { const [, id, key] = k.split(':'); const c = state.gpa.courses.find(x => x.id === id); if (!c) return; c[key] = key === 'name' ? el.value : (el.value === '' ? '' : +el.value); save(); const o = root.querySelector('#gpa-out'); if (o) o.innerHTML = gpaResults(); if (ui.gpaMode === 1) { const row = el.closest('.sa-row'); const pv = row && row.querySelector('.gpa-prev'); if (pv) { const tot = (+c.expInternal || 0) + (+c.expExternal || 0); const mx = (+c.maxInternal || 0) + (+c.maxExternal || 0); if (tot > 0 && mx > 0) { const gr = L.gradeFor(state.grades, L.coursePercent(c, tot)); pv.innerHTML = `<span class="sa-chip">${tot} / ${mx} \u00b7 ${gr.label} \u00b7 ${gr.point}</span>`; } else pv.innerHTML = ''; } } return; }
+    if (k.startsWith('course:')) { const [, id, key] = k.split(':'); const c = state.gpa.courses.find(x => x.id === id); if (!c) return; c[key] = key === 'name' ? el.value : (el.value === '' ? '' : +el.value); save(); const o = root.querySelector('#gpa-out'); if (o) o.innerHTML = gpaResults(); if (ui.gpaMode === 1) { const row = el.closest('.sa-row'); const pv = row && row.querySelector('.gpa-prev'); if (pv) { const tot = L.courseTotal(c); const mx = L.courseMax(c); if (tot > 0 && mx > 0) { const gr = L.gradeFor(state.grades, L.coursePercent(c, tot)); pv.innerHTML = `<span class="sa-chip">${tot} / ${mx} \u00b7 ${gr.label} \u00b7 ${gr.point}</span>`; } else pv.innerHTML = ''; } } return; }
     if (k === 'restoreFile') { const f = el.files && el.files[0]; if (!f) return; const rd = new FileReader(); el.value = ''; rd.onload = async () => { try { const o = JSON.parse(rd.result); if (o && o.addSubjectsOnly === true) { toast(addSubjectsFrom(o)); save(); render(); return; } if (!L.isBackup(o)) throw new Error('not a backup'); const have = Object.keys(state.records).length; if (!have && !state.slots.length && !Object.keys(state.days).length) { await applyRestore(o); return; }
       const inc = Object.keys(o.records).length; ui.sheet = { t: 'confirm', act: 'restore', payload: o, title: 'Replace your data?', msg: `This device has ${have} marked lecture${have === 1 ? '' : 's'}. The backup has ${inc}. Restoring replaces everything here.` }; render(); } catch (err) { toast('That file is not a valid backup'); } }; rd.readAsText(f); }
   }
@@ -1850,7 +1934,7 @@ export function mount(root, storage, opts = {}) {
         sb = { id: L.uid(), name, shortName: cls ? cls[1] : '', code, faculty: '', credits: cls ? cls[3] : 0, sem: state.sem };
         if (cls) { sb.maxInternal = cls[4]; sb.maxExternal = cls[5]; }
         state.subjects.push(sb); made.push(name);
-        if (!gpaRowFor(name)) state.gpa.courses.push(planRowFor(name));
+        if (!gpaRowFor(name)) state.gpa.courses.push(planRowFor(name, sb));
       }
       row.subjectId = sb.id; row.how = 'made';
     });
@@ -1919,7 +2003,7 @@ export function mount(root, storage, opts = {}) {
       { const pd = sh.pd || {}; const ks = Object.keys(pd); if (ks.length) { ks.forEach(k => { const v = pd[k]; if (typeof v === 'string') { pcache[k] = v; photos.put(k, v).catch(() => {}); L.setDayPhoto(state, k, true); } else { pcache[k] = null; photos.del(k).catch(() => {}); L.setDayPhoto(state, k, false); } }); } else if (typeof sh.photo === 'string') { pcache[d] = sh.photo; photos.put(d, sh.photo).catch(() => {}); L.setDayPhoto(state, d, true); } else if (sh.photo === null) { pcache[d] = null; photos.del(d).catch(() => {}); L.setDayPhoto(state, d, false); } }
       if (state.tour === 'day' && d === todayFn() && rows.length) state.tour = 'mark';
       ui.sheet = null; ui.day = d; ui.tab = 'today'; toast(prop ? `Updated from ${shortDate(d).replace(/^\S+ /, '')}` : `Saved ${shortDate(d)}`); }
-    if (kind === 'subject') { const o = { name: g('name'), shortName: g('shortName'), code: g('code'), faculty: g('faculty'), credits: +g('credits') || 0, sem: g('sem') || state.sem }; const formErr = m => { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = m; }; if (!o.name) { const ni = f.querySelector('[name=name]'); if (ni) { ni.value = ''; ni.focus(); } formErr('Enter a subject name. Spaces alone are not a name.'); return; } const same = state.subjects.filter(x => x.sem === o.sem && x.id !== f.dataset.id); if (same.some(x => (x.name || '').trim().toLowerCase() === o.name.toLowerCase())) { formErr('A subject named "' + o.name + '" already exists in this semester.'); return; } if (o.code && same.some(x => (x.code || '').trim().toLowerCase() === o.code.toLowerCase())) { formErr('The code "' + o.code + '" is already used by another subject in this semester.'); return; } const oldS = f.dataset.id ? subj(f.dataset.id) : null; const oldName = oldS ? oldS.name : ''; const extraAlias = (g('newAlias') || '').trim(); if (oldS) Object.assign(oldS, o); else state.subjects.push({ id: L.uid(), ...o }); if (extraAlias) { const sid = oldS ? oldS.id : state.subjects[state.subjects.length - 1].id; L.addAlias(state, sid, extraAlias); } if (oldS) { if (normName(oldName) !== normName(o.name)) { const row = gpaRowFor(oldName); if (row) row.name = o.name; } } else if (!gpaRowFor(o.name)) { state.gpa.courses.push(planRowFor(o.name)); } ui.sheet = null; }
+    if (kind === 'subject') { const o = { name: g('name'), shortName: g('shortName'), code: g('code'), faculty: g('faculty'), credits: +g('credits') || 0, sem: g('sem') || state.sem }; const formErr = m => { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = m; }; if (!o.name) { const ni = f.querySelector('[name=name]'); if (ni) { ni.value = ''; ni.focus(); } formErr('Enter a subject name. Spaces alone are not a name.'); return; } const same = state.subjects.filter(x => x.sem === o.sem && x.id !== f.dataset.id); if (same.some(x => (x.name || '').trim().toLowerCase() === o.name.toLowerCase())) { formErr('A subject named "' + o.name + '" already exists in this semester.'); return; } if (o.code && same.some(x => (x.code || '').trim().toLowerCase() === o.code.toLowerCase())) { formErr('The code "' + o.code + '" is already used by another subject in this semester.'); return; } const oldS = f.dataset.id ? subj(f.dataset.id) : null; const oldName = oldS ? oldS.name : ''; const extraAlias = (g('newAlias') || '').trim(); let madeS = oldS; if (oldS) Object.assign(oldS, o); else { madeS = { id: L.uid(), ...o }; state.subjects.push(madeS); } if (extraAlias) { const sid = oldS ? oldS.id : state.subjects[state.subjects.length - 1].id; L.addAlias(state, sid, extraAlias); } if (oldS) { if (normName(oldName) !== normName(o.name)) { const row = gpaRowFor(oldName); if (row) row.name = o.name; } } else if (!gpaRowFor(o.name)) { state.gpa.courses.push(planRowFor(o.name, madeS)); } ui.sheet = null; }
     if (kind === 'slot') { const o = { subjectId: g('subjectId'), dow: +g('dow'), start: g('start'), end: g('end'), room: g('room'), faculty: g('faculty') }; if (o.start && !o.end) o.end = L.endFrom(o.start); if (!o.subjectId || !o.start || !o.end) return; if (o.end <= o.start) { toast('End time must be after start time'); return; } { const hit = overlapSlot(o.dow, o.start, o.end, f.dataset.id, today); if (hit) { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = 'This clashes with ' + subjName(hit.subjectId) + ', ' + t12(hit.start) + ' to ' + t12(hit.end) + ', on ' + DAYS_LONG[o.dow] + '. Change the time or day. Overlapping lectures can\'t be added.'; return; } } if (f.dataset.id) L.editSlot(state, f.dataset.id, o, today); else state.slots.push({ id: L.uid(), ...o, from: today, to: null }); ui.ttDay = o.dow; ui.sheet = null; }
     if (kind === 'chgtime') { const key = f.dataset.id; const l = find(key); const formErr = m => { let e = f.querySelector('[data-err]'); if (!e) { e = document.createElement('p'); e.className = 'sa-note bad'; e.setAttribute('role', 'alert'); e.dataset.err = '1'; f.querySelector('.sa-pa').before(e); } e.textContent = m; }; if (!l) { ui.sheet = null; save(); render(); return; } const sid = g('subjectId'); const start = g('start'), end = g('end') || L.endFrom(start); if (!sid || !subj(sid)) { formErr('Pick a subject.'); return; } if (!start || !end) return; if (end <= start) { formErr('End time must be after start time.'); return; } const hit = timeClash(l.date, key, start, end); if (hit) { formErr('This clashes with ' + subjName(hit.subjectId) + ', ' + t12(hit.start) + ' to ' + t12(hit.end) + ', on ' + shortDate(l.date) + '. Change the time or the day. Overlapping lectures can\'t be added.'); return; } const movedSub = sid !== l.subjectId; const movedTime = start !== l.start || end !== (l.end || ''); applyTimeChange(key, sid, start, end); ui.sheet = null; toast(movedSub && movedTime ? 'Changed to ' + pickName(subj(sid)) + ', ' + t12(start) + ' to ' + t12(end) : movedSub ? 'Moved to ' + pickName(subj(sid)) : movedTime ? 'Time changed to ' + t12(start) + ' to ' + t12(end) : 'Nothing changed'); }
     if (kind === 'dup') { const days = DAYS.map((_, i) => i).filter(i => fd.get('d' + i)); if (!days.length) { toast('Pick at least one day'); return; } { const src = state.slots.find(x => x.id === f.dataset.id); const clash = src && days.map(i => ({ i, hit: overlapSlot(i, src.start, src.end, null, today) })).find(c => c.hit); if (clash) { toast('Clash: ' + subjName(clash.hit.subjectId) + ' on ' + DAYS_LONG[clash.i] + '. Not added.'); return; } } L.duplicateSlot(state, f.dataset.id, days, today); ui.sheet = null; toast(`Added to ${days.length} day${days.length > 1 ? 's' : ''}`); }
@@ -1952,7 +2036,7 @@ export function mount(root, storage, opts = {}) {
   root.addEventListener('click', onClick); root.addEventListener('input', onInput); root.addEventListener('change', e => { if (e.target.matches('select[data-in], input[type=file][data-in]')) onInput(e); }); root.addEventListener('submit', onSubmit);
   window.addEventListener('resize', () => placePills());
   if (opts.sharedFile && !sampleMode) processPhoto(opts.sharedFile).then(u => { ui.tab = 'timetable'; ui.sheet = { t: 'day', d: tomorrow(), draft: dayEntries(tomorrow()), photo: u }; render(); startOcr(opts.sharedFile, ui.sheet); }).catch(e => toast(e && e.code === 'photo-too-big' ? PHOTO_TOO_BIG : 'Could not read the shared photo', false, e && e.code === 'photo-too-big'));
-  if (seedPlanFromSubjects()) save();
+  const seeded = seedPlanFromSubjects(); const filled = fillPlanMarks(); if (seeded || filled) save();
   // Opened from an installed app to finish signing in: land on Settings with the card in view.
   if (/[?&]signin=1/.test(location.search) && !needsSetup()) {
     ui.tab = 'settings';
