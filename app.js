@@ -48,11 +48,11 @@ const longDate = d => `${DAYS[L.dow(d)]}, ${dmy(d)}`;
 const shortDate = d => dmy(d);
 
 // Shrink a picked or shared photo so it stays small enough to keep on the device.
-// His call, 26 Dec: 10 MB is the ceiling for a photo. Checked on the file itself, before anything is
+// His call, 26 Dec: 15 MB is the ceiling for a photo. Checked on the file itself, before anything is
 // decoded, so a huge photo is refused instead of being loaded into memory first. The message is one
 // line and goes through the app's own toast.
-export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-export const PHOTO_TOO_BIG = 'Over 10 MB. Use a smaller photo.';
+export const PHOTO_MAX_BYTES = 15 * 1024 * 1024;
+export const PHOTO_TOO_BIG = 'Over 15 MB. Use a smaller photo.';
 export function photoTooBig(file) { return !!(file && file.size > PHOTO_MAX_BYTES); }
 export function processPhoto(file, max = 1400) {
   return new Promise((resolve, reject) => {
