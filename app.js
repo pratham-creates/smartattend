@@ -883,7 +883,9 @@ export function mount(root, storage, opts = {}) {
     if (ui.subj) return vSubjectDetail();
     if (ui.addMany) return addPage('addManyClose', 'Subjects');
     const subs = subjects();
-    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><div class="sa-wrapchips"><label class="sa-btn sm">${ic('image', 18)}Read from a photo<input class="sa-file" type="file" accept="image/*" data-in="subjPhoto"></label><button class="sa-btn primary sm" data-act="addMany">${ic('plus', 18)}Add subject</button></div></div>
+    // One action on this header. The photo path lives on the page the button opens, so the duplicate
+    // label that used to sit beside the title is gone, and the header wraps instead of colliding.
+    return `<div class="sa-view"><div class="sa-h sa-h-subj"><h2 style="font-size:28px">Subjects</h2><div class="sa-wrapchips"><button class="sa-btn primary sm" data-act="addMany">${ic('plus', 18)}Add subjects</button></div></div>
       <p class="small muted" style="margin-bottom:var(--s4)">${esc(semName())} \u00b7 ${subs.length} subjects \u00b7 ${subs.reduce((a, s) => a + (+s.credits || 0), 0)} credits</p>
       ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="addMany">Add subjects</button>')}${subs.length ? journeyEntry('sa-journey-entry-caption') : ''}</div>`;
   }
