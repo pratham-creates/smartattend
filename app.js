@@ -110,7 +110,7 @@ export function mount(root, storage, opts = {}) {
     ui.sheet = null; ui.pick = null; ui.subj = null; ui.confirm = null; ui.fab = false; ui.more = null; ui.marksSubj = 'all'; ui.calc.subj = 'all';
     ui.backupText = false; toast(on ? 'Showing sample data' : clear ? 'Sample data cleared' : 'Showing your real data'); render();
   };
-  const ui = { setup: null, setupText: '', setupMsg: '', cmpText: '', cmpMsg: '', cmpPending: null, cmpQr: false, cmpName: '', repCard: 'teacher', repState: 'stack', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings', 'report'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, streak: false, streakDay: null, splash: !opts.noSplash };
+  const ui = { setup: null, setupText: '', setupMsg: '', cmpText: '', cmpMsg: '', cmpPending: null, cmpQr: false, cmpName: '', repCard: 'teacher', repState: 'stack', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings', 'report'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', addMany: false, ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, streak: false, streakDay: null, splash: !opts.noSplash };
   const realPhotos = opts.photos || memPhotos();
   const photos = Object.fromEntries(['get','put','del'].map(key => [key,(...args)=>sampleMode ? Promise.resolve(null) : realPhotos[key](...args)]));
   const pcache = {}; const loadPhoto = d => { if (d in pcache || sampleMode) return; pcache[d] = null; const activeState = state; photos.get(d).then(u => { if (u && state === activeState) { pcache[d] = u; render(); } }).catch(() => {}); };
@@ -601,18 +601,24 @@ export function mount(root, storage, opts = {}) {
     const table = list.length ? `<table class="sa-table sa-sheet"><thead><tr><th scope="col">Code</th><th scope="col">Subject</th><th scope="col">Credits</th><th></th></tr></thead><tbody>${list.map((r, i) => `<tr><td><input class="sa-input sa-cell" data-in="sheetCell:${i}:code" value="${esc(r.code)}" placeholder="Code" autocomplete="off" spellcheck="false" aria-label="Course code, row ${i + 1}"></td><td><input class="sa-input sa-cell" data-in="sheetCell:${i}:name" value="${esc(r.name)}" placeholder="Subject name" autocomplete="off" aria-label="Subject name, row ${i + 1}"></td><td><input class="sa-input sa-cell sa-cell-num" data-in="sheetCell:${i}:credits" value="${esc(r.credits)}" inputmode="decimal" placeholder="--" aria-label="Credits, row ${i + 1}"></td><td><button type="button" class="sa-btn sm ghost sa-del" data-act="sheetDrop" data-v="${i}" aria-label="Remove ${esc(r.name)}">${ic('trash', 18)}</button></td></tr>`).join('')}</tbody></table>` : '';
     return `<div id="setup-found" aria-live="polite">${table}${list.length ? `<p class="small muted">${list.length} subject${list.length === 1 ? '' : 's'} read. Fix any cell, then add them.</p>` : ''}<button type="button" class="sa-btn primary block" data-act="setupAdd" data-ph-event="setup_own" ${list.length ? '' : 'disabled'}>${list.length ? `Add ${list.length} subject${list.length === 1 ? '' : 's'}` : 'Add subjects'}</button></div>`;
   }
-  function vSetup() {
-    if (ui.setup !== 'add') return `<div class="sa-view sa-welcome"><p class="micro">Quick question</p><h2>Are you in MSc IT, Semester 4?</h2><p class="muted">SDJ International College, Integrated MSc IT. If yes, your seven subjects are ready.</p>
-      <button type="button" class="sa-btn primary block" data-act="setupSem4" data-ph-event="setup_sem4">Yes, add my 7 subjects</button>
-      <button type="button" class="sa-btn block" data-act="setupOwn">No, I'll add my own</button>
-      <button type="button" class="sa-link" data-act="setupRestore">I have a backup from another phone</button></div>`;
-    return `<div class="sa-view sa-welcome"><button type="button" class="sa-link" data-act="setupBack">${ic('chevL', 18)} Back</button><h2>Add your subjects</h2><p class="muted">Paste your subject list, or upload the sheet as a CSV or XLSX file. Three columns: course code, subject name, credits.</p>
+  // The same page serves onboarding and the Subjects tab, so there is one place to add subjects in
+  // bulk and one table to fix them in. His ask, 26 Dec: the add button on Subjects opens this page.
+  function addPage(backAct, backLabel) {
+    return `<div class="sa-view sa-welcome"><button type="button" class="sa-link" data-act="${backAct}">${ic('chevL', 18)} ${backLabel || 'Back'}</button><h2>Add your subjects</h2><p class="muted">Paste your subject list, or upload the sheet as a CSV or XLSX file. Three columns: course code, subject name, credits.</p>
       <label class="sa-btn primary block">${ic('image', 18)}Read from a photo<input class="sa-file" type="file" accept="image/*" data-in="subjectPhoto"></label>
       <label class="sa-btn block">${ic('note', 18)}Upload a CSV or XLSX<input class="sa-file" type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-in="sheetFile"></label>
       ${ui.setupMsg ? `<p class="small muted" role="status">${esc(ui.setupMsg)}</p>` : ''}
       <label class="sa-label" for="setup-text">Paste the list</label>
       <textarea id="setup-text" class="sa-input sa-setup-text" data-in="setupText" rows="6" placeholder="401, IT Business Communication - II, 4&#10;402, RDBMS and NoSQL Databases, 4&#10;Operating Systems">${esc(ui.setupText)}</textarea>
-      ${foundHtml()}</div>`;
+      ${foundHtml()}
+      </div>`;
+  }
+  function vSetup() {
+    if (ui.setup !== 'add') return `<div class="sa-view sa-welcome"><p class="micro">Quick question</p><h2>Are you in MSc IT, Semester 4?</h2><p class="muted">SDJ International College, Integrated MSc IT. If yes, your seven subjects are ready.</p>
+      <button type="button" class="sa-btn primary block" data-act="setupSem4" data-ph-event="setup_sem4">Yes, add my 7 subjects</button>
+      <button type="button" class="sa-btn block" data-act="setupOwn">No, I'll add my own</button>
+      <button type="button" class="sa-link" data-act="setupRestore">I have a backup from another phone</button></div>`;
+    return addPage('setupBack');
   }
   function finishSetup() {
     delete state.needsSetup; state.gpa.seedSubjects = 1;
@@ -819,7 +825,7 @@ export function mount(root, storage, opts = {}) {
     const t = overall(); const p = L.pct(t.attended, t.conducted);
     const subs = subjects(); const day = ui.day; const isToday = day === todayFn();
     const lecs = L.lecturesOn(state, day).filter(l => subs.some(s => s.id === l.subjectId));
-    if (!subs.length) return `<div class="sa-view">${empty('Start with your subjects', (state.useWeekly ? 'Add subjects, then your weekly timetable. Data stays on this device.' : 'Add subjects, then mark attendance. Data stays on this device.'), `<div class="sa-wrapchips"><button class="sa-btn primary sm" data-act="sheet" data-t="subject">Add a subject</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>`)}</div>`;
+    if (!subs.length) return `<div class="sa-view">${empty('Start with your subjects', (state.useWeekly ? 'Add subjects, then your weekly timetable. Data stays on this device.' : 'Add subjects, then mark attendance. Data stays on this device.'), `<div class="sa-wrapchips"><button class="sa-btn primary sm" data-act="addMany">Add a subject</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>`)}</div>`;
     let upNext = '';
     if (!lecs.length) { for (let i = 1; i < 8; i++) { const d = L.addDays(day, i); const x = L.lecturesOn(state, d).filter(l => subs.some(s => s.id === l.subjectId)); if (x.length) { upNext = `<div class="sa-section"><div class="sa-h"><h2>Up next</h2><span class="small muted">${shortDate(d)}</span></div><div class="sa-rows">${x.map(l => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(subjName(l.subjectId))}<div class="sa-row-sub">${l.room ? esc(l.room) : 'Scheduled'}</div></div>${timeBlock(l)}</div></div>`).join('')}</div></div>`; break; } } }
     const verdict = (() => { if (t.conducted === 0) return '<span>No data yet</span>'; if (p >= state.target - 1e-9) return `<span>Safe to skip</span><b>${L.safeToSkip(t.attended, t.conducted, T())}</b>`; return `<span>Attend next</span><b>${fmtInf(L.mustAttend(t.attended, t.conducted, T()))}</b>`; })();
@@ -841,7 +847,7 @@ export function mount(root, storage, opts = {}) {
   const calLecs = d => { const subs = subjects(); return L.lecturesOn(state, d).filter(l => subs.some(s => s.id === l.subjectId) && (ui.calFilter === 'all' || l.subjectId === ui.calFilter)); };
   const dayDots = d => calLecs(d).slice(0, 6).map(l => `<span class="sa-dot ${l.status === 'present' ? '' : l.status === 'absent' ? 'a' : l.status ? 'g' : 'n'}"></span>`).join('');
   function vCalendar() {
-    const subs = subjects(); if (!subs.length) return `<div class="sa-view">${empty('No subjects yet', 'Add subjects and lectures to fill your calendar.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}</div>`;
+    const subs = subjects(); if (!subs.length) return `<div class="sa-view">${empty('No subjects yet', 'Add subjects and lectures to fill your calendar.', '<button class="sa-btn primary" data-act="addMany">Add a subject</button>')}</div>`;
     const [y, m] = ui.calMonth.split('-').map(Number); const today = todayFn();
     const filters = `<div class="sa-scroll" role="group" aria-label="Filter by subject"><button class="sa-filter" data-act="calFilter" data-v="all" aria-pressed="${ui.calFilter === 'all'}">All subjects</button>${subs.map(s => `<button class="sa-filter" data-act="calFilter" data-v="${s.id}" aria-pressed="${ui.calFilter === s.id}">${esc(filterName(s))}</button>`).join('')}</div>`;
     const inMonthRecs = Object.values(state.records).filter(r => r.date.startsWith(ui.calMonth) && subs.some(s => s.id === r.subjectId) && (ui.calFilter === 'all' || r.subjectId === ui.calFilter));
@@ -875,10 +881,11 @@ export function mount(root, storage, opts = {}) {
 
   function vSubjects() {
     if (ui.subj) return vSubjectDetail();
+    if (ui.addMany) return addPage('addManyClose', 'Subjects');
     const subs = subjects();
-    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><div class="sa-wrapchips"><label class="sa-btn sm">${ic('image', 18)}Read from a photo<input class="sa-file" type="file" accept="image/*" data-in="subjPhoto"></label><button class="sa-btn primary sm" data-act="sheet" data-t="subject">${ic('plus', 18)}Add subject</button></div></div>
+    return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Subjects</h2><div class="sa-wrapchips"><label class="sa-btn sm">${ic('image', 18)}Read from a photo<input class="sa-file" type="file" accept="image/*" data-in="subjPhoto"></label><button class="sa-btn primary sm" data-act="addMany">${ic('plus', 18)}Add subject</button></div></div>
       <p class="small muted" style="margin-bottom:var(--s4)">${esc(semName())} \u00b7 ${subs.length} subjects \u00b7 ${subs.reduce((a, s) => a + (+s.credits || 0), 0)} credits</p>
-      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>')}${subs.length ? journeyEntry('sa-journey-entry-caption') : ''}</div>`;
+      ${subs.length ? `<div class="sa-rows">${subs.map(subjectRow).join('')}</div>` : empty('No subjects in this semester', 'Add subjects with their code, credits and faculty.', '<button class="sa-btn primary" data-act="addMany">Add subjects</button>')}${subs.length ? journeyEntry('sa-journey-entry-caption') : ''}</div>`;
   }
   function vSubjectDetail() {
     const s = subj(ui.subj); if (!s) { ui.subj = null; return vSubjects(); }
@@ -915,7 +922,7 @@ export function mount(root, storage, opts = {}) {
   function overlapSlot(dow, start, end, selfId, today) { return state.slots.find(x => x.id !== selfId && x.dow === dow && (x.to == null || x.to >= today) && x.start < end && start < x.end); }
   function vTimetable() {
     const subs = subjects(); const today = todayFn();
-    if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', (state.useWeekly ? 'A timetable assigns your subjects to weekly time slots.' : 'Add subjects first, then plan your days.'), `<div class="sa-wrapchips"><button class="sa-btn primary sm" data-act="sheet" data-t="subject">Add a subject</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>`)}</div>`;
+    if (!subs.length) return `<div class="sa-view">${empty('Add subjects first', (state.useWeekly ? 'A timetable assigns your subjects to weekly time slots.' : 'Add subjects first, then plan your days.'), `<div class="sa-wrapchips"><button class="sa-btn primary sm" data-act="addMany">Add a subject</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="timetablePhoto"></label></div>`)}</div>`;
     const nextDow = (dw, from) => { let d = from; while (L.dow(d) !== dw) d = L.addDays(d, 1); return d; };
     const active = d => { const nx = nextDow(d, today); return L.lecturesOn(state, nx).filter(l => subs.some(x => x.id === l.subjectId)).map(l => ({ ...l, nx })); };
     const tipSeen = k => { try { return !!(JSON.parse(localStorage.getItem('smartattend.tips') || '{}')[k]); } catch (_) { return false; } };
@@ -974,7 +981,7 @@ export function mount(root, storage, opts = {}) {
       <div id="calc-out">${calcOut()}</div></div></div>`;
   }
   function tMarks() {
-    const subs = subjects(); if (!subs.length) return empty('Add subjects first', 'Marks are worked out per subject.', '<button class="sa-btn primary" data-act="sheet" data-t="subject">Add a subject</button>');
+    const subs = subjects(); if (!subs.length) return empty('Add subjects first', 'Marks are worked out per subject.', '<button class="sa-btn primary" data-act="addMany">Add a subject</button>');
     const s = ui.marksSubj === 'all' ? null : subj(ui.marksSubj);
     const rule = ruleOf(s); const b = s ? statsOf(s) : overall(); const p = L.pct(b.attended, b.conducted);
     const mk = L.marksFor(rule, p); const nx = L.nextSlab(rule, p);
@@ -1334,7 +1341,7 @@ export function mount(root, storage, opts = {}) {
   /* ---------- shell ---------- */
   const TABS = [['today', 'Today', 'today'], ['timetable', 'Timetable', 'clock'], ['subjects', 'Subjects', 'book'], ['calendar', 'Calendar', 'calendar'], ['tools', 'Plan', 'calc']];
   function theme() { return state.theme === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'paper') : state.theme; }
-  function view() { if (ui.tab === 'today' && ui.streak) return vStreak(); return { today: vToday, calendar: vCalendar, subjects: vSubjects, timetable: vTimetable, tools: vTools, settings: vSettings, report: vReport }[ui.tab](); }
+  function view() { if (ui.addMany) return addPage('addManyClose', 'Back'); if (ui.tab === 'today' && ui.streak) return vStreak(); return { today: vToday, calendar: vCalendar, subjects: vSubjects, timetable: vTimetable, tools: vTools, settings: vSettings, report: vReport }[ui.tab](); }
   // Android paints the status bar and the navigation bar from theme-color, so both are kept on
   // the app's own canvas colour for the theme in use: Canvas in light, night canvas in dark.
   function paintChrome(th) {
@@ -1413,10 +1420,10 @@ export function mount(root, storage, opts = {}) {
   }
   function render() {
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
-    const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="sheet" data-t="subject">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
+    const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="addMany">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
       <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
-    const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
+    const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', ui.addMany ? 'addmany' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
     let morphed = false;
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
       morphed = true;
@@ -1625,9 +1632,12 @@ export function mount(root, storage, opts = {}) {
       case 'setupSem4': if (!state.needsSetup) break; L.addSem4(state); state.profile = 'mscit4'; finishSetup(); break;
       case 'setupOwn': ui.setup = 'add'; render(); window.scrollTo(0, 0); break;
       case 'setupBack': ui.setup = null; ui.setupMsg = ''; render(); break;
+      case 'addMany': ui.addMany = true; ui.setupText = ''; ui.setupMsg = ''; ui.setup = 'add'; render(); window.scrollTo(0, 0); break;
+      case 'addManyClose': ui.addMany = false; ui.setupText = ''; ui.setupMsg = ''; render(); break;
       case 'sheetDrop': { const rows = sheetRows(ui.setupText); rows.splice(Number(v), 1); ui.setupText = sheetText(rows); ui.setupMsg = ''; render(); break; }
       case 'setupRestore': delete state.needsSetup; ui.tab = 'settings'; ui.sec.backup = true; save(); render(); setTimeout(() => { const h = root.querySelector('#restore-file'); if (h) h.scrollIntoView({ block: 'center' }); }, 50); break;
-      case 'setupAdd': { if (!state.needsSetup) break; const list = sheetRows(ui.setupText); if (!list.length) break; state.profile = 'other'; list.forEach(x => state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code, faculty: '', credits: x.credits, sem: state.sem })); finishSetup(); break; }
+      case 'setupAdd': { if (!state.needsSetup && !ui.addMany) break; const list = sheetRows(ui.setupText); if (!list.length) break;
+        if (!state.needsSetup) { list.forEach(x => state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code, faculty: '', credits: x.credits, sem: state.sem })); ui.addMany = false; ui.setupText = ''; ui.setupMsg = ''; toast(`${list.length} subject${list.length === 1 ? '' : 's'} added`); done(); break; } state.profile = 'other'; list.forEach(x => state.subjects.push({ id: L.uid(), name: x.name, shortName: '', code: x.code, faculty: '', credits: x.credits, sem: state.sem })); finishSetup(); break; }
       case 'tourAdd': { const d = todayFn(); const rows = todaysLecs().map(l => ({ id: l.slotId || undefined, subjectId: l.subjectId, start: l.start, end: l.end, room: l.room })); if (rows.length >= 10) break; rows.push({ subjectId: el.dataset.id, ...L.nextTimes(rows, L.DEFAULT_LEN, dayStart()) }); L.setDayPlan(state, d, rows); done(); break; }
       case 'tourPick': ui.tourPick = v === '1'; render(); break;
       case 'tourRemove': { const d = todayFn(); const rows = []; todaysLecs().filter(l => l.key !== el.dataset.k).forEach(l => rows.push({ id: l.slotId, subjectId: l.subjectId, room: l.room, ...L.nextTimes(rows, L.DEFAULT_LEN, dayStart()) })); delete state.records[el.dataset.k]; if (rows.length) L.setDayPlan(state, d, rows); else L.clearDayPlan(state, d); done(); break; }
