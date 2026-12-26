@@ -284,20 +284,22 @@ export function blankState() {
   return { v: 1, theme: 'auto', semesters: [sem], sem: sem.id, semEnd: '', target: 75, dayStart: '13:30', grades: JSON.parse(JSON.stringify(DEFAULT_GRADES)), rule: JSON.parse(JSON.stringify(DEFAULT_RULE)), subjects: [], slots: [], days: {}, records: {}, useWeekly: false, gpa: { courses: [], scenarios: [], prev: [] } };
 }
 export const SEM4_SUBJECTS = [
-  // official Semester 4 sheet, MSc IT (five year integrated): [title, short name, code, credits, internal out of, external out of]
-  ['IT Business Communication - II', 'ITBC-II', '401', 2, 25, 25],
-  ['Fundamental of Embedded Systems and IoT', 'ES & IoT', '402', 4, 50, 50],
-  ['C#.NET', '', '403', 4, 50, 50],
-  ['RDBMS and NoSQL Databases', 'RDBMS', '404', 4, 50, 50],
-  ['Practical - 4', '', '405', 4, 50, 50],
-  ['Web Development using JavaScript (SEC-4)', 'JavaScript', '406', 2, 25, 25],
-  ['Value Added Course - 4', 'VAC-4', '407', 2, 25, 25]
+  // VNSGU Semester 4 sheet, MSc IT (five year integrated), w.e.f. June 2024:
+  // [title, short name, code, credits, internal out of, external out of, total marks]
+  ['IT Business Communication - II', 'ITBC-II', '401', 2, 25, 25, 50],
+  ['Fundamental of Embedded Systems and IoT', 'ES & IoT', '402', 4, 50, 50, 100],
+  ['C#.NET', '', '403', 4, 50, 50, 100],
+  ['RDBMS and NoSQL Databases', 'RDBMS', '404', 4, 50, 50, 100],
+  ['Practical - 4', '', '405', 4, 50, 50, 100],
+  ['Web Development using JavaScript (SEC-4)', 'JavaScript', '406', 2, 25, 25, 50],
+  ['Value Added Course - 4', 'VAC-4', '407', 2, 25, 25, 50]
+  // 408 Summer Internship is not a subject here: it applies only to a student seeking exit after year two.
 ];
 /* a brand new install starts empty and asks the student which subjects are theirs */
 export function newUserState() {
   return { ...blankState(), needsSetup: true };
 }
-const sem4List = sem => SEM4_SUBJECTS.map(([name, shortName, code, credits, maxInternal, maxExternal]) => ({ id: uid(), name, shortName, code, faculty: '', credits, maxInternal, maxExternal, sem }));
+const sem4List = sem => SEM4_SUBJECTS.map(([name, shortName, code, credits, maxInternal, maxExternal, maxMarks]) => ({ id: uid(), name, shortName, code, faculty: '', credits, maxInternal, maxExternal, maxMarks, sem }));
 export function addSem4(state) {
   const sem = state.semesters.find(x => x.id === state.sem); if (sem) sem.name = 'Semester 4';
   state.subjects.push(...sem4List(state.sem));
