@@ -1087,7 +1087,7 @@ export function mount(root, storage, opts = {}) {
       .then(rows => {
         if (stopped) { end(); return null; }
         if (rows.length) { end(); return { rows, table: true }; }
-        return readText(file).then(text => L.parseSubjects(text)).catch(() => []).then(list => { end(); return stopped ? null : { rows: list, table: false }; });
+        return readText(file).then(text => L.parseSubjects(text)).catch(() => []).then(list => { end(); const kept = (list || []).filter(x => x && x.code && x.name && String(x.name).trim().length >= 3 && String(x.name).trim().length <= 60); return stopped ? null : { rows: kept, table: false }; });
       });
   }
   // A plain list with no rules still reads as lines. Junk from a table the grid reader missed does
