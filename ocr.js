@@ -237,6 +237,193 @@ export async function readText(file, onProgress) {
   return data.text;
 }
 
+/* ---------- a printed table: syllabus or subject sheet ---------- */
+// A syllabus sheet is a table, so it is read as one. The printed rules give the columns, each row
+// band is read on its own (so a wide title and a marks column never get glued into one line), and
+// the number columns are read again cell by cell because a single digit decides them. Free, on the
+// device, no service. When no table is found the caller falls back to the plain line reader.
+const LUM = (d, i) => (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+// The page as it is, only cropped to the light area and enlarged: the rules are wanted here.
+async function pageFor(file, target) {
+  const img = await createImageBitmap(file);
+  const q = Math.min(1, 400 / Math.max(img.width, img.height));
+  const qw = Math.max(1, Math.round(img.width * q)), qh = Math.max(1, Math.round(img.height * q));
+  const qc = document.createElement('canvas'); qc.width = qw; qc.height = qh;
+  const qx = qc.getContext('2d', { willReadFrequently: true }); qx.drawImage(img, 0, 0, qw, qh);
+  const qd = qx.getImageData(0, 0, qw, qh).data;
+  let x0 = qw, y0 = qh, x1 = 0, y1 = 0, any = 0;
+  for (let y = 0; y < qh; y++) for (let x = 0; x < qw; x++) if (LUM(qd, 4 * (y * qw + x)) > 150) { any++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (!any) { x0 = 0; y0 = 0; x1 = qw - 1; y1 = qh - 1; }
+  const sx = Math.floor(x0 / q), sy = Math.floor(y0 / q);
+  const sw = Math.min(img.width - sx, Math.ceil((x1 - x0 + 1) / q)), sh = Math.min(img.height - sy, Math.ceil((y1 - y0 + 1) / q));
+  const s = Math.max(1, Math.min(4, Math.round((target || 3200) / sw)));
+  const W = sw * s, H = sh * s;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+  return { canvas: c, ctx: x, W, H, s };
+}
+// Runs of neighbouring indices, collapsed to one position each.
+const inkRuns = (list, gap = 3) => {
+  const out = []; let st = -1, prev = -1;
+  for (const v of list) { if (st < 0) { st = v; prev = v; continue; } if (v - prev <= gap) { prev = v; continue; } out.push(Math.round((st + prev) / 2)); st = v; prev = v; }
+  if (st >= 0) out.push(Math.round((st + prev) / 2));
+  return out;
+};
+// The printed rules: a row that is dark across most of the width, a column dark down most of the table.
+function gridOf(p) {
+  const d = p.ctx.getImageData(0, 0, p.W, p.H).data;
+  const dark = (i) => LUM(d, i) < 200;
+  const rowInk = new Uint32Array(p.H), colInk = new Uint32Array(p.W);
+  for (let y = 0; y < p.H; y++) for (let x = 0; x < p.W; x++) if (dark(4 * (y * p.W + x))) { rowInk[y]++; colInk[x]++; }
+  const rows = [];
+  for (let y = 0; y < p.H; y++) if (rowInk[y] > 0.6 * p.W) rows.push(y);
+  const top = rows.length ? rows[0] : 0, bot = rows.length ? rows[rows.length - 1] : p.H - 1;
+  const span = Math.max(1, bot - top + 1);
+  const cols = [];
+  for (let x = 0; x < p.W; x++) { let n = 0; for (let y = top; y <= bot; y++) if (dark(4 * (y * p.W + x))) n++; if (n > 0.6 * span) cols.push(x); }
+  return { rows: inkRuns(rows), cols: inkRuns(cols) };
+}
+const DIGITS = (t) => {
+  const m = fixDigits(String(t == null ? '' : t).replace(/\s+/g, '')).match(/\d+/g) || [];
+  return m.length ? m.sort((a, b) => b.length - a.length)[0] : '';
+};
+const normWords = (t) => String(t == null ? '' : t).toUpperCase().replace(/[^A-Z0-9]/g, '');
+const similar = (a, b) => {
+  if (!a || !b) return 0;
+  const d = lev(a, b);
+  return 1 - d / Math.max(a.length, b.length);
+};
+const tidyTitle = (t) => String(t == null ? '' : t)
+  .replace(/[|_\[\]{}~`]/g, ' ')
+  .replace(/^[\s.,:;'"\u2018\u2019\u201c\u201d\-]+/, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .replace(/[\s\-]+$/, '');
+// Which field a printed heading names. The order matters: "Course Category" is not a title.
+const HEAD_KEYS = [
+  [/code/i, 'code'], [/credit/i, 'credits'], [/external/i, 'maxExternal'], [/internal/i, 'maxInternal'],
+  [/(total|full|maximum|\bmax\b)/i, 'maxMarks'], [/title/i, 'name']
+];
+export async function readSheet(file, onProgress, known) {
+  const p = await pageFor(file, 3200);
+  const g = gridOf(p);
+  if (g.rows.length < 3 || g.cols.length < 4) return { rows: [], text: '' };
+  const w = await getWorker(onProgress);
+  const say = (i, n) => { if (onProgress) onProgress('recognizing text', Math.min(0.99, 0.05 + 0.8 * (i / Math.max(1, n)))); };
+  const colAt = (x) => {
+    for (let j = 0; j < g.cols.length - 1; j++) if (x >= g.cols[j] && x < g.cols[j + 1]) return j;
+    return x < g.cols[0] ? 0 : g.cols.length - 2;
+  };
+  await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+  const bands = [];
+  const nB = g.rows.length - 1;
+  for (let i = 0; i < nB; i++) {
+    const y0 = g.rows[i] + 2, y1 = g.rows[i + 1] - 2;
+    if (y1 - y0 < 10) continue;
+    const pad = 8;
+    const band = document.createElement('canvas'); band.width = p.W; band.height = (y1 - y0) + pad * 2;
+    const bx = band.getContext('2d'); bx.fillStyle = '#fff'; bx.fillRect(0, 0, band.width, band.height);
+    bx.drawImage(p.canvas, 0, y0, p.W, y1 - y0, 0, pad, p.W, y1 - y0);
+    // the vertical rules are noise to the reader, and they split words into "|" fragments
+    bx.fillStyle = '#fff'; for (const cx of g.cols) bx.fillRect(cx - 3, 0, 7, band.height);
+    const { data } = await w.recognize(band, {}, { blocks: true });
+    const words = (data.words || []).map(x => ({ t: x.text, x0: x.bbox.x0, x1: x.bbox.x1 }));
+    const cells = new Array(g.cols.length - 1).fill('');
+    for (const wd of words) { const k = colAt((wd.x0 + wd.x1) / 2); cells[k] = (cells[k] ? cells[k] + ' ' : '') + wd.t; }
+    bands.push({ top: y0, bottom: y1, text: data.text || '', cells: cells.map(t => t.trim()) });
+    say(i, nB);
+  }
+  if (!bands.length) return { rows: [], text: '' };
+  const plain = bands.map(b => b.text).join('\n');
+  const looksCode = (t) => /^\d{3}$/.test(String(t || '').replace(/\s+/g, ''));
+  // the heading rows: the first band that names columns, then the bands under it until a course code
+  const head = [];
+  for (let i = 0; i < Math.min(bands.length, 5); i++) {
+    if (!head.length) { if (/\b(code|title)\b/i.test(bands[i].cells.join(' '))) head.push(i); continue; }
+    if (bands[i].cells.some(looksCode)) break;
+    head.push(i);
+  }
+  if (!head.length) return { rows: [], text: plain };
+  // Each heading cell is read on its own: the words are small and a whole header band read at once
+  // comes back as "mg" for "External Marks".
+  const cellCanvas = (bandIdx, k) => {
+    const x0 = g.cols[k] + 4, x1 = g.cols[k + 1] - 4;
+    const y0 = bands[bandIdx].top + 3, y1 = bands[bandIdx].bottom - 3;
+    if (x1 - x0 < 8 || y1 - y0 < 8) return null;
+    const cw = x1 - x0, ch = y1 - y0;
+    const c = document.createElement('canvas'); c.width = cw + 12; c.height = ch + 12;
+    const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+    cx.drawImage(p.canvas, x0, y0, cw, ch, 6, 6, cw, ch);
+    return c;
+  };
+  const labels = new Array(g.cols.length - 1).fill('');
+  for (const i of head) {
+    for (let k = 0; k < g.cols.length - 1; k++) {
+      const c = cellCanvas(i, k); if (!c) continue;
+      const { data } = await w.recognize(c);
+      const t = String(data.text || '').replace(/\s+/g, ' ').trim();
+      if (t) labels[k] = (labels[k] ? labels[k] + ' ' : '') + t;
+    }
+    say(i, bands.length);
+  }
+  const headEnd = head[head.length - 1];
+  const map = {};
+  labels.forEach((t, k) => {
+    if (!t) return;
+    for (const [re, key] of HEAD_KEYS) if (!(key in map) && re.test(t)) { map[key] = k; return; }
+  });
+  if (map.code == null || map.name == null) return { rows: [], text: plain };
+  const rows = [];
+  for (let i = headEnd + 1; i < bands.length; i++) {
+    const cells = bands[i].cells;
+    const code = (cells[map.code] || '').replace(/\s+/g, '');
+    if (!looksCode(code)) continue;
+    const title = tidyTitle(cells[map.name]);
+    if ((title.match(/[A-Za-z]/g) || []).length < 2) continue;
+    rows.push({ band: i, code, title, cells });
+  }
+  if (!rows.length) return { rows: [], text: plain };
+  // the numbers decide a subject's marks, so those cells are read on their own, digits only
+  await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
+  const numCols = ['credits', 'maxExternal', 'maxInternal', 'maxMarks'].filter(k => map[k] != null);
+  for (const r of rows) {
+    r.marks = {};
+    for (const k of numCols) {
+      const x0 = g.cols[map[k]] + 4, x1 = g.cols[map[k] + 1] - 4;
+      const y0 = bands[r.band].top + 3, y1 = bands[r.band].bottom - 3;
+      if (x1 - x0 < 8 || y1 - y0 < 8) continue;
+      const cw = x1 - x0, ch = y1 - y0;
+      const c = document.createElement('canvas'); c.width = cw + 12; c.height = ch + 12;
+      const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+      cx.drawImage(p.canvas, x0, y0, cw, ch, 6, 6, cw, ch);
+      const { data } = await w.recognize(c);
+      const cell = DIGITS(data.text);
+      const wide = DIGITS(r.cells[map[k]]);
+      // a cell that read 0 or nothing while the row read a number is the row's number
+      r.marks[k] = cell && cell !== '0' ? cell : (wide || cell || '');
+    }
+    say(rows.indexOf(r), rows.length);
+  }
+  await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+  const known4 = (known || []);
+  return {
+    rows: rows.filter(r => !/summer\s*internship/i.test(r.title + ' ' + r.cells.join(' '))).map(r => {
+      const k = known4.find(x => String(x[2]) === r.code);
+      let name = r.title;
+      // A code the app already knows, read with a title that is close to it: the printed title wins
+      // over a smudged read. A title that is nothing like it is left as read.
+      if (k && (similar(normWords(name), normWords(k[0])) >= 0.7 || !name)) name = k[0];
+      const row = { code: r.code, name, credits: r.marks.credits || '' };
+      if (r.marks.maxExternal) row.maxExternal = +r.marks.maxExternal;
+      if (r.marks.maxInternal) row.maxInternal = +r.marks.maxInternal;
+      if (r.marks.maxMarks) row.maxMarks = +r.marks.maxMarks;
+      return row;
+    }),
+    text: plain
+  };
+}
+
 export async function readPhoto(file, subjects, codeMap, onProgress) {
   const canvas = await prepare(file);
   const w = await getWorker(onProgress);
