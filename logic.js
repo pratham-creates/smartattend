@@ -89,7 +89,10 @@ export function gradeFor(grades, percent) {
   for (const x of g) if (percent >= x.min - EPS) return x;
   return g[g.length - 1];
 }
-export const coursePercent = (course, total) => { const mi = +course.maxInternal || 0, me = +course.maxExternal || 0; return (mi + me === 0) ? null : (total / (mi + me)) * 100; };
+// A course carries either an internal + external split, or one full-marks figure read from a sheet.
+export const courseMax = c => { const mi = +c.maxInternal || 0, me = +c.maxExternal || 0; return (mi + me) || (+c.fullMarks || 0); };
+export const courseTotal = c => { const t = (+c.expInternal || 0) + (+c.expExternal || 0); return t || (+c.expMarks || 0); };
+export const coursePercent = (course, total) => { const mx = courseMax(course); return mx === 0 ? null : (total / mx) * 100; };
 export function sgpa(courses, grades, pick) {
   // pick(course) -> total marks (internal + external)
   let cr = 0, pts = 0; const rows = [];
@@ -101,9 +104,9 @@ export function sgpa(courses, grades, pick) {
   return { value: cr === 0 ? null : pts / cr, credits: cr, rows };
 }
 // Mode 1: single expected score per course. Mode 2: min and max expected -> lowest / highest SGPA
-export const sgpaExpected = (courses, grades) => sgpa(courses, grades, c => (+c.expInternal || 0) + (+c.expExternal || 0));
+export const sgpaExpected = (courses, grades) => sgpa(courses, grades, courseTotal);
 export function sgpaRange(courses, grades) {
-  return { low: sgpa(courses, grades, c => (+c.minInternal || 0) + (+c.minExternal || 0)), high: sgpa(courses, grades, c => (+c.maxExpInternal || 0) + (+c.maxExpExternal || 0)) };
+  return { low: sgpa(courses, grades, c => ((+c.minInternal || 0) + (+c.minExternal || 0)) || (+c.minMarks || 0)), high: sgpa(courses, grades, c => ((+c.maxExpInternal || 0) + (+c.maxExpExternal || 0)) || (+c.maxExpMarks || 0)) };
 }
 export function cgpa(records) {
   let cr = 0, pts = 0;
@@ -314,11 +317,13 @@ const CODE_ANY = '(?:[A-Z]{1,6}[-\\s]?\\d{2,6}[A-Z]?|\\d{3,6}[A-Z]?)';
 const CODE_TAIL = '(?:[A-Z]{1,6}-\\d{2,6}[A-Z]?|\\d{3,6}[A-Z]?)';
 export function parseSubjects(text) {
   const out = []; const seen = new Set();
-  const push = (name, code, credits) => {
+  const push = (name, code, credits, marks) => {
     const nm = String(name || '').replace(/\s+/g, ' ').replace(/^[\s:.,-]+|[\s:,-]+$/g, '').slice(0, 80);
     if ((nm.match(/[A-Za-z]/g) || []).length < 2) return;
     const k = nm.toLowerCase(); if (seen.has(k)) return; seen.add(k);
-    out.push({ name: nm, code: code || '', credits: credits > 0 && credits <= 30 ? credits : 0 });
+    const row = { name: nm, code: code || '', credits: credits > 0 && credits <= 30 ? credits : 0 };
+    ['maxMarks', 'maxInternal', 'maxExternal'].forEach(x => { if (marks && +marks[x] > 0) row[x] = +marks[x]; });
+    out.push(row);
   };
   for (const line0 of String(text || '').split(/\n/)) {
     let raw = line0.replace(/[|\t]+/g, ' | ').replace(/\s+/g, ' ').trim().replace(/^[\u2022*\u00b7>\u2013\u2014-]+\s*/, '').trim();
@@ -328,7 +333,7 @@ export function parseSubjects(text) {
     if (!line) continue;
     // 4. a line that is only a heading, such as "SEMESTER 4 - SUBJECTS" or "Sr No Subject Name Code"
     if (HEAD_LINE.test(line) || HEAD_GLUED.test(line.replace(/[^A-Za-z0-9]/g, ''))) continue;
-    let code = '', credits = 0;
+    let code = '', credits = 0, maxMarks = 0, maxInternal = 0, maxExternal = 0;
     // 2a. code first: "403 C#.NET", "CS-301 Maths", "LAB-1 Practical"
     let m = line.match(new RegExp('^(' + CODE_ANY + ')\\b[\\s|.:)-]*'));
     if (m) { code = m[1].trim(); line = line.slice(m[0].length).trim(); }
@@ -348,13 +353,13 @@ export function parseSubjects(text) {
       if (!credits) { const c2 = line.match(/[\s]*[|,]\s*(\d{1,2})\s*$/); if (c2) { credits = +c2[1]; line = line.slice(0, c2.index).trim(); } }
     }
     // marks columns after the name on a printed sheet: "C#.NET 4 50 50"
-    if (code && !credits) { const cols = line.match(/(?:[\s|]+\d{1,3}){2,}[\s|]*$/); if (cols) { const first = +cols[0].match(/\d+/)[0]; if (first <= 8) credits = first; line = line.slice(0, cols.index).trim(); } }
+    if (code && !credits) { const cols = line.match(/(?:[\s|]+\d{1,3}){2,}[\s|]*$/); if (cols) { const ns = (cols[0].match(/\d+/g) || []).map(Number); const first = ns[0]; if (first <= 8) credits = first; const rest = first <= 8 ? ns.slice(1) : ns; const mk = rest.filter(n => n >= 9 && n <= 200); if (mk.length >= 2) { maxInternal = mk[0]; maxExternal = mk[1]; } else if (mk.length === 1) { maxMarks = mk[0]; } line = line.slice(0, cols.index).trim(); } }
     // 3b. a bare trailing credits number when the line has a code already
     if (code && !credits) { const bare = line.match(/[\s|]+(\d{1,2})$/); if (bare && !/^(?:practical|vac|value added)\b/i.test(line)) { credits = +bare[1]; line = line.slice(0, bare.index).trim(); } }
     const name = line.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
     // 5. nothing usable came out of the split: keep the line as written rather than dropping it
     if ((name.match(/[A-Za-z]/g) || []).length < 2) { push(raw, '', 0); continue; }
-    push(name, code, credits);
+    push(name, code, credits, { maxMarks, maxInternal, maxExternal });
   }
   return out.slice(0, 20);
 }
