@@ -643,6 +643,23 @@ export async function readSheet(file, onProgress, known) {
       }
     }
   }
+  // The marks trio can be settled by arithmetic alone: whichever three columns satisfy
+  // external + internal = total row after row are those three, whatever the headings say and
+  // whatever order they are printed in.
+  {
+    const nC = g.cols.length - 1;
+    const val = (r, k) => +(DIGITS(r.cells[k]) || 0);
+    const cand = [];
+    for (let k = 0; k < nC; k++) { const hits = rows.filter(r => DIGITS(r.cells[k])).length; if (hits >= Math.ceil(rows.length * 0.6)) cand.push(k); }
+    let bestT = null;
+    for (const a of cand) for (const b of cand) for (const c of cand) {
+      if (a === b || b === c || a === c) continue;
+      let hit = 0, n = 0;
+      for (const r of rows) { const x = val(r, a), y = val(r, b), z = val(r, c); if (!x || !y || !z) continue; n++; if (x + y === z) hit++; }
+      if (n >= Math.ceil(rows.length * 0.6) && hit >= Math.ceil(n * 0.8) && (!bestT || hit > bestT.hit)) bestT = { a, b, c, hit };
+    }
+    if (bestT) { map.maxExternal = bestT.a; map.maxInternal = bestT.b; map.maxMarks = bestT.c; }
+  }
   const numCols = ['credits', 'maxExternal', 'maxInternal', 'maxMarks'].filter(k => map[k] != null);
   const cellAt = (bandIdx, k, dx) => {
     const x0 = g.cols[k] + dx, x1 = g.cols[k + 1] - dx;
