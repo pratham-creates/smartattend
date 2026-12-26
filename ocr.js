@@ -467,9 +467,15 @@ export async function readSheet(file, onProgress, known) {
   let totalBand = -1;
   for (let i = lastBand + 1; i < bands.length; i++) if (/total/i.test(bands[i].text + ' ' + bands[i].cells.join(' '))) { totalBand = i; break; }
   const totalNums = {};
-  if (totalBand >= 0) for (const k of numCols) {
-    const got = await ocrDigits(cellAt(totalBand, k, 4));
-    if (got) totalNums[k] = got;
+  if (totalBand >= 0) {
+    // the row read already had the Total row's cells; only a cell it missed costs an extra read
+    const tcells = bands[totalBand].cells || [];
+    for (const k of numCols) { const wide = DIGITS(tcells[map[k]]); if (wide) totalNums[k] = wide; }
+    for (const k of numCols) {
+      if (totalNums[k]) continue;
+      const got = await ocrDigits(cellAt(totalBand, k, 4));
+      if (got) totalNums[k] = got;
+    }
   }
   const scoreOf = (set) => {
     let bad = 0;
@@ -491,6 +497,17 @@ export async function readSheet(file, onProgress, known) {
     if (t && e && i2 && e + i2 !== t) {
       const fix = t - e;
       if (fix > 0 && fix < 100) r.marks.maxInternal = String(fix);
+    }
+  }
+  // The Total row also prints the credit total. With exactly one blank credit cell, the missing
+  // credit is the printed total minus the rest, and only a plausible 1-6 is accepted.
+  const totalCredits = +(totalNums.credits || 0);
+  if (totalCredits) {
+    const blanks = rows.filter(r => !r.marks.credits);
+    if (blanks.length === 1) {
+      const sum = rows.reduce((a, r) => a + (+(r.marks.credits || 0)), 0);
+      const fix = totalCredits - sum;
+      if (sum < totalCredits && fix >= 1 && fix <= 6) blanks[0].marks.credits = String(fix);
     }
   }
   if (totalBand >= 0 && scoreOf(rows) > 0 && !stuck) {
