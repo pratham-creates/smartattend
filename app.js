@@ -1597,8 +1597,10 @@ export function mount(root, storage, opts = {}) {
   const panes = {};
   function render() {
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
+    const outgoing = root.querySelector('.sa-main') ? root.querySelector('.sa-main').innerHTML : '';
     const sigFor = (tab) => [needsSetup() ? 'setup-' + ui.setup : '', tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', ui.addMany ? 'addmany' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
     const fabFor = (tab) => (ui.streak || tab === 'settings' || tab === 'report' || (tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep()) ? 0 : 1;
+    const tabSwitched = !!lastTab && lastTab !== ui.tab;
     // A pure tab switch: swap in the view this tab already had instead of rebuilding the screen.
     if (lastSig && !ui.splash && !startOpen && !needsSetup() && !ui.sheet && !ui.addMany && !ui.streak
         && ui.tab !== lastTab && panes[ui.tab] && panes[ui.tab].sig === sigFor(ui.tab)
@@ -1606,12 +1608,12 @@ export function mount(root, storage, opts = {}) {
       const main = root.querySelector('.sa-main');
       if (main) {
         if (panes[lastTab] && lastTab) panes[lastTab] = { html: main.innerHTML, sig: sigFor(lastTab), scroll: keepScroll };
-        main.innerHTML = panes[ui.tab].html;
+        const html = panes[ui.tab].html;
         const y = panes[ui.tab].scroll || 0;
+        lastSig = sigFor(ui.tab); lastTab = ui.tab;
         root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
         placePills();
-        lastSig = sigFor(ui.tab); lastTab = ui.tab;
-        requestAnimationFrame(() => window.scrollTo(0, y));
+        fadeIn(main, html, () => { main.innerHTML = html; window.scrollTo(0, y); });
         return;
       }
     }
@@ -1627,6 +1629,7 @@ export function mount(root, storage, opts = {}) {
     // The in-place update walks children by position, so a screen that appears or disappears without a
     // change to the signature above can lose its node. Rebuild when the start screen should be showing.
     if (morphed && startOpen && !root.querySelector('.sa-start')) { root.innerHTML = nextHtml; morphed = false; }
+    if (tabSwitched && !ui.sheet && !ui.splash && !startOpen && outgoing) fadeOut(root.querySelector('.sa-main'), outgoing);
     lastSig = sig;
     tagAnalytics(root);
     ui.splash = false;
@@ -1682,41 +1685,35 @@ export function mount(root, storage, opts = {}) {
     });
   }
   const rerender = () => { if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { try { document.startViewTransition(() => render()); return; } catch (e) { /* fall through */ } } render(); };
-  // A tab switch: the browser keeps the outgoing screen as one still frame while the incoming view is
-  // built and laid out underneath, then a single 120 ms opacity fade carries the eye across. Nothing is
-  // drawn twice, the new screen is in place before the fade starts, and the nav pill moves inside it.
-  // While the fade runs, the browser's still frame sits over the page and a tap lands on the page
-  // itself instead of the control under the finger. Catch those taps and hand them to the control
-  // that is really there, so the new screen answers from its first frame.
-  let swapUntil = 0;
-  // The browser stops hit testing the page while its still frame is up, so a tap during the fade finds
-  // nothing. Find the control the finger is really on from the new view's own boxes and click that.
-  const controlAt = (x, y) => {
-    let best = null, bestArea = Infinity;
-    document.querySelectorAll('button, a, input, select, textarea, label, [data-act]').forEach(el => {
-      const r = el.getBoundingClientRect();
-      if (!(r.width && r.height && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return;
-      const cs = getComputedStyle(el);
-      if (cs.visibility === 'hidden' || cs.display === 'none' || cs.pointerEvents === 'none' || el.closest('[inert]')) return;
-      const area = r.width * r.height;
-      if (area < bestArea) { bestArea = area; best = el; }
-    });
-    return best;
+  // A tab switch cross-fades the content only, between two real layers, so the footer nav is never part
+  // of a snapshot: it keeps painting, live, and sits above the fading content.
+  const tabSwap = () => render();
+  // The old view, still painted, fading out over the new one that is already in place.
+  const fadeOut = (main, html) => {
+    if (!main || !html) return;
+    main.classList.add('sa-swapping');
+    const layer = document.createElement('div');
+    layer.className = 'sa-newview';
+    layer.innerHTML = html;
+    layer.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+    layer.style.opacity = '1';
+    main.appendChild(layer);
+    void layer.offsetHeight;
+    requestAnimationFrame(() => { layer.style.transition = 'opacity 120ms linear'; layer.style.opacity = '0'; setTimeout(() => { layer.remove(); main.classList.remove('sa-swapping'); }, 130); });
   };
-  document.addEventListener('click', e => {
-    if (performance.now() > swapUntil || e.target !== document.documentElement) return;
-    const under = controlAt(e.clientX, e.clientY);
-    if (under) under.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }));
-  }, true);
-  const tabSwap = () => {
-    if (!document.startViewTransition || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { render(); return; }
-    swapUntil = performance.now() + 220;
-    const html = document.documentElement; html.classList.add('sa-tabswap');
-    try {
-      const t = document.startViewTransition(() => render());
-      t.finished.finally(() => html.classList.remove('sa-tabswap'));
-      t.ready.catch(() => {});
-    } catch (e) { html.classList.remove('sa-tabswap'); render(); }
+  const fadeIn = (main, html, after) => {
+    if (!main) { after(); return; }
+    main.classList.add('sa-swapping');
+    const layer = document.createElement('div');
+    layer.className = 'sa-newview';
+    layer.innerHTML = html;
+    layer.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+    main.appendChild(layer);
+    void layer.offsetHeight;
+    requestAnimationFrame(() => {
+      layer.style.transition = 'opacity 120ms linear'; layer.style.opacity = '1';
+      setTimeout(() => { after(); layer.remove(); main.classList.remove('sa-swapping'); }, 130);
+    });
   };
 
   /* ---------- actions ---------- */
