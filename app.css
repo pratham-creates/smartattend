@@ -260,6 +260,11 @@ dialog.sa-sheet::backdrop { background: rgb(18 12 8 / .46); animation: sa-fade v
 @keyframes sa-out-night { 0%, 73% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 .sa-hide-mobile { display: none; }
 ::view-transition-group(*) { animation-duration: 360ms; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+/* A tab switch is one 120 ms opacity fade: the outgoing screen is held as a still frame while the
+   incoming view is built and laid out underneath, so neither screen is ever half drawn. */
+html.sa-tabswap::view-transition-group(root),
+html.sa-tabswap::view-transition-old(root),
+html.sa-tabswap::view-transition-new(root) { animation-duration: 120ms; animation-timing-function: linear; }
 
 /* wide screens */
 

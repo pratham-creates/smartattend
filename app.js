@@ -1682,6 +1682,18 @@ export function mount(root, storage, opts = {}) {
     });
   }
   const rerender = () => { if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { try { document.startViewTransition(() => render()); return; } catch (e) { /* fall through */ } } render(); };
+  // A tab switch: the browser keeps the outgoing screen as one still frame while the incoming view is
+  // built and laid out underneath, then a single 120 ms opacity fade carries the eye across. Nothing is
+  // drawn twice, the new screen is in place before the fade starts, and the nav pill moves inside it.
+  const tabSwap = () => {
+    if (!document.startViewTransition || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { render(); return; }
+    const html = document.documentElement; html.classList.add('sa-tabswap');
+    try {
+      const t = document.startViewTransition(() => render());
+      t.finished.finally(() => html.classList.remove('sa-tabswap'));
+      t.ready.catch(() => {});
+    } catch (e) { html.classList.remove('sa-tabswap'); render(); }
+  };
 
   /* ---------- actions ---------- */
   // Moving a lecture to another subject changes this date only. A lecture that comes from the
@@ -1806,7 +1818,7 @@ export function mount(root, storage, opts = {}) {
     switch (a) {
       case 'tipShow': { ui.tipOpen = ui.tipOpen === el.dataset.k ? null : el.dataset.k; render(); break; }
       case 'tipOk': { ui.tipOpen = null; let t = {}; try { t = JSON.parse(localStorage.getItem('smartattend.tips') || '{}'); } catch (_) {} t[v] = 1; try { localStorage.setItem('smartattend.tips', JSON.stringify(t)); } catch (_) {} render(); break; }
-      case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; ui.streak = false; render(); break;
+      case 'tab': ui.tab = v; ui.subj = null; ui.fab = false; ui.confirm = null; ui.streak = false; tabSwap(); break;
       case 'reportOpen': ui.tab = 'report'; ui.repCard = REPORTS.some(x => x.k === v) ? v : 'teacher'; ui.repState = 'stack'; ui.subj = null; ui.fab = false; render(); break;
       case 'streakOpen': ui.streak = true; ui.streakDay = null; ui.fab = false; render(); window.scrollTo(0, 0); break;
       case 'streakClose': ui.streak = false; ui.streakDay = null; render(); window.scrollTo(0, 0); break;
