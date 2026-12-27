@@ -1592,8 +1592,29 @@ export function mount(root, storage, opts = {}) {
       <div class="sa-start-tag">Free \u00b7 works offline</div>
     </div>`;
   }
+  // Each tab's built view is kept, so a tab he has already opened comes back as the same DOM he
+  // left: no rebuild, no recompute, no flash, and its own scroll position.
+  const panes = {};
   function render() {
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
+    const sigFor = (tab) => [needsSetup() ? 'setup-' + ui.setup : '', tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', ui.addMany ? 'addmany' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
+    const fabFor = (tab) => (ui.streak || tab === 'settings' || tab === 'report' || (tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep()) ? 0 : 1;
+    // A pure tab switch: swap in the view this tab already had instead of rebuilding the screen.
+    if (lastSig && !ui.splash && !startOpen && !needsSetup() && !ui.sheet && !ui.addMany && !ui.streak
+        && ui.tab !== lastTab && panes[ui.tab] && panes[ui.tab].sig === sigFor(ui.tab)
+        && fabFor(ui.tab) === fabFor(lastTab)) {
+      const main = root.querySelector('.sa-main');
+      if (main) {
+        if (panes[lastTab] && lastTab) panes[lastTab] = { html: main.innerHTML, sig: sigFor(lastTab), scroll: keepScroll };
+        main.innerHTML = panes[ui.tab].html;
+        const y = panes[ui.tab].scroll || 0;
+        root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+        placePills();
+        lastSig = sigFor(ui.tab); lastTab = ui.tab;
+        requestAnimationFrame(() => window.scrollTo(0, y));
+        return;
+      }
+    }
     const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="addMany">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
       <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
@@ -1624,6 +1645,10 @@ export function mount(root, storage, opts = {}) {
     if (dlg && !morphed) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } dlg.addEventListener('cancel', ev => { ev.preventDefault(); if (ui.pick) { ui.pick = null; render(); return; } ui.sheet = null; render(); });
       dlg.addEventListener('click', ev => { if (ev.target === dlg) { ui.sheet = null; ui.pick = null; render(); return; } if (!ui.pick) return; if (ev.target.closest && (ev.target.closest('.sa-pickmenu') || ev.target.closest('[data-act=\"ddPick\"]'))) return; ui.pick = null; render(); });
       const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
+    if (!ui.splash && !startOpen && !needsSetup()) {
+      const main = root.querySelector('.sa-main');
+      if (main) panes[ui.tab] = { html: main.innerHTML, sig: sigFor(ui.tab), scroll: window.scrollY };
+    }
   }
   // Pull a bottom sheet down to close it (phones only). Starts from the top of the sheet; never fights with scrolling inside it.
   function enableSheetDrag(dlg) {
