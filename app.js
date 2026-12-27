@@ -53,6 +53,7 @@ const shortDate = d => dmy(d);
 // line and goes through the app's own toast.
 export const PHOTO_MAX_BYTES = 15 * 1024 * 1024;
 export const PHOTO_TOO_BIG = 'Over 15 MB. Use a smaller photo.';
+export const FILE_TOO_BIG = 'Over 15 MB. Use a smaller file.';
 export function photoTooBig(file) { return !!(file && file.size > PHOTO_MAX_BYTES); }
 export function processPhoto(file, max = 1400) {
   return new Promise((resolve, reject) => {
@@ -1940,7 +1941,8 @@ export function mount(root, storage, opts = {}) {
     if (k === 'tourStart') { if (!el.value) return; state.dayStart = el.value; const rows = []; todaysLecs().forEach(l => rows.push({ id: l.slotId, subjectId: l.subjectId, room: l.room, ...L.nextTimes(rows, L.DEFAULT_LEN, el.value) })); if (rows.length) { L.setDayPlan(state, todayFn(), rows); rows.forEach(r => { const rec = state.records[L.recKey(todayFn(), r.id)]; if (rec) { rec.start = r.start; rec.end = r.end; } }); } save(); render(); return; }
     if (k === 'setupText') { ui.setupText = el.value; const box = root.querySelector('#setup-found'); if (box) { const t = document.createElement('template'); t.innerHTML = foundHtml(); box.replaceWith(t.content); } return; }
     if (k === 'subjPhoto') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = '';
-      toast('Reading the photo'); 
+      // reject before anything is decoded, and say so instead of starting a read that cannot work
+      if (photoTooBig(file)) { toast(PHOTO_TOO_BIG, false, true); return; }
       toast('Reading the photo');
       readSubjectsPhoto(file, () => toast('Still reading. You can paste the list instead.'), () => { }).then(r => {
         const list = (r && r.rows) || [];
@@ -1953,6 +1955,7 @@ export function mount(root, storage, opts = {}) {
         .catch(() => toast('Could not read that photo'));
       return; }
     if (k === 'sheetFile') { if (e.type === 'input') return; const file = el.files && el.files[0]; if (!file) return; el.value = '';
+      if (photoTooBig(file)) { toast(FILE_TOO_BIG, false, true); return; }
       ui.setupMsg = 'Reading the file'; render();
       sheetFromFile(file).then(text => { const rows = sheetRows(text); if (!rows.length) { ui.setupMsg = 'No subject rows in that file. It needs a course code, a subject name and credits.'; render(); return; }
         ui.setupText = [ui.setupText.trim(), sheetText(rows)].filter(Boolean).join('\n');
