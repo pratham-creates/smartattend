@@ -1685,8 +1685,32 @@ export function mount(root, storage, opts = {}) {
   // A tab switch: the browser keeps the outgoing screen as one still frame while the incoming view is
   // built and laid out underneath, then a single 120 ms opacity fade carries the eye across. Nothing is
   // drawn twice, the new screen is in place before the fade starts, and the nav pill moves inside it.
+  // While the fade runs, the browser's still frame sits over the page and a tap lands on the page
+  // itself instead of the control under the finger. Catch those taps and hand them to the control
+  // that is really there, so the new screen answers from its first frame.
+  let swapUntil = 0;
+  // The browser stops hit testing the page while its still frame is up, so a tap during the fade finds
+  // nothing. Find the control the finger is really on from the new view's own boxes and click that.
+  const controlAt = (x, y) => {
+    let best = null, bestArea = Infinity;
+    document.querySelectorAll('button, a, input, select, textarea, label, [data-act]').forEach(el => {
+      const r = el.getBoundingClientRect();
+      if (!(r.width && r.height && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || cs.pointerEvents === 'none' || el.closest('[inert]')) return;
+      const area = r.width * r.height;
+      if (area < bestArea) { bestArea = area; best = el; }
+    });
+    return best;
+  };
+  document.addEventListener('click', e => {
+    if (performance.now() > swapUntil || e.target !== document.documentElement) return;
+    const under = controlAt(e.clientX, e.clientY);
+    if (under) under.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }));
+  }, true);
   const tabSwap = () => {
     if (!document.startViewTransition || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { render(); return; }
+    swapUntil = performance.now() + 220;
     const html = document.documentElement; html.classList.add('sa-tabswap');
     try {
       const t = document.startViewTransition(() => render());
