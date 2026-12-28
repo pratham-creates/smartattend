@@ -724,9 +724,15 @@ export async function readSheet(file, onProgress, known) {
   // and the external marks are the two that agree, so the internal mark is the difference.
   for (const r of rows) {
     const e = +(r.marks.maxExternal || 0), i2 = +(r.marks.maxInternal || 0), t = +(r.marks.maxMarks || 0);
-    if (t && e && i2 && e + i2 !== t) {
+    if (t && e && i2 && e + i2 !== t && String(t).length > String(e + i2).length && +String(t).slice(0, String(e + i2).length) === e + i2) {
+      // A rule or a speck read as a digit on the end of the total ("501" for 50): the total is the
+      // sum the other two columns already agree on.
+      r.marks.maxMarks = String(e + i2);
+    } else if (t && e && i2 && e + i2 !== t) {
       const fix = t - e;
       if (fix > 0 && fix < 100) r.marks.maxInternal = String(fix);
+    } else if (t && e && !i2 && String(t).length > String(e).length && +String(t).slice(0, String(e).length) === e) {
+      r.marks.maxMarks = String(e);
     } else if (t && e && !i2) {
       // only two marks columns were printed: they are external and total, so the internal mark is
       // the difference on every row, not only the first
