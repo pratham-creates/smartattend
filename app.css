@@ -510,6 +510,18 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 @media (max-width: 344px) { .sa-about .sa-calc-pill { padding: 0 var(--s3); font-size: var(--fs-14); } }
 
 .sa-draft select.sa-unset { border-color: var(--amber); background: var(--amber-soft); }
+.sa-draft input.sa-need { border-color: var(--amber); background: var(--amber-soft); }
+/* A quiet note behind a small i, for the one line that should not sit in the card. */
+.sa-storeline { display: flex; align-items: flex-start; gap: var(--s2); }
+.sa-storeline > p { flex: 1; min-width: 0; }
+.sa-storeline-i { justify-content: flex-end; }
+.sa-infoo { position: relative; flex: none; margin-top: 2px; }
+.sa-infoo > summary { list-style: none; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--ink-2); background: var(--surface); display: grid; place-items: center; font-size: 11.5px; line-height: 1; cursor: pointer; }
+.sa-infoo > summary::-webkit-details-marker { display: none; }
+.sa-infoo > summary::marker { content: ''; }
+.sa-infoo[open] > summary { color: var(--ink); border-color: var(--ink-2); }
+.sa-infoo-pop { position: absolute; z-index: 7; right: 0; top: 26px; width: min(250px, 74vw); margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 16px 34px rgb(20 12 6 / .28), 0 2px 6px rgb(20 12 6 / .12); font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.sa[data-theme="night"] .sa-infoo-pop { box-shadow: 0 16px 34px rgb(0 0 0 / .6), 0 2px 6px rgb(0 0 0 / .4); }
 
 /* About section: static text under the app, readable without JavaScript */
 .sa-about { min-height: 0; padding: var(--s7) var(--s4) calc(180px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
