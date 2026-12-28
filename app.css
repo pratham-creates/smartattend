@@ -308,6 +308,9 @@ dialog.sa-sheet::backdrop { background: rgb(18 12 8 / .46); animation: sa-fade v
 /* hosted viewer: the frame is as tall as the page, so nothing may be fixed to the screen */
 .hosted .sa-nav { position: static; margin: var(--s4) auto 0; width: calc(100% - 32px); }
 .sa-main { position: relative; }
+/* The incoming view during a tab switch: its own layer over the outgoing one, so the two can
+   dissolve without either of them being rebuilt mid-flight. */
+.sa-newview { position: absolute; top: 0; left: 0; right: 0; z-index: 5; pointer-events: none; will-change: opacity; }
 .hosted .sa-main { padding-bottom: var(--s7); }
 .hosted .sa-fab-wrap { position: absolute; top: 24px; right: 120px; z-index: 30; bottom: auto; flex-direction: column-reverse; display: flex; align-items: flex-end; }
 .hosted .sa-fab { width: 44px; height: 44px; border-radius: 14px; box-shadow: none; }
