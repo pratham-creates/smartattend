@@ -1595,11 +1595,18 @@ export function mount(root, storage, opts = {}) {
   // Each tab's built view is kept, so a tab he has already opened comes back as the same DOM he
   // left: no rebuild, no recompute, no flash, and its own scroll position.
   const panes = {};
+  const sigFor = (tab) => [needsSetup() ? 'setup-' + ui.setup : '', tab, ui.streak ? 'streak' : '', ui.subj || '', theme(), ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', ui.addMany ? 'addmany' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
+  const fabFor = (tab) => (ui.streak || tab === 'settings' || tab === 'report' || (tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep()) ? 0 : 1;
+  // The view a tab already has, ready to be moved in without building it at the moment of the swap.
+  const paneFor = (tab) => {
+    if (!lastSig || ui.splash || startOpen || needsSetup() || ui.sheet || ui.addMany || ui.streak) return null;
+    if (tab === lastTab || !panes[tab] || panes[tab].sig !== sigFor(tab)) return null;
+    if (fabFor(tab) !== fabFor(lastTab)) return null;
+    return panes[tab];
+  };
   function render() {
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
     const outgoing = root.querySelector('.sa-main') ? root.querySelector('.sa-main').innerHTML : '';
-    const sigFor = (tab) => [needsSetup() ? 'setup-' + ui.setup : '', tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', ui.addMany ? 'addmany' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
-    const fabFor = (tab) => (ui.streak || tab === 'settings' || tab === 'report' || (tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep()) ? 0 : 1;
     const tabSwitched = !!lastTab && lastTab !== ui.tab;
     // A pure tab switch: swap in the view this tab already had instead of rebuilding the screen.
     if (lastSig && !ui.splash && !startOpen && !needsSetup() && !ui.sheet && !ui.addMany && !ui.streak
@@ -1613,7 +1620,7 @@ export function mount(root, storage, opts = {}) {
         lastSig = sigFor(ui.tab); lastTab = ui.tab;
         root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
         placePills();
-        pendingView = { html, y };
+        main.innerHTML = html; window.scrollTo(0, y);
         return;
       }
     }
@@ -1690,36 +1697,44 @@ export function mount(root, storage, opts = {}) {
   // new one comes up from it. The two are never on the page together, and the bar is not in the
   // fade at all - it answers the tap on the same frame and keeps its own paint throughout.
   let swapToken = 0;
-  // The view a tap is about to show, built before the old one starts to go, so the swap itself is a
-  // move of finished nodes and not a build: the screen is never left waiting on the new view.
-  let pendingView = null;
   const tabSwap = () => {
     const main = root.querySelector('.sa-main');
     if (!main || lastTab === ui.tab) { render(); return; }
     const token = ++swapToken;
     root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     placePills();
-    const OUT = 72, IN = 84;
+    const OUT = 54, IN = 66;
+    // The incoming view is built here, while the old one is still painted, so the swap is a move of
+    // finished nodes and the screen is never left waiting on a build.
+    let built = null, builtY = 0;
+    const pane = paneFor(ui.tab);
+    if (pane) {
+      const d = document.createElement('div');
+      d.innerHTML = pane.html;
+      built = [...d.childNodes];
+      builtY = pane.scroll || 0;
+    }
+    const oldHtml = main.innerHTML, oldScroll = window.scrollY;
     const old = [...main.children];
     old.forEach(el => { el.style.transition = 'opacity ' + OUT + 'ms linear'; el.style.opacity = '0'; });
     setTimeout(() => {
       if (token !== swapToken) return;
-      render();
-      // The cached pane is swapped in here rather than inside render, so the old view keeps its
-      // pixels for the whole fade out.
-      if (pendingView) {
-        const pv = pendingView; pendingView = null;
-        const d = document.createElement('div');
-        d.innerHTML = pv.html;
-        main.replaceChildren(...d.childNodes);
-        window.scrollTo(0, pv.y || 0);
-      }
+      if (built) {
+        if (panes[lastTab] && lastTab) panes[lastTab] = { html: oldHtml, sig: sigFor(lastTab), scroll: oldScroll };
+        lastSig = sigFor(ui.tab); lastTab = ui.tab;
+        main.replaceChildren(...built);
+        // the pill is placed after the fade is running: measuring it here would hold the first frame
+        requestAnimationFrame(() => placePills());
+      } else render();
       const m2 = root.querySelector('.sa-main');
       if (!m2) return;
       const kids = [...m2.children];
-      kids.forEach(el => { el.style.transition = 'none'; el.style.opacity = '0'; });
+      // The new view arrives already faintly there rather than from nothing: the eye sees it rise,
+      // and there is no frame in between that carries neither view.
+      kids.forEach(el => { el.style.transition = 'none'; el.style.opacity = '0.34'; });
       void m2.offsetHeight;
       kids.forEach(el => { el.style.transition = 'opacity ' + IN + 'ms linear'; el.style.opacity = '1'; });
+      if (built) window.scrollTo(0, builtY);
       setTimeout(() => { kids.forEach(el => { el.style.transition = ''; el.style.opacity = ''; }); }, IN + 12);
     }, OUT);
   };
