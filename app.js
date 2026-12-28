@@ -1613,7 +1613,7 @@ export function mount(root, storage, opts = {}) {
         lastSig = sigFor(ui.tab); lastTab = ui.tab;
         root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
         placePills();
-        fadeIn(main, html, () => { main.innerHTML = html; window.scrollTo(0, y); });
+        pendingView = { html, y };
         return;
       }
     }
@@ -1629,7 +1629,6 @@ export function mount(root, storage, opts = {}) {
     // The in-place update walks children by position, so a screen that appears or disappears without a
     // change to the signature above can lose its node. Rebuild when the start screen should be showing.
     if (morphed && startOpen && !root.querySelector('.sa-start')) { root.innerHTML = nextHtml; morphed = false; }
-    if (tabSwitched && !ui.sheet && !ui.splash && !startOpen && outgoing) fadeOut(root.querySelector('.sa-main'), outgoing);
     lastSig = sig;
     tagAnalytics(root);
     ui.splash = false;
@@ -1687,33 +1686,42 @@ export function mount(root, storage, opts = {}) {
   const rerender = () => { if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { try { document.startViewTransition(() => render()); return; } catch (e) { /* fall through */ } } render(); };
   // A tab switch cross-fades the content only, between two real layers, so the footer nav is never part
   // of a snapshot: it keeps painting, live, and sits above the fading content.
-  const tabSwap = () => render();
-  // The old view, still painted, fading out over the new one that is already in place.
-  const fadeOut = (main, html) => {
-    if (!main || !html) return;
-    main.classList.add('sa-swapping');
-    const layer = document.createElement('div');
-    layer.className = 'sa-newview';
-    layer.innerHTML = html;
-    layer.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
-    layer.style.opacity = '1';
-    main.appendChild(layer);
-    void layer.offsetHeight;
-    requestAnimationFrame(() => { layer.style.transition = 'opacity 120ms linear'; layer.style.opacity = '0'; setTimeout(() => { layer.remove(); main.classList.remove('sa-swapping'); }, 130); });
-  };
-  const fadeIn = (main, html, after) => {
-    if (!main) { after(); return; }
-    main.classList.add('sa-swapping');
-    const layer = document.createElement('div');
-    layer.className = 'sa-newview';
-    layer.innerHTML = html;
-    layer.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
-    main.appendChild(layer);
-    void layer.offsetHeight;
-    requestAnimationFrame(() => {
-      layer.style.transition = 'opacity 120ms linear'; layer.style.opacity = '1';
-      setTimeout(() => { after(); layer.remove(); main.classList.remove('sa-swapping'); }, 130);
-    });
+  // A tab switch fades through the page background: the view he is on goes to the background, the
+  // new one comes up from it. The two are never on the page together, and the bar is not in the
+  // fade at all - it answers the tap on the same frame and keeps its own paint throughout.
+  let swapToken = 0;
+  // The view a tap is about to show, built before the old one starts to go, so the swap itself is a
+  // move of finished nodes and not a build: the screen is never left waiting on the new view.
+  let pendingView = null;
+  const tabSwap = () => {
+    const main = root.querySelector('.sa-main');
+    if (!main || lastTab === ui.tab) { render(); return; }
+    const token = ++swapToken;
+    root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    placePills();
+    const OUT = 72, IN = 84;
+    const old = [...main.children];
+    old.forEach(el => { el.style.transition = 'opacity ' + OUT + 'ms linear'; el.style.opacity = '0'; });
+    setTimeout(() => {
+      if (token !== swapToken) return;
+      render();
+      // The cached pane is swapped in here rather than inside render, so the old view keeps its
+      // pixels for the whole fade out.
+      if (pendingView) {
+        const pv = pendingView; pendingView = null;
+        const d = document.createElement('div');
+        d.innerHTML = pv.html;
+        main.replaceChildren(...d.childNodes);
+        window.scrollTo(0, pv.y || 0);
+      }
+      const m2 = root.querySelector('.sa-main');
+      if (!m2) return;
+      const kids = [...m2.children];
+      kids.forEach(el => { el.style.transition = 'none'; el.style.opacity = '0'; });
+      void m2.offsetHeight;
+      kids.forEach(el => { el.style.transition = 'opacity ' + IN + 'ms linear'; el.style.opacity = '1'; });
+      setTimeout(() => { kids.forEach(el => { el.style.transition = ''; el.style.opacity = ''; }); }, IN + 12);
+    }, OUT);
   };
 
   /* ---------- actions ---------- */
