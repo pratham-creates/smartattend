@@ -264,10 +264,6 @@ dialog.sa-sheet::backdrop { background: rgb(18 12 8 / .46); animation: sa-fade v
    and keeps painting; the new view is laid out on top of it and fades in over 120 ms; then the old view
    is replaced by the new one. The footer nav belongs to neither layer, so it keeps painting live the
    whole way through, and it paints above the fading content. */
-.sa-newview { position: absolute; top: 0; left: 0; right: 0; opacity: 0; z-index: 5; will-change: opacity; }
-.sa-main.sa-swapping { position: relative; }
-/* The outgoing view fades out under the incoming one, so the eye sees one screen replacing another. */
-.sa-main.sa-swapping > *:not(.sa-newview) { opacity: 0; transition: opacity 120ms linear; }
 
 /* wide screens */
 
