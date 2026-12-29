@@ -1612,6 +1612,30 @@ export function mount(root, storage, opts = {}) {
   // Each tab's built view is kept, so a tab he has already opened comes back as the same DOM he
   // left: no rebuild, no recompute, no flash, and its own scroll position.
   const panes = {};
+  // The header (brand, theme button, settings) and the sample note belong to the shell, not to a tab:
+  // they are never detached, so the sun/moon icon keeps its own paint and its swap animation does not
+  // restart every time a tab changes.
+  const isChromeNode = n => n.nodeType === 1 && (n.classList.contains('sa-top') || n.getAttribute('role') === 'status');
+  const paneNodes = m => [...m.childNodes].filter(n => !isChromeNode(n));
+  // Every other tab is built ahead of the first tap, into detached nodes, so the first visit to a tab
+  // is the same one-paint swap as every visit after it. Nothing is built at the moment he taps, and the
+  // header with the sun/moon button is never part of it.
+  let warmTimer = 0;
+  const warmPanes = () => {
+    if (!lastSig || ui.splash || startOpen || needsSetup() || ui.sheet || ui.addMany || ui.streak || ui.fab) return;
+    const keep = ui.tab;
+    try {
+      for (const tab of ['today', 'timetable', 'subjects', 'calendar', 'tools']) {
+        if (tab === keep || panes[tab]) continue;
+        ui.tab = tab;
+        const sig = sigFor(tab);
+        const holder = document.createElement('div');
+        holder.innerHTML = view();
+        panes[tab] = { nodes: [...holder.childNodes], sig, scroll: 0 };
+      }
+    } catch (e) { /* a tab that cannot be built yet is simply built on its own tap */ }
+    ui.tab = keep;
+  };
   const sigFor = (tab) => [needsSetup() ? 'setup-' + ui.setup : '', tab, ui.streak ? 'streak' : '', ui.subj || '', theme(), ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', ui.addMany ? 'addmany' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
   const fabFor = (tab) => (ui.streak || tab === 'settings' || tab === 'report' || (tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep()) ? 0 : 1;
   // The view a tab already has, ready to be moved in without building it at the moment of the swap.
@@ -1633,10 +1657,10 @@ export function mount(root, storage, opts = {}) {
       if (main) {
         const nodes = panes[ui.tab].nodes || [];
         const y = panes[ui.tab].scroll || 0;
-        if (panes[lastTab] && lastTab) panes[lastTab] = { nodes: [...main.childNodes], sig: sigFor(lastTab), scroll: keepScroll };
+        if (panes[lastTab] && lastTab) panes[lastTab] = { nodes: paneNodes(main), sig: sigFor(lastTab), scroll: keepScroll };
         lastSig = sigFor(ui.tab); lastTab = ui.tab;
         root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-        [...main.childNodes].forEach(n => main.removeChild(n));
+        paneNodes(main).forEach(n => main.removeChild(n));
         nodes.forEach(n => main.appendChild(n));
         placePills();
         window.scrollTo(0, y);
@@ -1664,6 +1688,7 @@ export function mount(root, storage, opts = {}) {
     if (!morphed) root.style.setProperty('--wphase', ((document.timeline.currentTime / 1000) % 1.6).toFixed(3) + 's');
     window.scrollTo(0, ui.tab !== lastTab ? 0 : keepScroll); lastTab = ui.tab;
     placePills(); placeCoach(); if (ui.toast) paintToast();
+    clearTimeout(warmTimer); warmTimer = setTimeout(warmPanes, 350);
     // Google's button is an iframe it owns, so it is mounted into the card after the HTML is in place.
     if (startOpen) sync.mountGoogleButton(root.querySelector('.sa-start [data-gis]'), th);
     else if (ui.tab === 'settings') sync.mountGoogleButton(root.querySelector('[data-gis]'), th);
@@ -1675,7 +1700,7 @@ export function mount(root, storage, opts = {}) {
       const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
     if (!ui.splash && !startOpen && !needsSetup()) {
       const main = root.querySelector('.sa-main');
-      if (main) panes[ui.tab] = { nodes: [...main.childNodes], sig: sigFor(ui.tab), scroll: window.scrollY };
+      if (main) panes[ui.tab] = { nodes: paneNodes(main), sig: sigFor(ui.tab), scroll: window.scrollY };
     }
   }
   // Pull a bottom sheet down to close it (phones only). Starts from the top of the sheet; never fights with scrolling inside it.
@@ -1724,7 +1749,7 @@ export function mount(root, storage, opts = {}) {
     const pane = paneFor(ui.tab);
     if (!pane) { render(); return; }
     const y = pane.scroll || 0;
-    const cur = [...main.childNodes];
+    const cur = paneNodes(main);
     if (from) panes[from] = { nodes: cur, sig: sigFor(from), scroll: window.scrollY };
     cur.forEach(n => main.removeChild(n));
     (pane.nodes || []).forEach(n => main.appendChild(n));
