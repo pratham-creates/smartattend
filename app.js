@@ -1631,13 +1631,15 @@ export function mount(root, storage, opts = {}) {
         && fabFor(ui.tab) === fabFor(lastTab)) {
       const main = root.querySelector('.sa-main');
       if (main) {
-        if (panes[lastTab] && lastTab) panes[lastTab] = { html: main.innerHTML, sig: sigFor(lastTab), scroll: keepScroll };
-        const html = panes[ui.tab].html;
+        const nodes = panes[ui.tab].nodes || [];
         const y = panes[ui.tab].scroll || 0;
+        if (panes[lastTab] && lastTab) panes[lastTab] = { nodes: [...main.childNodes], sig: sigFor(lastTab), scroll: keepScroll };
         lastSig = sigFor(ui.tab); lastTab = ui.tab;
         root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+        [...main.childNodes].forEach(n => main.removeChild(n));
+        nodes.forEach(n => main.appendChild(n));
         placePills();
-        main.innerHTML = html; window.scrollTo(0, y);
+        window.scrollTo(0, y);
         return;
       }
     }
@@ -1673,7 +1675,7 @@ export function mount(root, storage, opts = {}) {
       const f = dlg.querySelector('input:not([type=checkbox]),select'); if (f && matchMedia('(pointer:fine)').matches) f.focus(); }
     if (!ui.splash && !startOpen && !needsSetup()) {
       const main = root.querySelector('.sa-main');
-      if (main) panes[ui.tab] = { html: main.innerHTML, sig: sigFor(ui.tab), scroll: window.scrollY };
+      if (main) panes[ui.tab] = { nodes: [...main.childNodes], sig: sigFor(ui.tab), scroll: window.scrollY };
     }
   }
   // Pull a bottom sheet down to close it (phones only). Starts from the top of the sheet; never fights with scrolling inside it.
@@ -1708,88 +1710,29 @@ export function mount(root, storage, opts = {}) {
     });
   }
   const rerender = () => { if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { try { document.startViewTransition(() => render()); return; } catch (e) { /* fall through */ } } render(); };
-  // A tab switch cross-fades the content only, between two real layers, so the footer nav is never part
-  // of a snapshot: it keeps painting, live, and sits above the fading content.
-  // A tab switch fades through the page background: the view he is on goes to the background, the
-  // new one comes up from it. The two are never on the page together, and the bar is not in the
-  // fade at all - it answers the tap on the same frame and keeps its own paint throughout.
+  // A tab switch is not a page load. Each tab's view is kept as its own DOM, detached but alive, and
+  // a switch puts those same nodes back at the scroll that tab had: nothing is rebuilt, nothing is
+  // re-parsed, no image is decoded again, and there is no fade. The swap is one paint, so the bar
+  // answers the tap on the same frame and the screen never dims or slides.
   let swapToken = 0;
   const tabSwap = () => {
     const main = root.querySelector('.sa-main');
     if (!main || lastTab === ui.tab) { render(); return; }
-    const token = ++swapToken;
+    ++swapToken;
     root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    placePills();
-    const oldHtml = main.innerHTML, oldScroll = window.scrollY;
+    const from = lastTab;
     const pane = paneFor(ui.tab);
-    if (pane) {
-      // A low dissolve: the view he left is gone in a blink, and the new one rises over it on its
-      // own layer with an ease-out, so the change reads as one screen softening into the next.
-      const old = [...main.children];
-      const layer = document.createElement('div');
-      layer.className = 'sa-newview';
-      layer.innerHTML = pane.html;
-      layer.style.opacity = '0';
-      main.appendChild(layer);
-      void layer.offsetHeight;
-      // Both fades start on the same frame: the old one drops faster than the new one rises, so the
-      // change is led by the new view and the old is only a soft ghost for a frame or two.
-      // The new view leads: it starts rising first, and the old one only starts to drop a frame later,
-      // so there is never a frame with neither view on screen and the old is gone while the new is
-      // already well up.
-      requestAnimationFrame(() => {
-        if (token !== swapToken) return;
-        layer.style.transition = 'opacity 56ms cubic-bezier(.2,.9,.2,1)';
-        layer.style.opacity = '1';
-        old.forEach(el => { el.style.transition = 'opacity 26ms cubic-bezier(.4,0,.2,1)'; el.style.opacity = '0'; });
-      });
-      setTimeout(() => {
-        if (token !== swapToken) return;
-        if (panes[lastTab] && lastTab) panes[lastTab] = { html: oldHtml, sig: sigFor(lastTab), scroll: oldScroll };
-        lastSig = sigFor(ui.tab); lastTab = ui.tab;
-        // The real view is put in flow behind the layer, and the layer (a copy of the same view) is
-        // only faded off once that one has painted, so the commit can never show an empty frame.
-        old.forEach(el => el.remove());
-        const holder = document.createElement('div');
-        holder.innerHTML = pane.html;
-        [...holder.childNodes].forEach(n => main.insertBefore(n, layer));
-        window.scrollTo(0, pane.scroll || 0);
-        requestAnimationFrame(() => {
-          if (token !== swapToken) return;
-          layer.style.transition = 'opacity 40ms linear';
-          layer.style.opacity = '0';
-          // The layer steps behind the real view first, so the view under it is painted before the
-          // layer goes away and the removal can never leave a frame with nothing on it.
-          setTimeout(() => {
-            if (token !== swapToken) return;
-            layer.style.zIndex = '-1';
-            requestAnimationFrame(() => {
-              if (token !== swapToken) return;
-              layer.remove();
-              placePills();
-            });
-          }, 46);
-        });
-      }, 64);
-      return;
-    }
-    // A tab with no cached view has to be built first: the old one goes to the background, the new
-    // one comes up from it. Same short timing, no blank longer than a frame.
-    const old = [...main.children];
-    old.forEach(el => { el.style.transition = 'opacity 40ms cubic-bezier(.4,0,1,1)'; el.style.opacity = '0'; });
-    setTimeout(() => {
-      if (token !== swapToken) return;
-      render();
-      const m2 = root.querySelector('.sa-main');
-      if (!m2) return;
-      const kids = [...m2.children];
-      kids.forEach(el => { el.style.transition = 'none'; el.style.opacity = '0.34'; });
-      void m2.offsetHeight;
-      kids.forEach(el => { el.style.transition = 'opacity 80ms cubic-bezier(.16,1,.3,1)'; el.style.opacity = '1'; });
-      setTimeout(() => { kids.forEach(el => { el.style.transition = ''; el.style.opacity = ''; }); }, 92);
-    }, 42);
+    if (!pane) { render(); return; }
+    const y = pane.scroll || 0;
+    const cur = [...main.childNodes];
+    if (from) panes[from] = { nodes: cur, sig: sigFor(from), scroll: window.scrollY };
+    cur.forEach(n => main.removeChild(n));
+    (pane.nodes || []).forEach(n => main.appendChild(n));
+    lastSig = sigFor(ui.tab); lastTab = ui.tab;
+    window.scrollTo(0, y);
+    placePills();
+    placeCoach();
   };
-
   // The little storage note: its i toggles the note without opening the card it sits in, and a tap
   // anywhere else closes it.
   document.addEventListener('click', e => {
