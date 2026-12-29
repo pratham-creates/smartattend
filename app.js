@@ -815,17 +815,15 @@ export function mount(root, storage, opts = {}) {
     const cells = [];
     for (let i = 0; i < L.dow(cur + '-01'); i++) cells.push('<span class="sa-cal-pad" aria-hidden="true"></span>');
     for (let d = 1; d <= days; d++) {
-      const iso = cur + '-' + String(d).padStart(2, '0'); const seen = byDate[iso] || [];
+      const iso = cur + '-' + String(d).padStart(2, '0');
+      // A cancelled or holiday class was never held, so it is not counted here at all: a day is
+      // full present colour when every held class was attended, missed colour when one was
+      // missed, and nothing marked when no class was held. There is no in-between shade.
+      const seen = (byDate[iso] || []).filter(x => x === 'present' || x === 'absent');
       const att = seen.filter(x => x === 'present').length, con = seen.length;
-      const counted = seen.filter(x => x === 'present' || x === 'absent').length;
-      // The fill is the day's own ratio, attended over conducted: three of three is full, two of
-      // three is two thirds, one of three is one third, three of four is three quarters. A day with
-      // nothing attended keeps the missed colour, and a day with no classes stays as it was. The
-      // floor keeps a thin day readable instead of fading into the surface it sits on.
-      const pct = con ? Math.max(30, Math.round((att / con) * 100)) : 0;
-      const k = !counted ? 'none' : !att ? 'miss' : att === con ? 'present' : 'p';
+      const k = !con ? 'none' : att === con ? 'present' : 'miss';
       const say = !con ? 'no classes' : `${att} of ${con} attended`;
-      cells.push(`<button type="button" class="sa-cal-d ${k}${iso === today ? ' sa-cal-today' : ''}${iso === ui.streakDay ? ' sa-cal-sel' : ''}" data-act="streakDay" data-d="${iso}"${k === 'p' ? ` style="--k:${pct}%"` : ''} aria-expanded="${iso === ui.streakDay}" title="${dmy(iso)} \u00b7 ${say}" aria-label="${dmy(iso)}, ${say}">${d}</button>`);
+      cells.push(`<button type="button" class="sa-cal-d ${k}${iso === today ? ' sa-cal-today' : ''}${iso === ui.streakDay ? ' sa-cal-sel' : ''}" data-act="streakDay" data-d="${iso}" aria-expanded="${iso === ui.streakDay}" title="${dmy(iso)} \u00b7 ${say}" aria-label="${dmy(iso)}, ${say}">${d}</button>`);
     }
     return `<div class="sa-mchips" role="group" aria-label="Month">${chips.join('')}</div>
       <div class="sa-cal-wd" aria-hidden="true">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}</div>
