@@ -840,7 +840,7 @@ export function mount(root, storage, opts = {}) {
     const rows = recs.map(r => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(subjName(r.subjectId))}<div class="sa-row-sub">${r.start ? t12(r.start) : 'All day'}</div></div>${statusChip(r.status)}</div></div>`).join('');
     return `<div class="sa-daypanel" id="sa-streak-day">
       <div class="sa-daypanel-head"><b>${longDate(d)}</b><button type="button" class="sa-icon-btn" data-act="streakDay" data-d="" aria-label="Close this day">${ic('x', 18)}</button></div>
-      ${recs.length ? `<p class="small muted" style="margin:0 0 var(--s3)">${lec.length ? `${att} of ${recs.length} attended` : 'No lectures marked'}</p><div class="sa-rows">${rows}</div>` : '<p class="small muted" style="margin:0">Nothing is marked on this day.</p>'}
+      ${recs.length ? `<p class="small muted" style="margin:0 0 var(--s3)">${lec.length ? `${att} of ${lec.length} attended` : 'No lectures marked'}</p><div class="sa-rows">${rows}</div>` : '<p class="small muted" style="margin:0">Nothing is marked on this day.</p>'}
     </div>`;
   }
   // Month by month: one row per month, the bar is that month's attendance, the tick is the target.
