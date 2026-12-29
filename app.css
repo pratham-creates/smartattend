@@ -511,8 +511,6 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-about .sa-calc-pill svg { flex: none; }
 .sa-about .sa-calc-pill:active { transform: scale(.99); }
 @media (max-width: 344px) { .sa-about .sa-calc-pill { padding: 0 var(--s3); font-size: var(--fs-14); } }
-.sa-about .sa-calc-pills { display: grid; gap: var(--s2); margin: 0 0 var(--s3); }
-.sa-about .sa-calc-pill--soft { background: var(--surface); color: var(--ink); border-color: var(--line-strong); font-weight: 500; }
 
 .sa-draft select.sa-unset { border-color: var(--amber); background: var(--amber-soft); }
 .sa-draft input.sa-need { border-color: var(--amber); background: var(--amber-soft); }
@@ -946,7 +944,6 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 /* Streak calendar: a day's fill follows how much of that day was attended. Same hue as Present,
    three lighter steps, each one kept strong enough to see on the cream and on the night surface. */
 .sa-cal-d { border: 0; padding: 0; font: inherit; cursor: pointer; }
-.sa-cal-d.p { background: var(--present-soft); background: color-mix(in srgb, var(--present-fill) var(--k, 50%), var(--surface-2)); color: var(--ink); }
 .sa-cal-d.sa-cal-sel { outline: 2px solid var(--present-fill); outline-offset: 2px; }
 .sa-daypanel { margin-top: var(--s3); border-top: 1px solid var(--line); padding-top: var(--s3); }
 .sa-daypanel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s2); }
