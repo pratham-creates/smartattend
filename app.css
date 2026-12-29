@@ -511,6 +511,8 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-about .sa-calc-pill svg { flex: none; }
 .sa-about .sa-calc-pill:active { transform: scale(.99); }
 @media (max-width: 344px) { .sa-about .sa-calc-pill { padding: 0 var(--s3); font-size: var(--fs-14); } }
+.sa-about .sa-calc-pills { display: grid; gap: var(--s2); margin: 0 0 var(--s3); }
+.sa-about .sa-calc-pill--soft { background: var(--surface); color: var(--ink); border-color: var(--line-strong); font-weight: 500; }
 
 .sa-draft select.sa-unset { border-color: var(--amber); background: var(--amber-soft); }
 .sa-draft input.sa-need { border-color: var(--amber); background: var(--amber-soft); }

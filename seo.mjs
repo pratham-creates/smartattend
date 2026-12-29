@@ -132,6 +132,6 @@ writeFileSync(new URL('./index.html', import.meta.url), html);
 // The About block in index.html is maintained by hand (it has drifted from the template above), so it is left as is.
 // llms.txt is maintained by hand, not generated here.
 // robots.txt is not generated here: edit it by hand.
-const URLS = [[base, 'weekly', '1.0'], [base + 'calculator/', 'monthly', '0.8']];
+const URLS = [[base, 'weekly', '1.0'], [base + 'calculator/', 'monthly', '0.8'], [base + 'how-many-classes-can-i-miss/', 'monthly', '0.8']];
 writeFileSync(new URL('./sitemap.xml', import.meta.url), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${URLS.map(([loc, freq, pri]) => `    <url>\n          <loc>${loc}</loc>\n          <lastmod>${TODAY}</lastmod>\n          <changefreq>${freq}</changefreq>\n          <priority>${pri}</priority>\n    </url>`).join('\n')}\n</urlset>\n`);
 console.log('SEO files written for', base);
