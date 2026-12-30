@@ -1558,8 +1558,17 @@ export function mount(root, storage, opts = {}) {
     const h = document.documentElement; if (h) h.style.backgroundColor = night ? '#121417' : '';
     if (document.body) document.body.style.backgroundColor = night ? '#121417' : '';
   }
-  const PH_TAGS = [['nav button[data-act="tab"]', el => 'tab_' + el.dataset.v], ['button[data-act="mark"]', () => 'attendance_mark'], ['button[data-act="sheet"][data-t="subject"]:not([data-id])', () => 'subject_add'], ['button[data-act="sheet"][data-t="extra"]', () => 'lecture_add'], ['button[data-act="sampleLoad"]', () => 'sample_load'], ['button[data-act="sampleClear"]', () => 'sample_clear'], ['form[data-form="settings"] button[type="submit"]', () => 'settings_save']];
+  const PH_TAGS = [['nav button[data-act="tab"]', el => 'tab_' + el.dataset.v], ['button[data-act="sheet"][data-t="subject"]:not([data-id])', () => 'subject_add'], ['button[data-act="sheet"][data-t="extra"]', () => 'lecture_add'], ['button[data-act="sampleLoad"]', () => 'sample_load'], ['button[data-act="sampleClear"]', () => 'sample_clear'], ['form[data-form="settings"] button[type="submit"]', () => 'settings_save']];
   function tagAnalytics(host) { for (const [sel, name] of PH_TAGS) host.querySelectorAll(sel).forEach(el => { const n = name(el); if (n) el.setAttribute('data-ph-event', n); }); }
+  // attendance_mark is the event the app is measured on, so it is sent where the mark is actually
+  // written, carrying what was marked. The generic data-ph-event tag on the mark button is gone with
+  // it, so the event still fires exactly once per tap and nothing else about it changed.
+  function phCapture(name, props) { try { if (window.posthog && typeof window.posthog.capture === 'function') window.posthog.capture(name, props); } catch (e) {} }
+  function pctOf(subjectId) { const t = L.tally(L.subjectRecords(state, subjectId)); const p = L.pct(t.attended, t.conducted); return p === null ? null : Math.round(p * 10) / 10; }
+  function markEvent(l, status) {
+    const sub = state.subjects.find(x => x.id === l.subjectId) || {};
+    phCapture('attendance_mark', { subject: sub.name || sub.shortName || '', subject_id: l.subjectId, status: status, lecture_date: l.date, lecture_start: l.start || '', percent_after: pctOf(l.subjectId) });
+  }
   // The gate. His call, 25 Dec: the app opens on a sign-in page for anyone who is not signed in. The
   // first five opens can be skipped; from the sixth there is no skip. A phone that already holds a
   // session never sees it at all, so its opens are not counted: the counter only moves for a device
@@ -1683,6 +1692,9 @@ export function mount(root, storage, opts = {}) {
     return panes[tab];
   };
   function render() {
+    // The screen the student is on, for error reports: a crash is only useful with the screen it
+    // happened on, and the error handler lives in index.html where the app's state is out of reach.
+    try { window.__saScreen = ui.sheet ? 'sheet:' + (ui.sheet.t || '') : (ui.addMany ? 'add' : (ui.streak ? 'streak' : (ui.tab || 'app'))); } catch (e) {}
     const keepScroll = window.scrollY; const th = theme(); paintChrome(th);
     const outgoing = root.querySelector('.sa-main') ? root.querySelector('.sa-main').innerHTML : '';
     const tabSwitched = !!lastTab && lastTab !== ui.tab;
@@ -1779,6 +1791,9 @@ export function mount(root, storage, opts = {}) {
   // answers the tap on the same frame and the screen never dims or slides.
   let swapToken = 0;
   const tabSwap = () => {
+    // A cached pane is swapped in without a full render, so the screen name the error reporter reads
+    // is set here too, or a crash on Calendar would be reported as the tab the student came from.
+    try { window.__saScreen = ui.tab || 'app'; } catch (e) {}
     const main = root.querySelector('.sa-main');
     if (!main || lastTab === ui.tab) { render(); return; }
     ++swapToken;
@@ -1986,8 +2001,8 @@ export function mount(root, storage, opts = {}) {
         break;
       }
       case 'fab': setFab(!ui.fab); break;
-      case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; const before = [[l.key, state.records[l.key] ? { ...state.records[l.key] } : null]]; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; ui.undo = before; const nw = state.records[l.key]; toast(nw ? 'Marked ' + nw.status : 'Mark cleared', true); done(); break; }
-      case 'markAll': { const d = el.dataset.d, s = el.dataset.s; const ls = L.lecturesOn(state, d).filter(l => subjects().some(x => x.id === l.subjectId)); const before = ls.map(l => [l.key, state.records[l.key] ? { ...state.records[l.key] } : null]); ls.forEach(l => L.setStatus(state, l, s)); ui.more = null; ui.undo = ls.length ? before : null; toast(ls.length ? `${ls.length} lecture${ls.length > 1 ? 's' : ''} marked ${s}` : 'Nothing to mark', ls.length > 0); done(); break; }
+      case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; const before = [[l.key, state.records[l.key] ? { ...state.records[l.key] } : null]]; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; ui.undo = before; const nw = state.records[l.key]; markEvent(l, nw ? nw.status : 'cleared'); toast(nw ? 'Marked ' + nw.status : 'Mark cleared', true); done(); break; }
+      case 'markAll': { const d = el.dataset.d, s = el.dataset.s; const ls = L.lecturesOn(state, d).filter(l => subjects().some(x => x.id === l.subjectId)); const before = ls.map(l => [l.key, state.records[l.key] ? { ...state.records[l.key] } : null]); ls.forEach(l => L.setStatus(state, l, s)); ui.more = null; ui.undo = ls.length ? before : null; if (ls.length) phCapture('attendance_mark', { bulk: true, count: ls.length, status: s, lecture_date: d }); toast(ls.length ? `${ls.length} lecture${ls.length > 1 ? 's' : ''} marked ${s}` : 'Nothing to mark', ls.length > 0); done(); break; }
       case 'more': ui.more = ui.more === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'chgOpen': ui.more = null; ui.sheet = { t: 'change', k: el.dataset.k }; render(); break;
       case 'timeOpen': ui.more = null; ui.sheet = { t: 'time', k: el.dataset.k }; render(); break;
