@@ -71,7 +71,7 @@
     <p class="calc-line" id="skip"></p>
   </section>
 
-  <a class="sa-btn primary calc-cta" href="../">Open SmartAttend</a>
+  <a class="sa-btn primary calc-cta" id="cta" href="../">Open SmartAttend</a>
 
   <h2>How this is calculated</h2>
   <p class="calc-note">Attendance percentage is classes attended divided by classes conducted, times 100. Classes marked cancelled or holiday are not counted as conducted.</p>
@@ -96,7 +96,7 @@
 })();
 (function(){
   var cEl = document.getElementById('c'), aEl = document.getElementById('a'), tEl = document.getElementById('t');
-  var pctEl = document.getElementById('pct'), needEl = document.getElementById('need'), skipEl = document.getElementById('skip');
+  var pctEl = document.getElementById('pct'), needEl = document.getElementById('need'), skipEl = document.getElementById('skip'), ctaEl = document.getElementById('cta');
   function num(el){ var v = el.value.trim(); if (v === '') return null; var n = Number(v); return isFinite(n) && n >= 0 ? n : null; }
   function whole(n){ return Math.round(n).toLocaleString('en-IN'); }
   function pctText(p){ var r = Math.round(p * 10) / 10; return (r % 1 === 0 ? String(r) : r.toFixed(1)) + '%'; }
@@ -108,6 +108,7 @@
       pctEl.textContent = '\u2014';
       needEl.textContent = 'Enter how many classes were conducted so far.';
       skipEl.textContent = '';
+      if (ctaEl) { ctaEl.href = '../'; ctaEl.textContent = 'Open SmartAttend'; }
       return;
     }
     var att = a === null ? 0 : a;
@@ -115,7 +116,13 @@
       pctEl.textContent = '\u2014';
       needEl.textContent = 'Classes attended cannot be more than classes conducted.';
       skipEl.textContent = '';
+      if (ctaEl) { ctaEl.href = '../'; ctaEl.textContent = 'Open SmartAttend'; }
       return;
+    }
+    if (ctaEl) {
+      var qp = new URLSearchParams({ c: String(Math.round(c)), a: String(Math.round(att)), t: String(Math.round(t)) });
+      ctaEl.href = '../?' + qp.toString();
+      ctaEl.textContent = 'Track this live in SmartAttend \u2192';
     }
     var pct = att / c * 100, tt = t / 100;
     pctEl.textContent = pctText(pct);
@@ -139,6 +146,12 @@
       skipEl.textContent = 'You can skip up to ' + whole(k) + ' ' + plural(k, 'class', 'classes') + ' and stay at or above ' + t + '%.';
     }
   }
+  (function(){
+    var p = new URLSearchParams(location.search);
+    if (p.has('c')) cEl.value = p.get('c');
+    if (p.has('a')) aEl.value = p.get('a');
+    if (p.has('t')) tEl.value = p.get('t');
+  })();
   [cEl, aEl, tEl].forEach(function(el){ el.addEventListener('input', run); });
   run();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(function(){});

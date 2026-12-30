@@ -514,7 +514,7 @@ export function snapshot(state, subs, studio, kind) {
     // The Subject card's pill carries the attended and conducted counts, so the line under
     // the subject name would only repeat it.
     figure: kind !== 'naam' && show('daysChanted') && lifetime.a ? { value: fmt(lifetime.a), caption: `${lifetime.a === 1 ? 'class' : 'classes'} attended` } : null,
-    footer: [[{ text: 'Tracked with' }], [{ text: 'SmartAttend', bold: true }]],
+    footer: [[{ text: 'SmartAttend', bold: true }], [{ text: 'pratham-creates.github.io/smartattend' }]],
     badgeOptions: (() => { const all = badgeOptions({ lifetime, bestRun, target }); return all; })(),
     badges: (() => {
       const all = badgeOptions({ lifetime, bestRun, target });
