@@ -506,6 +506,9 @@ dialog.sa-sheet::backdrop { opacity: var(--dim, 1); }
 .sa-cfg-chip[aria-pressed="true"] { background: var(--ink); color: var(--canvas); border-color: var(--ink); font-weight: 500; }
 .sa-sheet.sa-share .sa-actrow { margin-top: 0; }
 /* Calculator: the one action in the About text, so it is a filled pill rather than a link. */
+/* The two calculator pills are block-level links, so without a container rule they stack with no
+   gap at all and their rounded corners run into each other. The gap lives here, not on the pill. */
+.sa-about .sa-calc-pills { display: grid; gap: var(--s2); margin: var(--s3) 0 0; }
 .sa-about .sa-calc-pill { display: flex; align-items: center; justify-content: center; gap: var(--s2); width: 100%; min-height: 48px; padding: 0 var(--s4); background: var(--accent); color: var(--on-accent); border: 1px solid transparent; border-radius: 14px; font-weight: 600; font-size: var(--fs-16); letter-spacing: -.01em; text-decoration: none; white-space: nowrap; transition: background var(--t-state) var(--ease), transform var(--t-press) var(--ease); }
 .sa-about .sa-calc-pill svg { flex: none; }
 .sa-about .sa-calc-pill:active { transform: scale(.99); }
