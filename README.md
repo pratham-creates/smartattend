@@ -18,11 +18,11 @@ Live app: https://pratham-creates.github.io/smartattend/
 - Share your semester as a card, with its own colour, type and background choices.
 - Light and dark theme, offline use, and install to the home screen.
 
-There is also a standalone attendance percentage calculator at [calculator/](calculator/) for a quick check without signing up for anything.
+There is also a standalone attendance percentage calculator at [calculator/](calculator/) and a 75% attendance guide at [how-many-classes-can-i-miss/](how-many-classes-can-i-miss/) for a quick check — clicking **Track this live in SmartAttend** carries your numbers straight into the main app.
 
 ## Your data
 
-Everything you enter stays in the browser on your own device. Signing in with Google is optional and is only used to sync between phones; nothing you type is uploaded anywhere except that sync.
+Everything you enter stays in the browser on your own device. Your first 5 opens work without an account; from the 6th open (and to sync across phones), a free Google sign-in is required. Nothing you type is uploaded anywhere except that sync.
 
 That also means the data belongs to that browser on that phone. Clearing site data, or uninstalling the browser, takes it with it. Use Backup in Settings to keep a copy, and Restore to put it on a new phone.
 

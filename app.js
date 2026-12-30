@@ -111,7 +111,20 @@ export function mount(root, storage, opts = {}) {
     ui.sheet = null; ui.pick = null; ui.subj = null; ui.confirm = null; ui.fab = false; ui.more = null; ui.marksSubj = 'all'; ui.calc.subj = 'all';
     ui.backupText = false; toast(on ? 'Showing sample data' : clear ? 'Sample data cleared' : 'Showing your real data'); render();
   };
-  const ui = { setup: null, setupText: '', setupMsg: '', cmpText: '', cmpMsg: '', cmpPending: null, cmpQr: false, cmpName: '', repCard: 'teacher', repState: 'stack', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings', 'report'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', addMany: false, ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, streak: false, streakDay: null, infoStore: false, splash: !opts.noSplash };
+  const ui = { setup: null, setupText: '', setupMsg: '', cmpText: '', cmpMsg: '', cmpPending: null, cmpQr: false, cmpName: '', repCard: 'teacher', repState: 'stack', tab: ['today', 'timetable', 'subjects', 'calendar', 'tools', 'settings', 'report'].includes(opts.tab) ? opts.tab : 'today', day: todayFn(), calMonth: todayFn().slice(0, 7), calSel: todayFn(), calView: 'grid', calFilter: 'all', addMany: false, ttDay: L.dow(todayFn()), tools: 'attendance', gpaMode: 1, subj: null, sheet: null, fab: false, more: null, confirm: null, calc: { subj: 'all', manual: false, a: 30, c: 40, p: 3, q: 1, remain: '' }, calcFromUrl: false, marksSubj: 'all', toast: '', backupText: false, sec: { grades: false, rule: false, backup: false, data: false }, skipOpen: false, streak: false, streakDay: null, infoStore: false, splash: !opts.noSplash };
+  if (opts.calc && Number.isFinite(opts.calc.c) && opts.calc.c > 0 && Number.isFinite(opts.calc.a) && opts.calc.a >= 0 && opts.calc.a <= opts.calc.c) {
+    ui.tab = 'tools';
+    ui.tools = 'attendance';
+    ui.calc.manual = true;
+    ui.calc.c = Math.round(opts.calc.c);
+    ui.calc.a = Math.round(opts.calc.a);
+    if (Number.isFinite(opts.calc.l) && opts.calc.l >= 0) ui.calc.remain = String(Math.round(opts.calc.l));
+    if (Number.isFinite(opts.calc.t) && opts.calc.t >= 40 && opts.calc.t <= 90) {
+      state.target = Math.max(40, Math.min(90, Math.round(opts.calc.t)));
+    }
+    ui.calcFromUrl = true;
+    ui.splash = false;
+  }
   const realPhotos = opts.photos || memPhotos();
   const photos = Object.fromEntries(['get','put','del'].map(key => [key,(...args)=>sampleMode ? Promise.resolve(null) : realPhotos[key](...args)]));
   const pcache = {}; const loadPhoto = d => { if (d in pcache || sampleMode) return; pcache[d] = null; const activeState = state; photos.get(d).then(u => { if (u && state === activeState) { pcache[d] = u; render(); } }).catch(() => {}); };
@@ -538,7 +551,7 @@ export function mount(root, storage, opts = {}) {
       <ul>${rows}</ul><p class="small muted tab-num">Overall ${n1(r.overall.now)}% \u2192 ${n1(r.overall.after)}% if you miss all ${r.total}. Based on what you have marked so far.</p></details>`;
   }
   /* ---------- first launch: whose subjects? ---------- */
-  const needsSetup = () => !!state.needsSetup && !sampleMode;
+  const needsSetup = () => !!state.needsSetup && !sampleMode && !ui.calcFromUrl;
   /* ---------- subject import: pasted text, CSV, XLSX ---------------------------------- */
   // His ask, 26 Dec: the sheet reader must not wait on a photo. Pasted text and a CSV or XLSX file
   // both land in the same three-column table (code, name, credits) and go through the same fix and
@@ -721,9 +734,13 @@ export function mount(root, storage, opts = {}) {
       </div>`;
   }
   function vSetup() {
-    if (ui.setup !== 'add') return `<div class="sa-view sa-welcome"><p class="micro">Quick question</p><h2>Are you in MSc IT, Semester 4?</h2><p class="muted">SDJ International College, Integrated MSc IT. If yes, your seven subjects are ready.</p>
-      <button type="button" class="sa-btn primary block" data-act="setupSem4" data-ph-event="setup_sem4">Yes, add my 7 subjects</button>
-      <button type="button" class="sa-btn block" data-act="setupOwn">No, I'll add my own</button>
+    if (ui.setup !== 'add') return `<div class="sa-view sa-welcome"><p class="micro">Get started</p><h2>Track every lecture, effortlessly.</h2><p class="muted">See how many classes you can skip, plan your GPA, and stay ahead. Free, offline, no ads.</p>
+      <button type="button" class="sa-btn primary block" data-act="setupOwn">Add my subjects</button>
+      <button type="button" class="sa-btn block" data-act="setupSample" data-ph-event="setup_sample">Explore with sample data</button>
+      <div class="sa-welcome-preset">
+        <span class="micro">College preset</span>
+        <button type="button" class="sa-btn sm block" data-act="setupSem4" data-ph-event="setup_sem4">SDJ MSc IT, Sem 4 &middot; load 7 subjects</button>
+      </div>
       <button type="button" class="sa-link" data-act="setupRestore">I have a backup from another phone</button></div>`;
     return addPage('setupBack');
   }
@@ -1155,7 +1172,7 @@ export function mount(root, storage, opts = {}) {
   }
   function tAttendance() {
     const c = ui.calc;
-    return `<div class="sa-card"><div class="sa-form"><div class="sa-two"><div class="sa-field"><label for="cs">Subject</label><select id="cs" class="sa-input" data-in="calc.subj">${subjectOptions(c.subj, 'All subjects')}</select></div>
+    return `<div class="sa-card">${ui.calcFromUrl ? `<p class="sa-note" style="margin-bottom:var(--s4)">Numbers loaded from the calculator. Add your subjects anytime to track attendance daily.</p>` : ''}<div class="sa-form"><div class="sa-two"><div class="sa-field"><label for="cs">Subject</label><select id="cs" class="sa-input" data-in="calc.subj">${subjectOptions(c.subj, 'All subjects')}</select></div>
       <div class="sa-field"><label>Numbers</label>${seg('calManual', [[0, 'My data'], [1, 'Type']], c.manual ? 1 : 0)}</div></div>
       ${c.manual ? `<div class="sa-two"><div class="sa-field"><label for="ma">Attended</label><input id="ma" class="sa-input" type="number" min="0" inputmode="numeric" data-in="calc.a" value="${esc(c.a)}"></div><div class="sa-field"><label for="mc">Conducted</label><input id="mc" class="sa-input" type="number" min="0" inputmode="numeric" data-in="calc.c" value="${esc(c.c)}"></div></div>` : ''}
       <div class="sa-field"><label for="tg">Target attendance</label><div class="sa-big-input"><span class="sa-big num tgv">${state.target}<small>%</small></span></div>
@@ -1602,7 +1619,7 @@ export function mount(root, storage, opts = {}) {
         <h1 class="sa-start-name">SmartAttend</h1>
         <p class="sa-start-line">${forced ? 'Sign in with Google to keep using SmartAttend. Your records stay on this phone, and a copy goes to your own account.' : 'Your attendance, your GPA, one place.'}</p>
         ${widget}
-        ${forced ? '' : '<button type="button" class="sa-start-skip" data-act="startSkip">Skip for now</button>'}
+        ${forced ? '' : '<button type="button" class="sa-start-skip" data-act="startSkip">Skip for now</button><button type="button" class="sa-start-sample" data-act="startSample" data-ph-event="start_sample">Try with sample data</button>'}
         ${forced ? `<p class="sa-start-note">A free Google sign-in is needed now to keep using the app.</p>${noWayIn ? '<button type="button" class="sa-start-skip" data-act="startSkip">Continue without signing in</button>' : ''}` : ''}
       </div>
       <svg class="sa-start-wave" viewBox="0 0 390 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26 Q 24 6 48 26 T 96 26 T 144 26 T 192 26 T 240 26 T 288 26 T 336 26 T 384 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -1688,7 +1705,8 @@ export function mount(root, storage, opts = {}) {
       }
     }
     const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="addMany">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
-    const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}" data-theme="${th}"><div class="sa-shell">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
+    const hasCoach = !!(tourStep() && ui.tab === 'today' && ui.day === todayFn() && !ui.sheet);
+    const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}${needsSetup() ? ' is-setup' : ''}" data-theme="${th}"><div class="sa-shell${hasCoach ? ' has-coach' : ''}">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
       <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
     const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', ui.addMany ? 'addmany' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
     let morphed = false;
@@ -1934,6 +1952,8 @@ export function mount(root, storage, opts = {}) {
       case 'tglWeekly': state.useWeekly = !state.useWeekly; done(); break;
       case 'sec': e.preventDefault(); ui.sec[v] = !ui.sec[v]; render(); break;
       case 'setupSem4': if (!state.needsSetup) break; L.addSem4(state); state.profile = 'mscit4'; finishSetup(); break;
+      case 'setupSample': ui.tab = 'today'; switchSample(true); window.scrollTo(0, 0); break;
+      case 'startSample': { startOpen = false; try { sessionStorage.removeItem('sa.firstopen'); } catch (e) {} ui.tab = 'today'; switchSample(true); window.scrollTo(0, 0); break; }
       case 'setupOwn': ui.setup = 'add'; render(); window.scrollTo(0, 0); break;
       case 'setupBack': ui.setup = null; ui.setupMsg = ''; render(); break;
       case 'addMany': ui.addMany = true; ui.setupText = ''; ui.setupMsg = ''; ui.setup = 'add'; render(); window.scrollTo(0, 0); break;
@@ -2029,7 +2049,7 @@ export function mount(root, storage, opts = {}) {
         render(); break; }
       case 'delAlias': { const id = el.dataset.id, v = el.dataset.v; L.removeAlias(state, id, v); save(); toast('Shortcut removed'); render(); break; }
       case 'subjPhotoAdd': { const list = (ui.sheet && ui.sheet.list) || []; let n = 0; for (const x of list) { const dup = subjects().some(s => (x.code && normCode(s.code) === normCode(x.code)) || normCode(s.name) === normCode(x.name)); if (dup) continue; const s2 = { id: L.uid(), name: x.name, shortName: '', code: x.code || '', faculty: '', credits: +x.credits || 0, ...marksOfRow(x), sem: state.sem }; state.subjects.push(s2); if (!gpaRowFor(s2.name)) state.gpa.courses.push(planRowFor(s2.name, s2)); n++; } ui.sheet = null; toast(n ? `Added ${n} subject${n === 1 ? '' : 's'}` : 'Those subjects are already here'); done(); break; }
-      case 'startSkip': { startOpen = false; try { sessionStorage.removeItem('sa.firstopen'); } catch (e) {} render(); break; }
+      case 'startSkip': { startOpen = false; try { sessionStorage.removeItem('sa.firstopen'); } catch (e) {} render(); setTimeout(showJourneyIntro, 600); break; }
       case 'syncSignOut': { ui.sheet = { t: 'confirm', title: 'Sign out?', msg: SYNC_COPY.signOutAsk, act: 'syncSignOutYes' }; ui.fab = false; render(); break; }
       case 'syncDelete': { ui.sheet = { t: 'confirm', title: 'Delete the copy in your account?', msg: 'Your records on this phone stay. The copy in your Google account is removed and cannot be brought back.', act: 'syncDelete' }; ui.fab = false; render(); break; }
       case 'syncNow': { const g0 = sync.get(); sync.syncNow({ resume: g0.reason === 'deleted' || g0.reason === 'deletedElsewhere' }).then(r => { toast(r.ok ? 'Synced' : r.reason === 'quota' ? 'Paused: free limit reached' : r.reason === 'size' ? 'Too big to sync' : 'Not synced'); render(); }); break; }
@@ -2302,7 +2322,7 @@ export function mount(root, storage, opts = {}) {
   function showJourneyIntro() {
     let seen = null;
     try { seen = localStorage.getItem(INTRO_KEY); } catch (e) { return; }
-    if (seen || state.tour || needsSetup()) return;
+    if (seen || state.tour || needsSetup() || startOpen || ui.splash || ui.sheet || sampleMode) return;
     if (document.querySelector('.sa-nudge') || document.querySelector('.sa-setup')) return;
     const f = journeyFigures();
     if (!f.classes) return;

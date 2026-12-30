@@ -82,7 +82,7 @@
     <p class="guide-line" id="line2"></p>
   </section>
 
-  <a class="sa-btn primary guide-cta" href="../">Open SmartAttend</a>
+  <a class="sa-btn primary guide-cta" id="cta" href="../">Open SmartAttend</a>
   <div class="guide-links">
     <a class="sa-link" href="../calculator/">Percentage calculator</a>
     <a class="sa-link" href="../#about">About SmartAttend</a>
@@ -157,7 +157,7 @@
 })();
 (function(){
   var hEl = document.getElementById('h'), aEl = document.getElementById('a'), lEl = document.getElementById('l'), tEl = document.getElementById('t');
-  var pctEl = document.getElementById('pct'), l1 = document.getElementById('line1'), l2 = document.getElementById('line2');
+  var pctEl = document.getElementById('pct'), l1 = document.getElementById('line1'), l2 = document.getElementById('line2'), ctaEl = document.getElementById('cta');
   var M = window.SAMiss;
   function plural(n, one, many){ return n === 1 ? one : many; }
   function num(n){ return Math.round(n).toLocaleString('en-IN'); }
@@ -168,12 +168,20 @@
     if (r.state === 'empty') {
       pctEl.textContent = '\u2014';
       l1.textContent = 'Enter how many classes your college has held so far.';
+      if (ctaEl) { ctaEl.href = '../'; ctaEl.textContent = 'Open SmartAttend'; }
       return;
     }
     if (r.state === 'invalid') {
       pctEl.textContent = '\u2014';
       l1.textContent = 'Classes attended cannot be more than classes held.';
+      if (ctaEl) { ctaEl.href = '../'; ctaEl.textContent = 'Open SmartAttend'; }
       return;
+    }
+    if (ctaEl) {
+      var qp = new URLSearchParams({ c: String(Math.round(r.held)), a: String(Math.round(r.attended)), t: String(Math.round(r.target)) });
+      if (r.left !== null) qp.set('l', String(Math.round(r.left)));
+      ctaEl.href = '../?' + qp.toString();
+      ctaEl.textContent = 'Track this live in SmartAttend \u2192';
     }
     pctEl.textContent = M.pctText(r.currentPct);
     var left = r.left;
