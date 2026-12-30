@@ -1562,7 +1562,8 @@ export function mount(root, storage, opts = {}) {
   function tagAnalytics(host) { for (const [sel, name] of PH_TAGS) host.querySelectorAll(sel).forEach(el => { const n = name(el); if (n) el.setAttribute('data-ph-event', n); }); }
   // attendance_mark is the event the app is measured on, so it is sent where the mark is actually
   // written, carrying what was marked. The generic data-ph-event tag on the mark button is gone with
-  // it, so the event still fires exactly once per tap and nothing else about it changed.
+  // it, so the event still fires exactly once per tap and nothing else about it changed. A tap that
+  // clears a mark sends nothing: his call, 31 Dec, no record was created by it.
   function phCapture(name, props) { try { if (window.posthog && typeof window.posthog.capture === 'function') window.posthog.capture(name, props); } catch (e) {} }
   function pctOf(subjectId) { const t = L.tally(L.subjectRecords(state, subjectId)); const p = L.pct(t.attended, t.conducted); return p === null ? null : Math.round(p * 10) / 10; }
   function markEvent(l, status) {
@@ -2001,7 +2002,7 @@ export function mount(root, storage, opts = {}) {
         break;
       }
       case 'fab': setFab(!ui.fab); break;
-      case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; const before = [[l.key, state.records[l.key] ? { ...state.records[l.key] } : null]]; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; ui.undo = before; const nw = state.records[l.key]; markEvent(l, nw ? nw.status : 'cleared'); toast(nw ? 'Marked ' + nw.status : 'Mark cleared', true); done(); break; }
+      case 'mark': { const l = find(el.dataset.k); if (!l) break; const s = el.dataset.s; const before = [[l.key, state.records[l.key] ? { ...state.records[l.key] } : null]]; L.setStatus(state, l, s === 'clear' ? null : (l.status === s && (s === 'present' || s === 'absent') ? null : s)); ui.more = null; ui.undo = before; const nw = state.records[l.key]; if (nw) markEvent(l, nw.status); toast(nw ? 'Marked ' + nw.status : 'Mark cleared', true); done(); break; }
       case 'markAll': { const d = el.dataset.d, s = el.dataset.s; const ls = L.lecturesOn(state, d).filter(l => subjects().some(x => x.id === l.subjectId)); const before = ls.map(l => [l.key, state.records[l.key] ? { ...state.records[l.key] } : null]); ls.forEach(l => L.setStatus(state, l, s)); ui.more = null; ui.undo = ls.length ? before : null; if (ls.length) phCapture('attendance_mark', { bulk: true, count: ls.length, status: s, lecture_date: d }); toast(ls.length ? `${ls.length} lecture${ls.length > 1 ? 's' : ''} marked ${s}` : 'Nothing to mark', ls.length > 0); done(); break; }
       case 'more': ui.more = ui.more === el.dataset.k ? null : el.dataset.k; render(); break;
       case 'chgOpen': ui.more = null; ui.sheet = { t: 'change', k: el.dataset.k }; render(); break;
