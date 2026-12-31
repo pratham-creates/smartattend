@@ -26,7 +26,7 @@ const ICON = {
   flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
   today: '<path d="M4 5h16v14H4zM4 9h16M8 3v4M16 3v4M8 14l2.5 2.5L16 12"/>', calendar: '<path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h2M12 14h2M16 14h.01M8 17h2"/>',
   book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
-  calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h.01M8 16h2M12 16h2M16 16h.01"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', cog: '<path d="M19.4 12c0-.4 0-.8-.1-1.2l2-1.5-2-3.4-2.3.9a7.4 7.4 0 0 0-2-1.2L14.6 3H9.4L9 5.6a7.4 7.4 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7.4 7.4 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7.4 7.4 0 0 0 2 1.2l.4 2.6h5.2l.4-2.6a7.4 7.4 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.06-.4.1-.8.1-1.2z"/><circle cx="12" cy="12" r="2.6"/>',
+  calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h.01M8 16h2M12 16h2M16 16h.01"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>', moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   note: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 12.5l2 2 4-4"/>', plus: '<path d="M12 5v14M5 12h14"/>', chevL: '<path d="M15 5l-7 7 7 7"/>', chevR: '<path d="M9 5l7 7-7 7"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
@@ -45,18 +45,13 @@ const mkMark = (sz, th) => mkImg(MARK_SRC[th] || MARK_SRC.paper, sz, 'sa-mark-on
 const MARK_HDR = mkImg(MARK_SRC.paper, 32, 'sa-mark-light') + mkImg(MARK_SRC.night, 32, 'sa-mark-dark');
 const MARK_SPLASH = th => '<img class="sa-mark-img sa-mark-on sa-mark-splash" src="' + (MARK_SRC[th] || MARK_SRC.paper) + '" alt="" decoding="sync">';
 const tick = '<span class="tick"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
-const mTick = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const mCross = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const cross = '<span class="cross"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span>';
 const n1 = L.fmtPct;
 const fmtInf = v => (v === Infinity ? 'Not reachable' : String(v));
 const t12 = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${L.pad(m)} ${h < 12 ? 'am' : 'pm'}`; };
 const dmy = d => !d ? '' : d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
-// Dates read as "Thu 31 Dec 2026"; a date he types into a field stays dd/mm/yyyy (dmy).
-const MONTHS3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dNice = d => !d ? '' : `${+d.slice(8)} ${MONTHS3[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
-const longDate = d => !d ? '' : `${DAYS[L.dow(d)]} ${dNice(d)}`;
-const shortDate = d => dNice(d);
+const longDate = d => `${DAYS[L.dow(d)]}, ${dmy(d)}`;
+const shortDate = d => dmy(d);
 
 // Shrink a picked or shared photo so it stays small enough to keep on the device.
 // His call, 26 Dec: 15 MB is the ceiling for a photo. Checked on the file itself, before anything is
@@ -380,17 +375,11 @@ export function mount(root, storage, opts = {}) {
 
   function lecRow(l) {
     const s = subj(l.subjectId); const open = ui.more === l.key;
-    const meta = [s && s.code ? esc(s.code) : '', l.room ? esc(l.room) : '', l.extra ? 'Extra' : '' ].filter(Boolean).join(' \u00b7 ');
-    return `<div class="sa-lec" data-key="${esc(l.key)}">
-      <div class="sa-lec-head">
-        <button type="button" class="sa-timechip" data-act="timeOpen" data-k="${esc(l.key)}" aria-label="Change the time of ${esc(s ? s.name : 'this lecture')}">${l.start.slice(0, 2).replace(/^0/, '')}:${l.start.slice(3, 5)}</button>
-        <div class="sa-lec-main"><b>${esc(s ? s.name : '')}</b><span>${meta || 'Scheduled'}</span></div>
-      </div>
-      <div class="sa-pa sa-pa-mark">
-        <button type="button" class="sa-btn sa-mark ${l.status === 'present' ? 'is-present' : 'is-quiet'}" data-act="mark" data-s="present" data-k="${esc(l.key)}" aria-pressed="${l.status === 'present'}">${l.status === 'present' ? mTick : ''}Present</button>
-        <button type="button" class="sa-btn sa-mark ${l.status === 'absent' ? 'is-absent' : 'is-quiet'}" data-act="mark" data-s="absent" data-k="${esc(l.key)}" aria-pressed="${l.status === 'absent'}">${l.status === 'absent' ? mCross : ''}Absent</button>
-      </div>
-      ${l.status === 'present' || l.status === 'absent' ? `<div class="sa-state-note is-marked"><button type="button" class="sa-link sa-link-sm" data-act="more" data-k="${esc(l.key)}" aria-expanded="${open}">${open ? 'Fewer options' : 'More options'}</button></div>` : `<div class="sa-state-note">${statusChip(l.status)}<button type="button" class="sa-link" data-act="more" data-k="${esc(l.key)}" aria-expanded="${open}">${open ? 'Fewer options' : 'Cancelled, holiday or clear'}</button></div>`}
+    return `<div class="sa-row" data-key="${esc(l.key)}">
+      <div class="sa-row-top"><div class="sa-row-title">${esc(s ? s.name : '')}<div class="sa-row-sub">${s && s.code ? esc(s.code) + ' \u00b7 ' : ''}${l.room ? esc(l.room) + ' \u00b7 ' : ''}${l.extra ? 'Extra lecture' : (state.days[l.date] && state.days[l.date].slots && String(l.slotId).startsWith('d') ? 'Day plan' : 'Scheduled')}</div></div>${timeBlock(l)}</div>
+      <div class="sa-pa"><button type="button" class="sa-btn ${l.status === 'present' ? 'on-present' : ''}" data-act="mark" data-s="present" data-k="${esc(l.key)}" aria-pressed="${l.status === 'present'}">${tick}Present</button>
+        <button type="button" class="sa-btn ${l.status === 'absent' ? 'on-absent' : ''}" data-act="mark" data-s="absent" data-k="${esc(l.key)}" aria-pressed="${l.status === 'absent'}">${cross}Absent</button></div>
+      <div class="sa-state-note">${statusChip(l.status)}<button type="button" class="sa-link" data-act="more" data-k="${esc(l.key)}" aria-expanded="${open}">${open ? 'Fewer options' : 'Cancelled, holiday or clear'}</button></div>
       ${open ? `<div class="sa-more"><button type="button" class="sa-btn sm" data-act="mark" data-s="cancelled" data-k="${esc(l.key)}">Cancelled</button><button type="button" class="sa-btn sm" data-act="mark" data-s="holiday" data-k="${esc(l.key)}">Holiday</button><button type="button" class="sa-btn sm" data-act="chgOpen" data-k="${esc(l.key)}">Change class</button><button type="button" class="sa-btn sm" data-act="timeOpen" data-k="${esc(l.key)}">Change time</button><button type="button" class="sa-btn sm ghost" data-act="mark" data-s="clear" data-k="${esc(l.key)}">Clear mark</button></div>` : ''}
     </div>`;
   }
@@ -818,7 +807,7 @@ export function mount(root, storage, opts = {}) {
   };
   const clsN = n => `${n} ${n === 1 ? 'class' : 'classes'}`;
   // A run's dates read as 03/10 to 20/10 inside one year, and in full when it crosses one.
-  const spanDates = (a, b) => (a.slice(0, 4) === b.slice(0, 4) ? shortDate(a).slice(0, -5) + ' to ' + shortDate(b) : shortDate(a) + ' to ' + shortDate(b));
+  const spanDates = (a, b) => (a.slice(0, 4) === b.slice(0, 4) ? dmy(a).slice(0, 5) + ' to ' + dmy(b).slice(0, 5) : dmy(a) + ' to ' + dmy(b));
   const streakTodayLine = () => {
     const recs = Object.values(state.records).filter(r => r.date === todayFn() && (r.status === 'present' || r.status === 'absent'));
     if (recs.some(r => r.status === 'absent')) return 'today is out';
@@ -943,11 +932,11 @@ export function mount(root, storage, opts = {}) {
     const rows = inRun.length ? inRun.map(({ s, n }) => { const t = statsOf(s); const p = L.pct(t.attended, t.conducted); return `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(pickName(s))}<div class="sa-row-sub">${n} of them in this run</div></div><div class="sa-time num">${n1(p)}<span class="sa-pc">%</span></div></div>${wave(p, 'sm', true)}</div>`; }).join('') : `<div class="sa-row"><p class="muted">No classes in the run yet.</p></div>`;
     const head = `<button type="button" class="sa-link sa-back" data-act="streakClose">${ic('chevL', 18)} Today</button>
       <div class="sa-h"><h2 style="font-size:28px">Streak</h2></div>
-      <p class="small muted" style="margin:0 0 var(--s4)">${st.current.n ? `${clsN(st.current.n)} in a row, since ${shortDate(st.current.start)}.` : 'No run going right now.'}</p>`;
+      <p class="small muted" style="margin:0 0 var(--s4)">${st.current.n ? `${clsN(st.current.n)} in a row, since ${dmy(st.current.start)}.` : 'No run going right now.'}</p>`;
     // The runs come first, on their own card: what is going now, the best ever, and how the last one ended.
     const runsCard = `<section class="sa-card sa-streak-card">
-      <div class="sa-streak-two"><div><span class="micro">Current streak</span><b>${st.current.n ? clsN(st.current.n) : '\u2014'}</b><span class="small muted">${st.current.n ? 'since ' + shortDate(st.current.start) : 'nothing going'}</span></div><div><span class="micro">Best streak</span><b>${st.best.n ? clsN(st.best.n) : '\u2014'}</b><span class="small muted">${st.best.n ? spanDates(st.best.start, st.best.end) : 'none yet'}</span></div></div>
-      ${st.lastMiss ? `<p class="small muted sa-streak-note">Last run ended ${shortDate(st.lastMiss.date)}${missNames.length ? ' \u00b7 ' + esc(missNames.join(' and ')) + ' missed' : ''}.</p>` : ''}
+      <div class="sa-streak-two"><div><span class="micro">Current streak</span><b>${st.current.n ? clsN(st.current.n) : '\u2014'}</b><span class="small muted">${st.current.n ? 'since ' + dmy(st.current.start) : 'nothing going'}</span></div><div><span class="micro">Best streak</span><b>${st.best.n ? clsN(st.best.n) : '\u2014'}</b><span class="small muted">${st.best.n ? spanDates(st.best.start, st.best.end) : 'none yet'}</span></div></div>
+      ${st.lastMiss ? `<p class="small muted sa-streak-note">Last run ended ${dmy(st.lastMiss.date)}${missNames.length ? ' \u00b7 ' + esc(missNames.join(' and ')) + ' missed' : ''}.</p>` : ''}
     </section>`;
     const trend = streakTrend(today); const months = monthRows(today);
     const runCard = `<section class="sa-card sa-streak-card">
@@ -968,18 +957,15 @@ export function mount(root, storage, opts = {}) {
     let upNext = '';
     if (!lecs.length) { for (let i = 1; i < 8; i++) { const d = L.addDays(day, i); const x = L.lecturesOn(state, d).filter(l => subs.some(s => s.id === l.subjectId)); if (x.length) { upNext = `<div class="sa-section"><div class="sa-h"><h2>Up next</h2><span class="small muted">${shortDate(d)}</span></div><div class="sa-rows">${x.map(l => `<div class="sa-row"><div class="sa-row-top"><div class="sa-row-title">${esc(subjName(l.subjectId))}<div class="sa-row-sub">${l.room ? esc(l.room) : 'Scheduled'}</div></div>${timeBlock(l)}</div></div>`).join('')}</div></div>`; break; } } }
     const verdict = (() => { if (t.conducted === 0) return '<span>No data yet</span>'; if (p >= state.target - 1e-9) return `<span>Safe to skip</span><b>${L.safeToSkip(t.attended, t.conducted, T())}</b>`; return `<span>Attend next</span><b>${fmtInf(L.mustAttend(t.attended, t.conducted, T()))}</b>`; })();
-    const verdictLine = t.conducted === 0 ? 'No data yet'
-      : p >= state.target - 1e-9 ? `Safe to skip <b>${L.safeToSkip(t.attended, t.conducted, T())}</b>`
-      : `Attend next <b>${fmtInf(L.mustAttend(t.attended, t.conducted, T()))}</b>`;
-    const left = `<section class="sa-card sa-hero" aria-label="Overall attendance">
-      <div class="sa-hero-row"><div class="sa-hero-num num">${n1(p)}<small>%</small></div><div class="sa-hero-side"><div>Target <b>${state.target}%</b></div><div>${verdictLine}</div></div></div>
-      <div class="sa-bar" role="img" aria-label="${n1(p)}% against a target of ${state.target}%"><i style="width:${Math.max(0, Math.min(100, p || 0))}%"></i><span class="sa-bar-t" style="left:${Math.max(2, Math.min(98, state.target))}%"></span></div>
-      <div class="sa-facts"><div class="sa-fact"><span>Held</span><b>${t.conducted}</b></div><div class="sa-fact"><span>Present</span><b>${t.attended}</b></div><div class="sa-fact"><span>Missed</span><b>${t.missed}</b></div><div class="sa-fact"><span>Skippable</span><b>${p !== null && p >= state.target ? L.safeToSkip(t.attended, t.conducted, T()) : 0}</b></div></div></section>`;;
-    const right = `<section class="sa-section"><div class="sa-h"><h2>Lectures</h2><div class="sa-h-links">${isToday ? '' : `<button type="button" class="sa-textlink" data-act="dayStep" data-v="0">Today</button>`}<button type="button" class="sa-textlink" data-act="markAll" data-s="present" data-d="${day}">Mark all present</button><button type="button" class="sa-textlink sa-textlink-2" data-act="markAll" data-s="absent" data-d="${day}">All absent</button></div></div>
+    const left = `<section class="sa-card sa-hero ${p !== null && p >= state.target ? 'sa-gradborder' : ''}" aria-label="Overall attendance">
+      <div class="sa-hero-top"><div><div class="micro">Overall attendance</div><div class="sa-big num">${n1(p)}<small>%</small></div></div><div class="sa-verdict"><span class="micro">Target ${state.target}%</span>${verdict}</div></div>
+      ${wave(p, '', true)}
+      <div class="sa-facts"><div class="sa-fact"><span class="micro">Conducted</span><b>${t.conducted}</b></div><div class="sa-fact"><span class="micro">Attended</span><b>${t.attended}</b></div><div class="sa-fact"><span class="micro">Missed</span><b>${t.missed}</b></div></div></section>`;
+    const right = `<section class="sa-section"><div class="sa-h"><h2>${isToday ? 'Today' : longDate(day)}</h2><div class="sa-top-actions"><button class="sa-icon-btn" data-act="dayStep" data-v="-1" aria-label="Previous day">${ic('chevL', 20)}</button>${isToday ? '' : '<button class="sa-link" data-act="dayStep" data-v="0">Today</button>'}<button class="sa-icon-btn" data-act="dayStep" data-v="1" aria-label="Next day">${ic('chevR', 20)}</button></div></div>
       ${(() => { const dp = state.days[day]; const planSet = !!(dp && (dp.slots || dp.photo)); return planSet ? '' : `<div class="sa-wrapchips" style="margin-bottom:var(--s4)"><button type="button" class="sa-btn sm primary" data-act="sheet" data-t="day" data-d="${day}">${ic('edit', 18)}Plan this day</button><label class="sa-btn sm">${ic('image', 18)}Timetable photo<input class="sa-file" type="file" accept="image/*" data-in="dayPhotoStart" data-d="${day}"></label></div>`; })()}
-      <div class="sa-rows">${lecs.length ? lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
+      <div class="sa-rows">${lecs.length ? `<div class="sa-pa" style="padding:var(--s3) 0"><button type="button" class="sa-btn${lecs.every(l => l.status === 'present') ? ' on-present' : ''}" data-act="markAll" data-s="present" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'present')}">${tick}All present</button><button type="button" class="sa-btn${lecs.every(l => l.status === 'absent') ? ' on-absent' : ''}" data-act="markAll" data-s="absent" data-d="${day}" aria-pressed="${lecs.every(l => l.status === 'absent')}">${cross}All absent</button></div>` + lecs.map(lecRow).join('') : `<div class="sa-row"><p class="muted">Nothing scheduled ${isToday ? 'today' : 'on ' + longDate(day)}.</p></div>`}</div></section>${upNext}`;
     const banner = (!opts.hosted && !standalone() && !state.installHide && (deferred || isIOS || opts.showInstall)) ? `<div class="sa-banner"><div><b>Install SmartAttend</b><span class="small muted">Works offline from your home screen.</span></div><div class="sa-wrapchips"><button type="button" class="sa-btn sm primary" data-act="install">Install</button><button type="button" class="sa-icon-btn" data-act="installHide" aria-label="Dismiss">${ic('x', 18)}</button></div></div>` : '';
-    return `<div class="sa-view">${banner}${tourStep() ? '' : setupWanted() ? setupHtml() : (nudgeWanted() ? nudgeHtml(lecs.length > 0) : '')}${weekSummaryHtml()}<div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}${isToday ? skipCard() : ''}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
+    return `<div class="sa-view">${banner}${tourStep() ? '' : setupWanted() ? setupHtml() : (nudgeWanted() ? nudgeHtml(lecs.length > 0) : '')}${weekSummaryHtml()}<div class="micro" style="margin-bottom:var(--s2)">Till ${longDate(todayFn())}</div>${(() => { const st = streakData(); return st.best.n || st.current.n ? streakRow(st) : ''; })()}<div class="sa-two-col sa-today-cols"><div class="sa-tl">${left}${isToday ? skipCard() : ''}</div><div class="sa-tr">${right}</div></div><div class="sa-today-journey">${journeyEntry('sa-journey-entry-caption-today')}</div></div>`;
   }
 
   function monthCells(ym) {
@@ -1000,7 +986,7 @@ export function mount(root, storage, opts = {}) {
       body = `<div class="sa-two-col"><div><div class="sa-cal-head"><button class="sa-icon-btn" data-act="month" data-v="-1" aria-label="Previous month">${ic('chevL', 20)}</button><h2>${MONTHS[m - 1]} ${y}</h2><button class="sa-icon-btn" data-act="month" data-v="1" aria-label="Next month">${ic('chevR', 20)}</button></div>
         <div class="sa-grid7">${DAYS.map(d => `<div class="sa-dow">${d.slice(0, 1)}</div>`).join('')}${monthCells(ui.calMonth).map(d => `<button class="sa-day ${d.slice(0, 7) !== ui.calMonth ? 'out' : ''} ${d === today ? 'today' : ''} ${d === sel ? 'sel' : ''}" data-act="calSel" data-d="${d}" aria-label="${longDate(d)}" aria-pressed="${d === sel}"><span class="tab-num">${+d.slice(8)}</span><span class="sa-dots">${dayDots(d)}</span></button>`).join('')}</div>
         <div class="sa-legend"><span><i class="sa-dot"></i>Present</span><span><i class="sa-dot a"></i>Absent</span><span><i class="sa-dot g"></i>Cancelled or holiday</span><span><i class="sa-dot n"></i>Not marked</span></div></div>
-        <div class="sa-section"><div class="sa-h"><h2>${DAYS[L.dow(sel)]} ${shortDate(sel)}</h2><button class="sa-link" data-act="sheet" data-t="extra" data-d="${sel}">Add lecture</button></div><div class="sa-rows">${lecs.length ? lecs.map(lecRow).join('') : '<div class="sa-row"><p class="muted">No lectures on this day.</p></div>'}</div></div></div>`;
+        <div class="sa-section"><div class="sa-h"><h2>${DAYS[L.dow(sel)]}, ${dmy(sel)}</h2><button class="sa-link" data-act="sheet" data-t="extra" data-d="${sel}">Add lecture</button></div><div class="sa-rows">${lecs.length ? lecs.map(lecRow).join('') : '<div class="sa-row"><p class="muted">No lectures on this day.</p></div>'}</div></div></div>`;
     } else {
       const recs = Object.entries(state.records).filter(([, r]) => subs.some(s => s.id === r.subjectId) && (ui.calFilter === 'all' || r.subjectId === ui.calFilter)).sort((a, b) => (b[1].date + (b[1].start || '')).localeCompare(a[1].date + (a[1].start || '')));
       const byMonth = {}; recs.forEach(([k, r]) => { (byMonth[r.date.slice(0, 7)] ||= []).push([k, r]); });
@@ -1355,7 +1341,7 @@ export function mount(root, storage, opts = {}) {
     if (!peer) return wrap(`${hero(null)}${invite}`);
 
     if (peer.dir === 'out') return wrap(`${hero(null)}
-      <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px"><div class="sa-row-top"><div class="sa-row-title">Waiting for ${esc(peer.name)}<div class="sa-row-sub">Sent ${shortDate(new Date(peer.at).toISOString().slice(0, 10))}</div></div><span class="sa-chip dash">Waiting</span></div>
+      <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px"><div class="sa-row-top"><div class="sa-row-title">Waiting for ${esc(peer.name)}<div class="sa-row-sub">Sent ${dmy(new Date(peer.at).toISOString().slice(0, 10))}</div></div><span class="sa-chip dash">Waiting</span></div>
       <p class="small muted" style="margin:8px 0 0">Their line appears when they send theirs back.</p>
       <div class="sa-wrapchips" style="margin-top:12px">${canShare() ? `<button class="sa-btn" data-act="cmpShare">${ic('share', 18)}Share again</button>` : ''}<button class="sa-btn" data-act="cmpQr">${ic('qr', 18)}Show QR</button></div></section>
       ${invite}`);
@@ -1389,7 +1375,7 @@ export function mount(root, storage, opts = {}) {
         ${wave(p, 'sm', true)}</div>`);
     }
     return wrap(`${hero(peer.o)}
-      <p class="small muted" style="margin:8px 0 0">${esc(peer.name)} \u00b7 shared ${peer.d ? shortDate(peer.d) : 'unknown date'} \u00b7 snapshot, not live${missing ? ` \u00b7 ${missing} subject${missing === 1 ? '' : 's'} not in your list` : ''}</p>
+      <p class="small muted" style="margin:8px 0 0">${esc(peer.name)} \u00b7 shared ${peer.d ? dmy(peer.d) : 'unknown date'} \u00b7 snapshot, not live${missing ? ` \u00b7 ${missing} subject${missing === 1 ? '' : 's'} not in your list` : ''}</p>
       <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px">${head}${rows.join('')}</section>
       <div class="sa-wrapchips" style="margin-top:12px">${canShare() ? `<button class="sa-btn primary" data-act="cmpShare">Send mine back</button>` : ''}<button class="sa-btn" data-act="cmpCopy">Copy my link</button></div>
       <p class="small muted" style="margin-top:8px">A comparison is a snapshot. When either of you marks more lectures, send the link again.</p>
@@ -1437,7 +1423,6 @@ export function mount(root, storage, opts = {}) {
     const storeNote = () => `<span class="sa-hintinfo"><span class="sa-infoo-i" data-act="infoStore" role="button" tabindex="0" aria-label="About storage protection" aria-expanded="${!!ui.infoStore}">i</span>${ui.infoStore ? `<p class="sa-infoo-pop" role="note">Storage: not protected. This browser can clear your records to free space. Download a backup and keep it somewhere safe.</p>` : ''}</span>`;
     return `<div class="sa-view"><div class="sa-h"><h2 style="font-size:28px">Settings</h2></div>
       ${installCard()}<div style="height:24px"></div>
-      <div class="sa-card sa-form"><div><b>Appearance</b><p class="small muted">Warm paper for daylight, night for dark rooms.</p></div>${seg('themeSet', [['paper','Light'],['night','Dark']], theme() === 'night' ? 'night' : 'paper', 'pressed', 'full')}</div><div style="height:16px"></div>
       ${sampleMode || !subjects().length ? '' : `<div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>How to use SmartAttend</b><span class="small muted">A short guide on your own screen.</span></div><button type="button" class="sa-btn sm" data-act="tourReplay">Show guide</button></div><div style="height:16px"></div>`}
       <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Use weekly timetable</b><span class="small muted">${state.useWeekly ? 'On. Every day fills from your weekly timetable. A day you plan yourself still wins.' : 'Off. Days stay empty until you plan them.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${!!state.useWeekly}" aria-label="Use weekly timetable" data-act="tglWeekly"><i></i></button></div><div style="height:16px"></div>
       <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Attendance reminders</b><span class="small muted">${notifOn() ? 'On. If a subject is below ' + state.target + '%, you hear about it on day 1, day 3 and day 7 of being low, then it goes quiet until the number moves again. Android decides when the daily check runs, so it can land late or skip a day.' : 'Off. Turn on and SmartAttend tells you when a subject drops below ' + state.target + '%, on day 1, day 3 and day 7 of it being low, with the number of lectures that fix it.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${notifOn()}" aria-label="Attendance reminders" data-act="tglNotify"><i></i></button></div><div style="height:16px"></div>
@@ -1508,7 +1493,7 @@ export function mount(root, storage, opts = {}) {
         <div class="sa-confirm-btns"><button type="button" class="sa-btn" data-act="chgBack" data-k="${esc(sh.k)}">Cancel</button><button type="button" class="sa-btn primary" data-act="chgDo" data-k="${esc(sh.k)}" data-id="${esc(sh.id)}">Move it</button></div></dialog>`;
       return `<dialog class="sa-sheet" aria-label="Change class"><div class="grab"></div><h2>Change class</h2>
         <p class="small muted" style="margin:0 0 var(--s2)">Only the subject changes. The date and the time stay as they are.</p>
-        <p class="muted tab-num" style="margin:0 0 var(--s3)">${esc(shortDate(l.date))} \u00b7 ${esc(when)}</p>
+        <p class="muted tab-num" style="margin:0 0 var(--s3)">${esc(dmy(l.date))} \u00b7 ${esc(when)}</p>
         ${field('Subject', `<select id="chg-sub" class="sa-input">${subjectOptions(l.subjectId, '', true)}</select>`)}
         <div class="sa-pa"><button type="button" class="sa-btn ghost" data-act="closeSheet">Cancel</button><button type="button" class="sa-btn primary" data-act="chgGo" data-k="${esc(sh.k)}">Change class</button></div></dialog>`;
     }
@@ -1517,7 +1502,7 @@ export function mount(root, storage, opts = {}) {
       if (!l) return '';
       return `<dialog class="sa-sheet" aria-label="Change time"><div class="grab"></div><h2>Change time</h2>
         <p class="small muted" style="margin:0 0 var(--s2)">Change the subject, the time, or both. The date stays as it is.</p>
-        <p class="muted tab-num" style="margin:0 0 var(--s3)">${esc(shortDate(l.date))}</p>
+        <p class="muted tab-num" style="margin:0 0 var(--s3)">${esc(dmy(l.date))}</p>
         <form class="sa-form" data-form="chgtime" data-id="${esc(sh.k)}">
           ${field('Subject', `<select id="chg-time-sub" class="sa-input" name="subjectId">${subjectOptions(l.subjectId, '', true)}</select>`)}
           <div class="sa-two">${field('Starts', input('start', l.start, 'type="time" required'))}${field('Ends', input('end', l.end || L.endFrom(l.start), 'type="time" required'))}</div>
@@ -1570,20 +1555,6 @@ export function mount(root, storage, opts = {}) {
 
   /* ---------- shell ---------- */
   const TABS = [['today', 'Today', 'today'], ['timetable', 'Timetable', 'clock'], ['subjects', 'Subjects', 'book'], ['calendar', 'Calendar', 'calendar'], ['tools', 'Plan', 'calc']];
-  // The week, right above the tabs: tap a day to read it. Today is filled, the open day is outlined.
-  function weekStrip() {
-    const t = todayFn(); const first = L.addDays(t, -L.dow(t)); const open = ui.day || t;
-    const subs = subjects();
-    return `<div class="sa-week" role="group" aria-label="This week">${DAYS.map((d, i) => {
-      const date = L.addDays(first, i);
-      const recs = L.lecturesOn(state, date).filter(l => subs.some(x => x.id === l.subjectId));
-      const held = recs.filter(l => l.status === 'present' || l.status === 'absent').length;
-      const pres = recs.filter(l => l.status === 'present').length;
-      const pct = held ? (pres / held) * 100 : null;
-      const under = pct !== null && pct < state.target - 1e-9;
-      return `<button type="button" class="sa-wk${date === t ? ' is-today' : ''}${under ? ' is-under' : ''}" data-act="dayPick" data-v="${date}"${date === open ? ' aria-current="date"' : ''} aria-label="${DAYS[L.dow(date)]} ${dmy(date)}${held ? `, ${pres} of ${held} present` : ', nothing held'}"><span>${d}</span><b>${held ? `${pres}/${held}` : '\u2013'}</b></button>`;
-    }).join('')}</div>`;
-  }
   function theme() { return state.theme === 'auto' ? (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'paper') : state.theme; }
   function view() { if (ui.addMany) return addPage('addManyClose', 'Back'); if (ui.tab === 'today' && ui.streak) return vStreak(); return { today: vToday, calendar: vCalendar, subjects: vSubjects, timetable: vTimetable, tools: vTools, settings: vSettings, report: vReport }[ui.tab](); }
   // Android paints the status bar and the navigation bar from theme-color, so both are kept on
@@ -1700,13 +1671,12 @@ export function mount(root, storage, opts = {}) {
       setTimeout(done, 420);
     });
   };
-  const PANE_CACHE = false;
   // Every other tab is built ahead of the first tap, into detached nodes, so the first visit to a tab
   // is the same one-paint swap as every visit after it. Nothing is built at the moment he taps, and the
   // header with the sun/moon button is never part of it.
   let warmTimer = 0;
   const warmPanes = () => {
-    if (!PANE_CACHE || !lastSig || ui.splash || startOpen || needsSetup() || ui.sheet || ui.addMany || ui.streak || ui.fab) return;
+    if (!lastSig || ui.splash || startOpen || needsSetup() || ui.sheet || ui.addMany || ui.streak || ui.fab) return;
     const keep = ui.tab;
     try {
       for (const tab of ['today', 'timetable', 'subjects', 'calendar', 'tools']) {
@@ -1724,7 +1694,6 @@ export function mount(root, storage, opts = {}) {
   const fabFor = (tab) => (ui.streak || tab === 'settings' || tab === 'report' || (tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep()) ? 0 : 1;
   // The view a tab already has, ready to be moved in without building it at the moment of the swap.
   const paneFor = (tab) => {
-    if (!PANE_CACHE) return null;
     if (!lastSig || ui.splash || startOpen || needsSetup() || ui.sheet || ui.addMany || ui.streak) return null;
     if (tab === lastTab || !panes[tab] || panes[tab].sig !== sigFor(tab)) return null;
     if (fabFor(tab) !== fabFor(lastTab)) return null;
@@ -1738,7 +1707,7 @@ export function mount(root, storage, opts = {}) {
     const outgoing = root.querySelector('.sa-main') ? root.querySelector('.sa-main').innerHTML : '';
     const tabSwitched = !!lastTab && lastTab !== ui.tab;
     // A pure tab switch: swap in the view this tab already had instead of rebuilding the screen.
-    if (PANE_CACHE && lastSig && !ui.splash && !startOpen && !needsSetup() && !ui.sheet && !ui.addMany && !ui.streak
+    if (lastSig && !ui.splash && !startOpen && !needsSetup() && !ui.sheet && !ui.addMany && !ui.streak
         && ui.tab !== lastTab && panes[ui.tab] && panes[ui.tab].sig === sigFor(ui.tab)
         && fabFor(ui.tab) === fabFor(lastTab)) {
       const main = root.querySelector('.sa-main');
@@ -1757,8 +1726,8 @@ export function mount(root, storage, opts = {}) {
     }
     const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="addMany">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const hasCoach = !!(tourStep() && ui.tab === 'today' && ui.day === todayFn() && !ui.sheet);
-    const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}${needsSetup() ? ' is-setup' : ''}" data-theme="${th}"><div class="sa-shell${hasCoach ? ' has-coach' : ''}">${needsSetup() ? '' : (ui.tab === 'today' ? weekStrip() : '') + `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
-      <main class="sa-main"><header class="sa-top${ui.tab === 'today' ? '' : ' sa-top-bare'}"><div class="sa-top-title">${ui.tab === 'today' ? `<h1>Today</h1><p class="sa-top-date">${DAYS[L.dow(todayFn())]} ${+todayFn().slice(8)} ${MONTHS_S[+todayFn().slice(5, 7) - 1]} ${todayFn().slice(0, 4)}</p>` : ''}</div><div class="sa-top-actions">${needsSetup() ? '' : `<button class="sa-icon-btn sa-ai-btn" data-act="aiOpen" aria-label="SmartAttend AI" title="SmartAttend AI">${ic('spark', 20)}</button>`}${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('cog', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
+    const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}${needsSetup() ? ' is-setup' : ''}" data-theme="${th}"><div class="sa-shell${hasCoach ? ' has-coach' : ''}">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
+      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions">${needsSetup() ? '' : `<button class="sa-icon-btn sa-ai-btn" data-act="aiOpen" aria-label="SmartAttend AI" title="SmartAttend AI">${ic('spark', 20)}</button>`}<button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
     const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', ui.addMany ? 'addmany' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
     let morphed = false;
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
@@ -2033,7 +2002,6 @@ export function mount(root, storage, opts = {}) {
       case 'tourReplay': state.tour = todaysLecs().length ? 'mark' : 'day'; ui.tab = 'today'; ui.day = todayFn(); ui.coachAt = null; done(); break;
       case 'skipOpen': e.preventDefault(); ui.skipOpen = !ui.skipOpen; render(); break;
       case 'undo': { if (!ui.undo) break; for (const [k, r] of ui.undo) { if (r) state.records[k] = r; else delete state.records[k]; } ui.undo = null; hideToast(); done(); break; }
-      case 'themeSet': { state.theme = v === 'night' ? 'night' : 'paper'; save(); const app0 = root.querySelector('.sa'); const th0 = theme(); if (app0) { app0.dataset.theme = th0; paintChrome(th0); } render(); break; }
       case 'theme': {
         state.theme = theme() === 'night' ? 'paper' : 'night'; save();
         const app = root.querySelector('.sa');
@@ -2056,7 +2024,6 @@ export function mount(root, storage, opts = {}) {
       case 'chgGo': { const k = el.dataset.k; const l = find(k); if (!l) break; const sel = document.getElementById('chg-sub'); const id = sel ? sel.value : ''; if (!id || id === l.subjectId) { ui.sheet = null; render(); break; } if (l.status) { ui.sheet = { t: 'chgYes', k, id }; render(); break; } applyClassChange(k, id); ui.sheet = null; toast('Moved to ' + pickName(subj(id))); done(); break; }
       case 'chgBack': ui.sheet = { t: 'change', k: el.dataset.k }; render(); break;
       case 'chgDo': { const k = el.dataset.k; applyClassChange(k, el.dataset.id); ui.sheet = null; toast('Moved to ' + pickName(subj(el.dataset.id)), true); done(); break; }
-      case 'dayPick': { ui.day = v; ui.tab = 'today'; ui.streak = false; ui.fab = false; done(); break; }
       case 'dayStep': ui.day = v === '0' ? todayFn() : L.addDays(ui.day, +v); render(); break;
       case 'month': { const [y, m] = ui.calMonth.split('-').map(Number); const d = new Date(y, m - 1 + +v, 1); ui.calMonth = `${d.getFullYear()}-${L.pad(d.getMonth() + 1)}`; ui.calSel = `${ui.calMonth}-01`; render(); break; }
       case 'calSel': ui.calSel = el.dataset.d; ui.calMonth = el.dataset.d.slice(0, 7); render(); break;

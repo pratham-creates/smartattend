@@ -6,7 +6,7 @@ dialog.sa-ai-dlg {
   --ease: cubic-bezier(.2, .8, .2, 1);
   --t-press: 120ms; --t-state: 220ms; --t-move: 360ms;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
-  --r-card: 20px; --r-inner: 12px; --r-ctl: 8px; --r-chip: 999px;
+  --r-card: 24px; --r-inner: 12px; --r-chip: 999px;
   --f-ui: "Instrument Sans", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
   --fs-14: 14px; --fs-16: 16px;
   --canvas: #F4EFE6; --surface: #FBF8F2; --surface-2: #EFE8DB;
@@ -113,7 +113,7 @@ dialog.sa-ai-dlg::backdrop { background: rgb(18 12 8 / .48); animation: sa-ai-fa
 .sa-ai-ibtn {
   width: 36px;
   height: 36px;
-  border-radius: var(--r-ctl);
+  border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--canvas);
   color: var(--ink-2);
@@ -159,7 +159,7 @@ dialog.sa-ai-dlg::backdrop { background: rgb(18 12 8 / .48); animation: sa-ai-fa
 
 .sa-ai-bubble {
   padding: 10px 14px;
-  border-radius: var(--r-inner);
+  border-radius: 16px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -240,7 +240,7 @@ dialog.sa-ai-dlg::backdrop { background: rgb(18 12 8 / .48); animation: sa-ai-fa
   min-height: 44px;
   max-height: 112px;
   padding: 10px 12px;
-  border-radius: var(--r-ctl);
+  border-radius: 14px;
   border: 1px solid var(--line-strong);
   background: var(--canvas);
   color: var(--ink);
@@ -252,7 +252,7 @@ dialog.sa-ai-dlg::backdrop { background: rgb(18 12 8 / .48); animation: sa-ai-fa
 .sa-ai-send {
   width: 44px;
   height: 44px;
-  border-radius: var(--r-ctl);
+  border-radius: 14px;
   border: 0;
   background: var(--accent);
   color: var(--on-accent);
@@ -275,7 +275,7 @@ dialog.sa-ai-dlg::backdrop { background: rgb(18 12 8 / .48); animation: sa-ai-fa
 .sa-ai-tab {
   flex: 1;
   min-height: 34px;
-  border-radius: var(--r-ctl);
+  border-radius: 10px;
   border: 0;
   background: transparent;
   color: var(--ink-2);
@@ -316,8 +316,8 @@ dialog.sa-ai-dlg::backdrop { background: rgb(18 12 8 / .48); animation: sa-ai-fa
 .sa-ai-task-form .sa-ai-input { min-height: 40px; }
 .sa-ai-task-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sa-ai-btn-primary {
-  min-height: 48px;
-  border-radius: var(--r-ctl);
+  min-height: 40px;
+  border-radius: 12px;
   border: 0;
   background: var(--accent);
   color: var(--on-accent);
@@ -385,10 +385,4 @@ dialog.sa-ai-dlg::backdrop { background: rgb(18 12 8 / .48); animation: sa-ai-fa
   font-weight: 600;
   padding: 8px 2px;
   cursor: pointer;
-}
-
-/* Direction 6: the sheet speaks the app's green, not teal. */
-dialog.sa-ai-dlg { --accent: #14472F; --on-accent: #FFFFFF; --teal: #14472F; --teal-ink: #14472F; --teal-soft: #DCE3D8; }
-.sa[data-theme="night"] dialog.sa-ai-dlg, dialog.sa-ai-dlg[data-theme="night"] {
-  --accent: #2E8B60; --on-accent: #08120D; --teal: #2E8B60; --teal-ink: #7ED0A8; --teal-soft: #26332B;
 }
