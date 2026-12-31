@@ -1379,7 +1379,7 @@ export function mount(root, storage, opts = {}) {
       <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px">${head}${rows.join('')}</section>
       <div class="sa-wrapchips" style="margin-top:12px">${canShare() ? `<button class="sa-btn primary" data-act="cmpShare">Send mine back</button>` : ''}<button class="sa-btn" data-act="cmpCopy">Copy my link</button></div>
       <p class="small muted" style="margin-top:8px">A comparison is a snapshot. When either of you marks more lectures, send the link again.</p>
-      ${invite}`);
+      ${ui.cmpNew ? `${invite}<button class="sa-link" data-act="cmpNew" style="margin-top:12px">Done</button>` : `<button class="sa-link" data-act="cmpNew" style="margin-top:12px">Paste another link</button>`}`);
   }
 
   // His call, 24 Dec: a report is a card you pick, not a set of switches. Two cards, one page and
@@ -1778,6 +1778,11 @@ export function mount(root, storage, opts = {}) {
   function placePills() {
     root.querySelectorAll('[data-pill]').forEach(box => {
       const id = box.dataset.pill; const pill = box.querySelector('.pill'); const cur = box.querySelector('[aria-current="page"],[aria-current="true"],[aria-pressed="true"]'); if (!pill || !cur) { if (pill) pill.style.display = 'none'; return; }
+      // A screen with no current tab (Settings, Report) hides the pill. The nav is no longer rebuilt
+      // when a tab is picked again, so that hidden pill has to be shown here or the selected tab stays
+      // blank: pale pill, cream label on cream, the label gone. His report, 31 Dec: "Selected tab ko
+      // bigad diya".
+      if (pill.style.display) pill.style.display = '';
       const to = { x: cur.offsetLeft, y: cur.offsetTop, w: cur.offsetWidth, h: cur.offsetHeight };
       const set = o => { pill.style.transform = `translate(${o.x}px, ${o.y}px)`; pill.style.width = o.w + 'px'; pill.style.height = o.h + 'px'; };
       const from = prevPill[id];
@@ -2024,11 +2029,14 @@ export function mount(root, storage, opts = {}) {
       case 'ttDay': ui.ttDay = +v; render(); break;
       case 'tools': ui.tools = v; ui.cmpMsg = ''; render(); break;
       case 'cmpParse': { const r = CMP.parsePayload(ui.cmpText); if (!r.ok) { ui.cmpMsg = r.reason === 'version' ? 'That link is from a newer SmartAttend. Ask them to update it.' : r.reason === 'empty' ? 'Paste the link they sent first.' : 'That link is incomplete. Ask them to send it again.'; render(); break; } ui.cmpPending = r.peer; ui.cmpMsg = ''; render(); break; }
-      case 'cmpAccept': { const p = ui.cmpPending; if (!p) break; CMP.putPeer({ ...p, dir: 'in' }); ui.cmpPending = null; ui.cmpText = ''; if (location.hash) history.replaceState(null, '', location.pathname + location.search); render(); toast('Comparing with ' + p.name); break; }
-      case 'cmpDismiss': { ui.cmpPending = null; ui.cmpText = ''; if (location.hash) history.replaceState(null, '', location.pathname + location.search); render(); break; }
+      case 'cmpAccept': { const p = ui.cmpPending; if (!p) break; CMP.putPeer({ ...p, dir: 'in' }); ui.cmpPending = null; ui.cmpText = ''; ui.cmpNew = false; if (location.hash) history.replaceState(null, '', location.pathname + location.search); render(); toast('Comparing with ' + p.name); break; }
+      case 'cmpDismiss': { ui.cmpPending = null; ui.cmpText = ''; ui.cmpNew = false; if (location.hash) history.replaceState(null, '', location.pathname + location.search); render(); break; }
       case 'cmpCopy': { const link = cmpLink(); markSent(); const done = () => toast('Link copied'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done).catch(() => { ui.cmpMsg = link; render(); }); else { ui.cmpMsg = link; render(); } break; }
       case 'cmpShare': { const link = cmpLink(); if (!canShare()) break; navigator.share({ title: 'Compare attendance on SmartAttend', text: 'My attendance snapshot', url: link }).then(() => { markSent(); render(); }, () => {}); break; }
       case 'cmpQr': ui.cmpQr = !ui.cmpQr; render(); break;
+      // His call, 31 Dec: once a comparison is on screen the paste card is out of the way. This link
+      // is the way back to it, for a friend's updated link or a different friend.
+      case 'cmpNew': ui.cmpNew = !ui.cmpNew; render(); break;
       case 'gpaMode': ui.gpaMode = +v; render(); break;
       case 'calManual': { if (v === '1') { const sv = ui.calc.manual; ui.calc.manual = false; const x = calcBase(); ui.calc.manual = sv; ui.calc.a = x.a; ui.calc.c = x.c; } ui.calc.manual = v === '1'; render(); break; }
       case 'openSubj': ui.subj = el.dataset.id; ui.tab = 'subjects'; rerender(); break;
