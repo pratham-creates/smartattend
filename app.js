@@ -13,6 +13,11 @@ let journeyMod = null;
 const openJourneyLazy = (opts) => (journeyMod ? Promise.resolve(journeyMod) : import('./share/editor.js'))
   .then((m) => { journeyMod = m; return m.openJourney(opts); })
   .catch(() => {});
+// The assistant is its own module and only loads when the spark is tapped.
+let aiMod = null;
+const openAILazy = (opts) => (aiMod ? Promise.resolve(aiMod) : import('./ai-ui.js'))
+  .then((m) => { aiMod = m; return m.openAssistant(opts); })
+  .catch(() => {});
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -28,6 +33,7 @@ const ICON = {
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M6 12v7h12v-7"/>',
   qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2M18 14h2M14 18h2M18 18h2M14 20h.01"/>',
+  spark: '<path d="M12 3l1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   logo: '<path d="M4 13l5 5L20 6"/>',
   trash: '<path d="M4 7h16"/><path d="M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7"/><path d="M6.6 7l.7 12.1A1.9 1.9 0 0 0 9.2 21h5.6a1.9 1.9 0 0 0 1.9-1.9L17.4 7"/><path d="M10.4 11v6M13.6 11v6"/>'
 };
@@ -1420,6 +1426,7 @@ export function mount(root, storage, opts = {}) {
       ${sampleMode || !subjects().length ? '' : `<div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>How to use SmartAttend</b><span class="small muted">A short guide on your own screen.</span></div><button type="button" class="sa-btn sm" data-act="tourReplay">Show guide</button></div><div style="height:16px"></div>`}
       <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Use weekly timetable</b><span class="small muted">${state.useWeekly ? 'On. Every day fills from your weekly timetable. A day you plan yourself still wins.' : 'Off. Days stay empty until you plan them.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${!!state.useWeekly}" aria-label="Use weekly timetable" data-act="tglWeekly"><i></i></button></div><div style="height:16px"></div>
       <div class="sa-card sa-toggle-card"><div class="sa-toggle-txt"><b>Attendance reminders</b><span class="small muted">${notifOn() ? 'On. If a subject is below ' + state.target + '%, you hear about it on day 1, day 3 and day 7 of being low, then it goes quiet until the number moves again. Android decides when the daily check runs, so it can land late or skip a day.' : 'Off. Turn on and SmartAttend tells you when a subject drops below ' + state.target + '%, on day 1, day 3 and day 7 of it being low, with the number of lectures that fix it.'}</span></div><button type="button" class="sa-switch" role="switch" aria-checked="${notifOn()}" aria-label="Attendance reminders" data-act="tglNotify"><i></i></button></div><div style="height:16px"></div>
+      <div class="sa-card"><div class="sa-toggle-txt"><b>SmartAttend AI</b><span class="small muted">The spark at the top opens it. Ask about your attendance, or mark a lecture by typing it, for example: mark Maths present today at 1pm. Your own records are answered on this phone with 0 API calls. A general question the local engine does not recognise is sent to a cloud endpoint.</span></div></div><div style="height:16px"></div>
       <div class="sa-card"><form class="sa-form" data-form="settings">
         <div class="sa-two">${field('Min attendance %', input('target', state.target, 'type="number" min="40" max="90" inputmode="numeric"'))}${field('Semester ends', `<div class="sa-datebox"><div class="sa-input sa-datetxt" aria-hidden="true">${dmy(state.semEnd) || 'dd/mm/yyyy'}</div>${input('semEnd', state.semEnd, 'type="date" data-in="dmy" aria-label="Semester ends"')}</div>`)}</div>
         ${field('Classes start at', input('dayStart', dayStart(), 'type="time"'))}
@@ -1720,7 +1727,7 @@ export function mount(root, storage, opts = {}) {
     const fab = ui.streak || ui.tab === 'settings' || ui.tab === 'report' || (ui.tab === 'tools' && ui.tools === 'compare') || needsSetup() || tourStep() ? '' : `<div class="sa-fab-wrap ${ui.fab ? 'open' : ''}"><div class="sa-fab-scrim" data-act="fab" aria-hidden="true"></div><div class="sa-fab-menu" ${ui.fab ? '' : 'inert'}><button data-act="addMany">${ic('book', 18)}Add subject</button><button data-act="sheet" data-t="extra" data-d="${todayFn()}">${ic('note', 18)}Add lecture record</button><button data-act="sheet" data-t="holiday">${ic('sun', 18)}Mark holiday</button></div><button class="sa-fab" data-act="fab" aria-expanded="${ui.fab}" aria-label="Add">${ic('plus', 26)}</button></div>`;
     const hasCoach = !!(tourStep() && ui.tab === 'today' && ui.day === todayFn() && !ui.sheet);
     const nextHtml = `<div class="sa ${opts.hosted ? 'hosted' : ''}${needsSetup() ? ' is-setup' : ''}" data-theme="${th}"><div class="sa-shell${hasCoach ? ' has-coach' : ''}">${needsSetup() ? '' : `<nav class="sa-nav" data-pill="nav" aria-label="Main">${TABS.map(([k, l, i]) => `<button data-act="tab" data-v="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}<span class="pill"></span></nav>`}
-      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions"><button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
+      <main class="sa-main"><header class="sa-top"><div class="sa-brand"><span class="sa-logo">${MARK_HDR}</span>SmartAttend</div><div class="sa-top-actions">${needsSetup() ? '' : `<button class="sa-icon-btn sa-ai-btn" data-act="aiOpen" aria-label="SmartAttend AI" title="SmartAttend AI">${ic('spark', 20)}</button>`}<button class="sa-icon-btn" data-act="theme" aria-label="Switch to ${th === 'night' ? 'warm paper' : 'night'} theme"><span class="sa-swap">${ic(th === 'night' ? 'sun' : 'moon', 20)}</span></button>${needsSetup() ? '' : `<button class="sa-icon-btn" data-act="tab" data-v="settings" aria-label="Settings">${ic('gear', 20)}</button>`}</div></header>${sampleMode ? '<p class="sa-note" role="status"><strong>Sample data</strong> · Your own records are unchanged. Switch to Real data in Settings to return.</p>' : ''}${needsSetup() ? vSetup() : view()}${opts.hosted ? fab : ''}</main>${opts.hosted ? '' : fab}${coachHtml()}${sheetHtml()}${ui.splash ? `<div class="sa-splash">${MARK_SPLASH(th)}</div>` : ''}${startScreen()}</div></div>`;
     const sig = [needsSetup() ? 'setup-' + ui.setup : '', ui.tab, ui.streak ? 'streak' : '', ui.subj || '', th, ui.sheet ? [ui.sheet.t, ui.sheet.id || '', ui.sheet.d || '', ui.sheet.sid || ''].join('~') : '', opts.hosted ? 1 : 0, ui.splash ? 'splash' : '', startOpen ? 'start' : '', ui.addMany ? 'addmany' : '', sync.get().user ? 'in' : 'out', sync.get().provisional ? 'p' : ''].join('|');
     let morphed = false;
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
@@ -1965,6 +1972,13 @@ export function mount(root, storage, opts = {}) {
       }
       case 'sampleClear': if (sampleMode) { ui.sheet = {t:'confirm', act:'sampleClear', title:'Clear sample data?', msg:'This removes only the sample records and any changes you made to them. Your own records will stay as they are.'}; render(); } break;
       case 'shareOpen': openJourneyLazy({ state, subjects: subjects(), today: todayFn() }); break;
+      case 'aiOpen': openAILazy({
+        getState: () => state,
+        getSubjects: () => subjects(),
+        today: todayFn(),
+        onStateChange: () => { save(); render(); },
+        isSampleMode: () => sampleMode,
+      }); break;
       case 'tglWeekly': state.useWeekly = !state.useWeekly; done(); break;
       case 'sec': e.preventDefault(); ui.sec[v] = !ui.sec[v]; render(); break;
       case 'setupSem4': if (!state.needsSetup) break; L.addSem4(state); state.profile = 'mscit4'; finishSetup(); break;

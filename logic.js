@@ -324,7 +324,7 @@ export function lecturesUntilBelow(a, c, T, rate) {
 export const DEFAULT_RULE = { max: 5, minElig: 75, slabs: [{ from: 75, marks: 1 }, { from: 80, marks: 2 }, { from: 85, marks: 3 }, { from: 90, marks: 4 }, { from: 95, marks: 5 }] };
 export function blankState() {
   const sem = { id: uid(), name: 'Semester 1' };
-  return { v: 1, theme: 'auto', semesters: [sem], sem: sem.id, semEnd: '', target: 75, dayStart: '13:30', grades: JSON.parse(JSON.stringify(DEFAULT_GRADES)), rule: JSON.parse(JSON.stringify(DEFAULT_RULE)), subjects: [], slots: [], days: {}, records: {}, useWeekly: false, gpa: { courses: [], scenarios: [], prev: [] } };
+  return { v: 1, theme: 'auto', semesters: [sem], sem: sem.id, semEnd: '', target: 75, dayStart: '13:30', grades: JSON.parse(JSON.stringify(DEFAULT_GRADES)), rule: JSON.parse(JSON.stringify(DEFAULT_RULE)), subjects: [], slots: [], days: {}, records: {}, tasks: [], useWeekly: false, gpa: { courses: [], scenarios: [], prev: [] } };
 }
 export const SEM4_SUBJECTS = [
   // VNSGU Semester 4 sheet, MSc IT (five year integrated), w.e.f. June 2024:
