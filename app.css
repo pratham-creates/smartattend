@@ -2,7 +2,7 @@
    Rules: one easing, 8px grid, nested radii, alpha borders, flat colour, one family for UI, one display face for numerals only. */
 .sa, .sa-about {
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --t-press: 120ms; --t-state: 220ms; --t-move: 360ms;
+  --t-press: 120ms; --t-state: 220ms; --t-move: 360ms; --t-tab: 216ms;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --r-card: 24px; --r-inner: 12px; --r-chip: 999px;
   --f-ui: "Instrument Sans", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -63,18 +63,23 @@
 .sa-icon-btn { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: var(--ink-2); border: 1px solid var(--line); background: var(--surface); transition: transform var(--t-press) var(--ease), background var(--t-state) var(--ease); }
 .sa-icon-btn:active { transform: scale(.97); }
 .sa-icon-btn svg { transition: filter var(--t-state) var(--ease), transform var(--t-state) var(--ease); }
-.sa-swap { animation: sa-blur-in var(--t-state) var(--ease); }
-@keyframes sa-blur-in { from { filter: blur(4px); opacity: 0; } to { filter: blur(0); opacity: 1; } }
+/* The sun/moon glyph used to blur in every time its button was drawn, so the day/night button looked
+   like it was loading whenever the header was rebuilt. The icon is drawn once, in place, and the
+   theme switch swaps it in the handler without a re-render. His report, 31 Dec: "everytime tab
+   changes the day/night button loads". */
 
 /* nav: bottom on phones, left rail on wide screens */
 .sa-nav { position: fixed; left: var(--s4); right: var(--s4); bottom: calc(var(--s4) + env(safe-area-inset-bottom)); z-index: 20; display: flex; padding: var(--s1); border-radius: 20px; background: var(--nav-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line-strong); box-shadow: var(--shadow); max-width: 520px; margin: 0 auto; }
 .sa-nav .pill, .sa-seg .pill { position: absolute; top: 0; left: 0; border-radius: 16px; background: var(--accent); transition: transform var(--t-move) var(--ease), width var(--t-move) var(--ease), height var(--t-move) var(--ease); z-index: 0; pointer-events: none; }
+/* A tab change is one paint now, so the pill sliding to the new tab is the only thing that moves.
+   It moves 40% faster than the old 360ms slide (216ms). The segmented pill keeps --t-move. */
+.sa-nav .pill { transition: transform var(--t-tab) var(--ease), width var(--t-tab) var(--ease), height var(--t-tab) var(--ease); }
 .sa-check { flex: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 var(--s4); border-radius: var(--r-chip); border: 1px solid var(--line-strong); font-size: var(--fs-14); color: var(--ink-2); cursor: pointer; transition: background var(--t-state) var(--ease), color var(--t-state) var(--ease); }
 .sa-check input { position: absolute; opacity: 0; pointer-events: none; }
 .sa-check:has(input:checked) { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .sa-check:has(input:focus-visible) { outline: 2px solid var(--teal); outline-offset: 2px; }
 .sa-wrapchips { display: flex; gap: var(--s2); flex-wrap: wrap; }
-.sa-nav button { position: relative; z-index: 1; flex: 1; min-height: 56px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: var(--fs-12); color: var(--ink-2); transition: color var(--t-state) var(--ease); }
+.sa-nav button { position: relative; z-index: 1; flex: 1; min-height: 56px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: var(--fs-12); color: var(--ink-2); transition: color var(--t-state) var(--ease); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .sa-nav button[aria-current="page"] { color: var(--on-accent); }
 .sa-nav svg { width: 22px; height: 22px; }
 
@@ -966,11 +971,6 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-syncrow .sa-btn { flex: 0 0 auto; }
 .sa-signout { margin-left: auto; min-height: 44px; padding: 0; background: none; border: 0; font: inherit; font-weight: 600; color: var(--red); cursor: pointer; }
 
-/* Tab-change motion, from transitions.dev (free recipes). One variant at a time; only the incoming
-   view animates, so two screens are never on the page together. */
-.sa-enter-a { animation: sa-enter-a 250ms cubic-bezier(.22, 1, .36, 1) both; }
-@keyframes sa-enter-a { from { opacity: 0; transform: translateX(var(--sa-dx, 8px)); filter: blur(3px); } to { opacity: 1; transform: none; filter: blur(0); } }
-.sa-enter-b { animation: sa-enter-b 260ms cubic-bezier(.22, 1, .36, 1) both; }
-@keyframes sa-enter-b { from { opacity: 0; transform: translateY(12px); filter: blur(2px); } to { opacity: 1; transform: none; filter: blur(0); } }
-.sa-enter-c { animation: sa-enter-c 180ms cubic-bezier(.22, 1, .36, 1) both; }
-@keyframes sa-enter-c { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: blur(0); } }
+/* A tab change animates nothing. The old build faded and blurred the incoming view in, which read as
+   the page blanking and coming back; the tab's own DOM is swapped in a single paint instead. His call,
+   31 Dec: "Tab change pe 1 blue aa raha hai..vo reduce karo and speed 40% fast karo". */

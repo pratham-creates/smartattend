@@ -1647,30 +1647,10 @@ export function mount(root, storage, opts = {}) {
   // left: no rebuild, no recompute, no flash, and its own scroll position.
   const panes = {};
   // The header (brand, theme button, settings) and the sample note belong to the shell, not to a tab:
-  // they are never detached, so the sun/moon icon keeps its own paint and its swap animation does not
-  // restart every time a tab changes.
+  // they are never detached, so the header keeps its own paint and its buttons never blink when a
+  // tab changes.
   const isChromeNode = n => n.nodeType === 1 && (n.classList.contains('sa-top') || n.getAttribute('role') === 'status');
   const paneNodes = m => [...m.childNodes].filter(n => !isChromeNode(n));
-  // Tab-change motion, from the transitions.dev library (page-side-by-side, panel-reveal,
-  // tabs-sliding). Only the incoming view animates: the outgoing one is already detached, so two
-  // screens are never on the page at once. ?motion=a|b|c picks the variant.
-  const MOTION = (typeof window !== 'undefined' && new URLSearchParams(location.search).get('motion')) || 'a';
-  const motionClass = () => 'sa-enter-' + (['a', 'b', 'c'].includes(MOTION) ? MOTION : 'a');
-  const playEnter = (nodes, tabIdx, fromIdx) => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const cls = motionClass();
-    const dx = tabIdx >= fromIdx ? '8px' : '-8px';
-    nodes.forEach(n => {
-      if (n.nodeType !== 1) return;
-      n.style.setProperty('--sa-dx', dx);
-      n.classList.remove('sa-enter-a', 'sa-enter-b', 'sa-enter-c');
-      void n.offsetWidth;
-      n.classList.add(cls);
-      const done = () => { n.classList.remove('sa-enter-a', 'sa-enter-b', 'sa-enter-c'); n.style.removeProperty('--sa-dx'); n.removeEventListener('animationend', done); };
-      n.addEventListener('animationend', done);
-      setTimeout(done, 420);
-    });
-  };
   // Every other tab is built ahead of the first tap, into detached nodes, so the first visit to a tab
   // is the same one-paint swap as every visit after it. Nothing is built at the moment he taps, and the
   // header with the sun/moon button is never part of it.
@@ -1733,7 +1713,21 @@ export function mount(root, storage, opts = {}) {
     if (root.firstElementChild && !ui.splash && sig === lastSig) {
       morphed = true;
       const tpl = document.createElement('template'); tpl.innerHTML = nextHtml; morphKids(root, tpl.content);
-    } else root.innerHTML = nextHtml;
+    } else {
+      // The header and the footer nav are the frame of the app, not part of the screen. A rebuild that
+      // re-created them made the sun/moon button blink on every tab change ("everytime tab changes the
+      // day/night button loads", 31 Dec), so the live nodes are moved into the new markup whenever
+      // their content is unchanged: same node, same paint, nothing re-animates.
+      const tpl = document.createElement('template'); tpl.innerHTML = nextHtml;
+      const liveHdr = root.querySelector('.sa-main > header.sa-top');
+      const freshHdr = tpl.content.querySelector('.sa-main > header.sa-top');
+      if (liveHdr && freshHdr && liveHdr.outerHTML === freshHdr.outerHTML) freshHdr.replaceWith(liveHdr);
+      const liveNav = root.querySelector('nav.sa-nav');
+      const freshNav = tpl.content.querySelector('nav.sa-nav');
+      if (liveNav && freshNav && liveNav.querySelectorAll('button[data-act="tab"]').length === freshNav.querySelectorAll('button[data-act="tab"]').length) freshNav.replaceWith(liveNav);
+      root.replaceChildren(tpl.content);
+      root.querySelectorAll('nav button[data-act="tab"]').forEach(b => { if (b.dataset.v === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    }
     // The in-place update walks children by position, so a screen that appears or disappears without a
     // change to the signature above can lose its node. Rebuild when the start screen should be showing.
     if (morphed && startOpen && !root.querySelector('.sa-start')) { root.innerHTML = nextHtml; morphed = false; }
@@ -1816,8 +1810,6 @@ export function mount(root, storage, opts = {}) {
     (pane.nodes || []).forEach(n => main.appendChild(n));
     lastSig = sigFor(ui.tab); lastTab = ui.tab;
     window.scrollTo(0, y);
-    const order = ['today', 'timetable', 'subjects', 'calendar', 'tools'];
-    playEnter(pane.nodes || [], order.indexOf(ui.tab), order.indexOf(from));
     placePills();
     placeCoach();
   };
