@@ -1123,7 +1123,7 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
    On Today the week keeps its last chip clear of the button's corner. */
 @media (max-width: 899px) {
   .sa-main { padding-bottom: 232px; }
-  .sa-week { padding-right: 74px; }
+  .sa-week { padding-right: 84px; }
 }
 
 /* ---------- Direction 6 tokens and the bottom bar ---------- */
@@ -1150,7 +1150,7 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
   .sa-nav button { min-height: 54px; }
   .sa-nav .pill { border-radius: 14px; top: 4px; }
   .sa-nav button[aria-current="page"] { color: var(--accent); }
-  .sa-week { bottom: calc(env(safe-area-inset-bottom) + 72px); left: 0; right: 0; max-width: none; padding: 8px 74px 10px var(--s3); background: var(--canvas); }
+  .sa-week { bottom: calc(env(safe-area-inset-bottom) + 72px); left: 0; right: 0; max-width: none; padding: 8px 84px 10px var(--s3); background: var(--canvas); }
   .sa-main { padding-bottom: 232px; }
 }
 .sa-hero-num { font-family: var(--f-ui); font-weight: 700; }
@@ -1166,6 +1166,11 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 /* Last word on the phone layout: the add button keeps its corner, the list keeps clear of it. */
 @media (max-width: 899px) {
   .sa-main { padding-bottom: 232px; }
-  .sa-week { padding: 8px 74px 10px var(--s3); }
+  .sa-week { padding: 8px 84px 10px var(--s3); }
   .sa.has-week .sa-fab-wrap { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
+
+/* The add button owns the bottom-right column: the marks stop short of it, so no row can pass
+   under it at any scroll position, not only at the end of the list. */
+.sa-pa-mark { padding-right: 68px; }
+@media (min-width: 900px) { .sa-pa-mark { padding-right: 0; } }
