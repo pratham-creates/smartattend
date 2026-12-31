@@ -1,0 +1,330 @@
+/* Share Your Journey — studio sheet */
+.nj-studio {
+  --nj-bg: #0b0b0f;
+  --nj-footer-h: calc(72px + env(safe-area-inset-bottom));
+  --nj-panel: rgba(255, 255, 255, 0.07);
+  --nj-line: rgba(255, 255, 255, 0.12);
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: 100vw;
+  box-sizing: border-box;
+  overflow: hidden;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--nj-bg);
+  color: #fff;
+  display: grid;
+  grid-template-rows: 52px minmax(0, 1fr) auto;
+  opacity: 1;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  overscroll-behavior: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+.nj-studio::backdrop { background: #000; }
+
+.nj-top { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; gap: 12px; padding: 0 16px; }
+.nj-top h2 { margin: 0; font-size: 17px; font-weight: 500; text-align: center; letter-spacing: 0.1px; }
+.nj-spacer { width: 36px; height: 36px; }
+.nj-close { touch-action: manipulation; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.12); color: #fff; display: grid; place-items: center; cursor: pointer; }
+
+/* The scroll area ends where the action bar starts. The bar itself is untouched -
+   same row, same size, same padding - but no row of controls can slide underneath
+   its pills and have its tap swallowed. */
+.nj-body { grid-area: 2 / 1 / 4; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.nj-stage { position: sticky; top: 0; z-index: 3; padding: 4px 0 10px; background: linear-gradient(var(--nj-bg) 78%, rgba(11, 11, 15, 0)); }
+
+.nj-carousel {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding: 6px calc(50% - 84px) 4px;
+  touch-action: pan-x;
+}
+.nj-carousel::-webkit-scrollbar { display: none; }
+.nj-slide {
+  flex: 0 0 auto;
+  scroll-snap-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #fff;
+  cursor: pointer;
+}
+.nj-frame { position: relative; display: block; border-radius: 22px; overflow: hidden; border: 0.75px solid rgba(255, 255, 255, 0.14); box-shadow: 0 18px 34px rgba(0, 0, 0, 0.55); transition: transform 0.2s ease, opacity 0.2s ease; }
+.nj-slide[aria-current="false"] .nj-frame { transform: scale(0.92); opacity: 0.72; }
+.nj-slide canvas { display: block; }
+.nj-preview-layer { position: absolute; inset: 0; pointer-events: none; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) {
+  .nj-frame, .nj-dots i, .nj-switch, .nj-switch::after { transition: none; }
+}
+.nj-slide-name { display: none; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.62); transition: color 0.2s ease; }
+.nj-slide[aria-current="true"] .nj-slide-name { color: #fff; }
+
+.nj-pager { display: grid; justify-items: center; gap: 7px; padding-top: 4px; position: relative; }
+/* Suggest, placement 1: full width under the carousel, above STYLE, in the accent. */
+.nj-suggest {
+  touch-action: manipulation;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; height: 44px; border: 0; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,0)), var(--sa-accent, #6C5CE7);
+  color: #fff; font: inherit; font-size: 15px; font-weight: 600; letter-spacing: .2px;
+  box-shadow: 0 8px 20px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.22);
+  cursor: pointer;
+}
+.nj-suggest svg { opacity: 1; }
+/* The pair reads as one control: Suggest is the wide half and wears the next look's own
+   colour, back is the narrow half that steps to the previous look in the same rotation.
+   Same height, same radius, same shadow, so they sit as a pair rather than two buttons. */
+.nj-suggest-row { display: flex; gap: 8px; }
+.nj-suggest-row .nj-suggest-wide { flex: 1 1 0; width: auto; min-width: 0; }
+/* His pick, 20 Dec: option 4 - the skip-back glyph with the word Back, in the same glass
+   as Save and Share. It is a labelled control beside a labelled action, so the pair reads
+   as one row, and Suggest gives up the width it needs. */
+.nj-suggest-back { flex: 0 0 auto; width: auto; padding: 0 14px; gap: 7px; background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.14); color: #fff; }
+.nj-suggest-back span { font-size: 14px; font-weight: 600; letter-spacing: .2px; }
+/* Only Suggest wears a colour, so the pair reads as one row with one action leading. */
+.nj-suggest-back:active, .nj-suggest-wide:active { transform: scale(.98); }
+.nj-suggest[hidden] { display: none; }
+.nj-current { font-size: 15px; font-weight: 500; }
+.nj-dots { display: flex; gap: 5px; }
+.nj-dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.26); transition: width 0.2s ease, background 0.2s ease; }
+.nj-dots i[data-active="true"] { width: 16px; background: #fff; }
+
+.nj-scroll {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  /* the footer bar floats over the list now, so the last row clears it instead of
+     ending underneath it */
+  padding-bottom: calc(var(--nj-footer-h, 72px) + 10px);
+}
+.nj-controls { display: grid; gap: 22px; padding: 6px 16px 4px; min-width: 0; }
+.nj-group, .nj-tiles, .nj-panel, .nj-rows, .nj-range { min-width: 0; }
+.nj-group { display: grid; gap: 9px; }
+.nj-group[hidden] { display: none; }
+.nj-group h3 { margin: 0; font-size: 11px; font-weight: 500; letter-spacing: 1.2px; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
+
+.nj-tiles { display: grid; gap: 8px; }
+.nj-styles, .nj-sizes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.nj-styles { gap: 32px; }
+/* the background row has two options, so they share the full width with a wider gap */
+.nj-bg2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px; }
+/* His call, 20 Dec 6:39pm: revert that edit, then set the three backgrounds on one row and
+   nothing else. A three-column grid puts Mesh, Solid and Gradient on a single line; the
+   columns are equal and the swatch height is untouched, so the tap target stays the same. */
+.nj-bg2 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+/* the subject picker sits in the sheet like the date pill, not as a system control */
+.nj-date-pill select { appearance: none; -webkit-appearance: none; background: transparent; border: 0; color: #fff; font: inherit; padding: 2px 0; max-width: 100%; }
+.nj-date-pill select option { background: #202024; color: #fff; }
+.nj-tiles button {
+  touch-action: manipulation;
+  display: grid; justify-items: center; gap: 7px; padding: 0;
+  background: none; border: 0; border-radius: 0;
+  color: #fff; font: inherit; cursor: pointer;
+}
+/* one rounded border wraps the swatch and its name together, like the reference:
+   faint while unselected, bright white when chosen */
+.nj-styles button {
+  padding: 7px 7px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  transition: border-color 0.2s ease;
+}
+.nj-styles button[aria-pressed="true"] { border-color: #ffffff; }
+/* selection reads by weight, not by an outline: the chosen swatch stays at full strength, the rest recede */
+.nj-styles button .nj-swatch { opacity: 0.45; transition: opacity 0.2s ease; }
+.nj-styles button em { color: rgba(255, 255, 255, 0.55); transition: color 0.2s ease; }
+.nj-styles button[aria-pressed="true"] .nj-swatch { opacity: 1; }
+.nj-styles button[aria-pressed="true"] em { color: #fff; }
+.nj-tiles em { font-style: normal; font-size: 13px; font-weight: 600; }
+.nj-swatch { position: relative; isolation: isolate; box-sizing: border-box; width: 100%; height: 58px; border-radius: 14px; display: grid; place-items: center; border: 0; outline: 0; overflow: hidden; }
+.nj-swatch b { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 20px; color: #fff; mix-blend-mode: difference; }
+
+.nj-bloom {
+  position: fixed; width: 16px; height: 16px; border-radius: 50%; pointer-events: none; z-index: 20;
+  background: radial-gradient(circle, #ffffff 0%, rgba(255,255,255,0.88) 52%, rgba(255,255,255,0) 74%);
+  will-change: transform, opacity;
+}
+.nj-sizes button { box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; gap: 9px; min-height: 49px; padding: 6px 9px; border: 1px solid rgba(255,255,255,.16); border-radius: 16px; background: var(--nj-panel); text-align: left; }
+.nj-size-slot { display: grid; place-items: center; flex: none; width: 22px; align-self: center; }
+.nj-size-mark { height: 20px; box-sizing: border-box; border: 1.25px solid currentColor; border-radius: 3px; opacity: .6; }
+.nj-size-copy { display: grid; gap: 1px; text-align: left; min-width: 0; }
+.nj-size-copy em { color: rgba(255,255,255,.9); font-size: 13px; line-height: 1.15; white-space: nowrap; }
+.nj-size-copy small { color: rgba(255,255,255,.55); font-size: 10.5px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nj-sizes button[aria-pressed="true"] { border-color: rgba(255,255,255,.85); }
+.nj-sizes button[aria-pressed="true"] :is(em, .nj-size-mark) { color: #fff; opacity: 1; }
+@media (max-width: 350px) { .nj-sizes button { gap: 6px; padding: 6px 7px; } .nj-size-slot { width: 20px; } .nj-size-mark { height: 18px; } .nj-size-copy em { font-size: 12px; } .nj-size-copy small { font-size: 10px; } }
+
+/* Seven accents across the full row, so the chosen one is never pushed out of view. */
+.nj-accents { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.nj-accents::-webkit-scrollbar { display: none; }
+.nj-accents button { touch-action: manipulation; display: grid; justify-items: center; gap: 4px; min-width: 0; background: none; border: 0; padding: 0; color: #fff; cursor: pointer; }
+.nj-accents i { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; display: grid; place-items: center; }
+.nj-accents i::after { content: ""; width: 23px; height: 23px; border-radius: 50%; background: var(--dot); }
+.nj-accents button[aria-pressed="true"] i { border-color: #fff; }
+.nj-accents em { font-style: normal; font-size: 8.5px; text-align: center; line-height: 1.15; color: rgba(255, 255, 255, 0.62); }
+.nj-accents button[aria-pressed="true"] em { color: #fff; }
+
+.nj-panel { background: var(--nj-panel); border-radius: 16px; overflow: hidden; }
+.nj-name-entry { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.nj-name-entry input { width: 100%; box-sizing: border-box; }
+.nj-name-entry output { flex: 0 0 auto; font-size: 10px; color: rgba(255,255,255,.55); font-variant-numeric: tabular-nums; }
+
+.nj-rows { display: grid; }
+.nj-row { touch-action: manipulation; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--nj-line); font-size: 15px; position: relative; cursor: pointer; }
+.nj-row > span { display: flex; align-items: center; gap: 9px; }
+.nj-row > span svg { flex: none; opacity: .65; }
+.nj-row input[type="checkbox"] { position: absolute; opacity: 0; pointer-events: none; }
+.nj-switch { width: 51px; height: 31px; border-radius: 16px; background: rgba(255, 255, 255, 0.18); position: relative; transition: background 0.18s ease; }
+.nj-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 25px; height: 25px; border-radius: 50%; background: #fff; transition: transform 0.18s ease; }
+.nj-row input[type="checkbox"]:checked + .nj-switch { background: #34c759; }
+.nj-row input[type="checkbox"]:checked + .nj-switch::after { transform: translateX(20px); }
+.nj-row.is-blocked { opacity: 0.45; }
+.nj-name-row { display: grid; gap: 3px; padding: 12px 14px 13px; border-top: 0; }
+.nj-name-label { font-size: 12.5px; line-height: 1.3; color: rgba(255,255,255,.58); }
+.nj-name-row .nj-name-entry { gap: 8px; align-items: baseline; }
+.nj-name-row .nj-name-entry input { flex: 1 1 auto; width: auto; min-width: 0; padding: 0; border: 0; background: none; color: #fff; font: inherit; font-size: 18px; line-height: 1.35; }
+.nj-name-row .nj-name-entry input:focus { outline: none; }
+.nj-name-row .nj-name-entry input::placeholder { color: rgba(255,255,255,.42); }
+.nj-name-row .nj-name-entry output { font-size: 12px; color: rgba(255,255,255,.42); }
+
+.nj-setting[hidden] { display: none; }
+.nj-setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 46%); align-items: center; gap: 7px 10px; padding: 8px 14px; min-height: 39px; font-size: 14px; }
+.nj-setting + .nj-setting { border-top: 1px solid var(--nj-line); }
+.nj-panel:has(.nj-metric) { overflow: visible; }
+.nj-metric { position: relative; min-width: 0; }
+.nj-metric summary, .nj-date-pill { box-sizing: border-box; display: flex; align-items: center; width: fit-content; max-width: 100%; min-height: 32px; gap: 4px; margin-inline-start: auto; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.10); font-size: 14px; }
+.nj-metric summary { padding: 6px 0; background: none; font-size: 14px; }
+.nj-metric summary { list-style: none; cursor: pointer; }
+/* A pick hands focus back to the summary. The ring is for the keyboard only, so a tap
+   leaves the row at rest instead of parking a white box on it. */
+.nj-metric summary:focus { outline: none; }
+.nj-metric summary:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.55); outline-offset: 3px; border-radius: 8px; }
+.nj-metric summary::-webkit-details-marker { display: none; }
+.nj-metric summary > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nj-metric-menu { position: fixed; z-index: 60; top: 0; left: 0; width: max-content; min-width: 145px; max-width: calc(100vw - 24px); padding: 4px; border-radius: 12px; background: #2d2d30; box-shadow: 0 10px 24px rgba(0,0,0,.55); }
+.nj-setting .nj-metric-menu button { display: grid; grid-template-columns: 14px auto; gap: 7px; width: 100%; padding: 9px 10px; text-align: left; border: 0; background: none; color: #fff; }
+.nj-setting .nj-metric-menu button:focus-visible { background: rgba(255,255,255,.10); }
+/* The Subject picker: the same menu as Main Number, with the percentage on the right and
+   a short, ellipsised name so long subjects stay on one row. */
+.nj-subject-menu { min-width: 208px; max-width: min(300px, calc(100vw - 24px)); }
+
+.nj-setting .nj-subject-menu button { grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.nj-subject-menu em { font-style: normal; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+.nj-subject-menu b { font-weight: 600; font-size: 12px; color: rgba(255,255,255,.55); font-variant-numeric: tabular-nums; }
+.nj-subject-menu button[aria-current="true"] em, .nj-subject-menu button[aria-current="true"] b { color: #fff; }
+/* His call, 19 Dec: a thin line between the options, the same hairline the sheet's rows
+   use, so each choice reads as its own row. The tick and the percentage stay put. */
+.nj-setting .nj-metric-menu button + button { border-top: 1px solid var(--nj-line); }
+/* Square options inside the rounded panel, so the divider runs straight instead of
+   hooking round the corner of each button. */
+.nj-setting .nj-metric-menu button { border-radius: 0; }
+.nj-date-pill { position: relative; white-space: nowrap; }
+.nj-date-pill:focus-within { outline: 2px solid rgba(255,255,255,.65); outline-offset: 2px; }
+.nj-setting .nj-date-pill input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.nj-date-pill input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; margin: 0; width: auto; height: auto; cursor: pointer; }
+.nj-setting > :is(label, span) { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.nj-setting svg { flex: none; opacity: .65; }
+.nj-setting :is(select, input, button) { min-width: 0; max-width: 100%; padding: 6px 7px; border-radius: 7px; border: 1px solid var(--nj-line); background: var(--nj-panel); color: #fff; color-scheme: dark; font: inherit; font-size: 12px; }
+.nj-setting button { justify-self: end; cursor: pointer; }
+.nj-words [data-command="next-quote"] { display: flex; align-items: center; gap: 7px; min-height: 38px; border: 0; border-radius: 999px; padding: 0 15px; background: rgba(255,255,255,.14); font-size: 13px; font-weight: 600; }
+.nj-words [data-command="next-quote"] svg { opacity: 1; }
+.nj-setting button:disabled { opacity: .45; cursor: default; }
+.nj-row input[type="checkbox"]:focus-visible + .nj-switch { outline: 2px solid #fff; outline-offset: 2px; }
+
+.nj-seg { display: grid; grid-template-columns: 1fr 1fr; background: rgba(255, 255, 255, 0.24); border-radius: 10px; padding: 2px; }
+.nj-seg button { touch-action: manipulation; border: 0; background: none; color: #fff; font: inherit; font-size: 13px; font-weight: 500; padding: 8px; border-radius: 8px; cursor: pointer; }
+.nj-seg button[aria-pressed="true"] { background: #fff; color: #111; }
+
+/* Overlay the existing scroll area so its real content can pass under the actions. */
+.nj-actions {
+  grid-area: 3 / 1;
+  position: relative;
+  z-index: 4;
+  pointer-events: none;
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  /* His call, 19 Dec: "ye pura footer transparent karo... buttons ke alava ye black bg
+     nahi dikhana chahiye" - the strip itself paints nothing now. No fill, no hairline, no
+     blur across the width: only the three pills are visible, floating over whatever the
+     sheet scrolls under them. Each pill keeps its own glass. The bar stays
+     pointer-events: none, so a scroll that starts on the empty part still moves the sheet. */
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.nj-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.nj-pills button { pointer-events: auto; touch-action: manipulation; display: flex; align-items: center; justify-content: center; gap: 6px; height: 46px; border-radius: 23px; border: 0; background: transparent; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; min-width: 0; padding: 0 6px; }
+/* His call, 19 Dec: "Save and share button glassy affect.e nahi hai" - Save and Share
+   carry the same glass as the stats pill: a light translucent fill, a hairline border,
+   a real blur behind it, and a hair of light along the top edge. The Story pill stays
+   solid white, the one solid element in the reference. */
+.nj-pills button:not(.nj-primary) {
+  background: rgba(255, 255, 255, 0.09);
+  border: 0.8px solid rgba(255, 255, 255, 0.26);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 6px rgba(0, 0, 0, 0.18);
+}
+.nj-pills button:disabled { opacity: .45; cursor: default; }
+.nj-pills button:disabled:hover { background: transparent; }
+.nj-pills button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nj-pills button svg { flex: 0 0 auto; }
+.nj-pills button:not(.nj-primary) span {
+  -webkit-text-stroke: 1.8px #111; paint-order: stroke fill;
+}
+.nj-pills button:not(.nj-primary) svg {
+  filter: drop-shadow(0 1px 0 #111) drop-shadow(0 -1px 0 #111) drop-shadow(1px 0 0 #111) drop-shadow(-1px 0 0 #111);
+}
+.nj-pills .nj-primary { height: 52px; border-radius: 26px; background: #fff; color: #111; }
+.nj-toast { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translate(-50%, 6px); background: rgba(120, 120, 128, 0.36); backdrop-filter: blur(8px); color: #fff; font-size: 15px; font-weight: 600; padding: 9px 16px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; }
+.nj-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+@media (min-width: 900px) {
+  .nj-studio { grid-template-rows: 52px minmax(0, 1fr) auto; }
+  .nj-body { grid-template-columns: minmax(420px, 1.25fr) minmax(380px, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .nj-stage { position: static; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 0 0 24px; background: none; }
+  .nj-carousel { width: 100%; padding: 6px 40px 4px; }
+  .nj-scroll { border-left: 1px solid rgba(255, 255, 255, 0.07); }
+  .nj-controls { padding: 10px 22px 20px; }
+  .nj-frame { border-radius: 26px; }
+}
+
+/* Share Your Journey entry, scoped to the Subjects button only. */
+/* His call, 20 Dec: the entry takes the app's own accent instead of its own olive, so it
+   belongs with the rest of the app in both themes. */
+.sa-journey-entry { box-sizing: border-box; display: grid; grid-template-columns: minmax(72px, 92px) minmax(0, 1fr) 14px; align-items: center; gap: 11px; width: 100%; min-height: 134px; margin: 16px 0 0; padding: 19px 21px 19px 14px; text-align: left; background: var(--accent); background: linear-gradient(155deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000)); color: var(--on-accent); border: 1px solid color-mix(in srgb, var(--on-accent) 26%, transparent); border-radius: 28px; cursor: pointer; }
+/* His call, 20 Dec (1797763952004): the three cards inside the entry art each keep a
+   colour of their own instead of all taking the accent. The banner surface stays accent. */
+.sa-journey-entry { --jc-a: #F3E7CE; --jc-a-edge: #DCC9A2; --jc-a-ink: #6B4A22;
+  --jc-b: #191820; --jc-b-edge: #91816B; --jc-b-ink: #DDD7D2;
+  --jc-c: #FFD54C; --jc-c-edge: #FFE589; --jc-c-ink: #7A5A14; }
+.sa-journey-entry:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+.sa-journey-entry-art { display: block; width: 100%; }
+.sa-journey-entry-copy { display: grid; gap: 4px; }
+.sa-journey-entry-title { font: 400 24px/1.08 Georgia, "Times New Roman", serif; }
+.sa-journey-entry-caption { color: color-mix(in srgb, var(--on-accent) 74%, transparent); font: 400 13px/1.4 system-ui, -apple-system, sans-serif; }
+.sa-journey-entry-arrow { color: var(--on-accent); }
+@media (max-width: 340px) { .sa-journey-entry { grid-template-columns: 65px minmax(0, 1fr) 12px; gap: 8px; padding: 14px; } .sa-journey-entry-title { font-size: 22px; } }
+
+/* a touch screen has no hover: keeping these out of the mobile sheet stops a tapped control
+   from staying lit as if it were selected */
+@media (hover: hover) and (pointer: fine) {
+  .nj-close:hover { background: rgba(255, 255, 255, 0.18); }
+  .nj-pills .nj-primary:hover { background: #f2f2f2; }
+  .nj-metric summary:hover { background: none; color: #fff; }
+  .nj-setting .nj-metric-menu button:hover { background: rgba(255,255,255,.10); }
+  .nj-words [data-command="next-quote"]:hover:not(:disabled) { background: rgba(255,255,255,.19); }
+}
+
+/* Card typography faces, served from share/fonts (OFL). System stacks stay as fallbacks. */
+@font-face { font-family: "SA Fraunces"; src: url("fonts/fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "SA DM Sans"; src: url("fonts/dm-sans.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; }
