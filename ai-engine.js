@@ -611,10 +611,10 @@ export async function askCloud(question, { today, timeoutMs = 9000 } = {}) {
   let counted = false;
   try {
     const res = await withDeadline(async () => {
-      const r = await fetch(CLOUD_ENDPOINT + '/api/chat', {
+      const r = await fetch(CLOUD_ENDPOINT + '/api/coach', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q }),
+        body: JSON.stringify({ question: q, history: [] }),
         cache: 'no-store',
         signal: controller.signal,
       });
