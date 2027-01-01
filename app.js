@@ -1310,16 +1310,41 @@ export function mount(root, storage, opts = {}) {
       const label = n ? `${n > 999 ? '999+' : n} ${n === 1 ? 'class' : 'classes'} in a row` : '\u2014';
       return `<span class="sa-chip sa-cmp-streak">${ic('flame', 15)}${label}</span>`;
     };
-    const hero = (ghost) => `<section class="sa-card sa-cmp-hero ph-no-capture ph-mask">
-      ${ghost === undefined || ghost === null ? `<div class="sa-cmp-id"><span class="sa-cmp-you">You</span>${streakChip()}</div>` : ''}
-      <div class="sa-cmp-big">${own.o === null ? '—' : L.fmtPct(own.o)}<span>%</span></div>
+    // His pick, 1 Jan: no new block. The verdict is one line inside the hero card, and the hero's
+    // own figure is the only percentage it states, so the card never repeats a number.
+    const hero = (verdict) => `<section class="sa-card sa-cmp-hero ph-no-capture ph-mask">
+      <div class="sa-cmp-id"><span class="sa-cmp-you">You</span>${streakChip()}</div>
+      <div class="sa-cmp-big">${own.o === null ? '\u2014' : L.fmtPct(own.o)}<span>%</span></div>
       <div class="sa-cmp-cap">your attendance</div>
       ${wave(own.o, '', true)}
-      ${ghost === undefined || ghost === null ? '' : `<p class="small muted" style="margin-top:8px">${esc(peer.name)} is at ${L.fmtPct(ghost)}%${peer.st !== null && peer.st !== undefined ? ` \u00b7 best streak: yours ${own.st} ${own.st === 1 ? 'class' : 'classes'}, theirs ${peer.st} ${peer.st === 1 ? 'class' : 'classes'}` : ''}.</p>`}</section>`;
+      ${verdict || ''}</section>`;
+    // The verdict, in one line: who is ahead, by how much percentage, by how many classes. Classes
+    // are lectures, and the count is only ever taken over the subjects both sides shared, so the
+    // line can never disagree with the Gap column below it. Each state gets its own grammar:
+    // ahead, behind, level, and the rare case where the percentages match to a tenth but the
+    // lecture counts do not.
+    const cmpVerdict = () => {
+      if (own.o === null || peer.o === null || peer.o === undefined) return '';
+      const shared = Object.keys(own.s || {}).filter(c => peer.s && peer.s[c]);
+      const dPct = Math.round((own.o - peer.o) * 10) / 10;
+      const dCls = shared.reduce((n, c) => n + (own.s[c][0] - peer.s[c][0]), 0);
+      const nm = esc(peer.name);
+      const pctTxt = `<b class="num">${L.fmtPct(Math.abs(dPct))}%</b>`;
+      const clsTxt = `<b class="num">${Math.abs(dCls)} ${Math.abs(dCls) === 1 ? 'class' : 'classes'}</b>`;
+      const level = Math.abs(dPct) < 0.05 && dCls === 0;
+      const ahead = Math.abs(dPct) < 0.05 ? dCls > 0 : dPct > 0;
+      const text = level ? `<b>Level with ${nm}</b>, <b class="num">0%</b> gap and <b class="num">0 classes</b>`
+        : Math.abs(dPct) < 0.05 ? `<b>Same percentage as ${nm}</b>, ${clsTxt} ${ahead ? 'ahead' : 'behind'}`
+        : `${ahead ? `Ahead of ${nm}` : `Behind ${nm}`} by ${pctTxt}${shared.length ? ` and ${clsTxt}` : ''}`;
+      const mark = level
+        ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 10h12M6 14h12"/></svg>'
+        : `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:rotate(${ahead ? -90 : 90}deg)"><path d="M9 5l7 7-7 7"/></svg>`;
+      return `<p class="sa-cmp-verdict"><span class="sa-cmp-vic${ahead && !level ? '' : ' flat'}">${mark}</span><span>${text}</span></p>`;
+    };
 
     if (ui.cmpPending) {
       const p = ui.cmpPending;
-      return wrap(`${hero(null)}
+      return wrap(`${hero()}
         <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px" aria-label="Compare request">
           <b>${esc(p.name)} wants to compare.</b>
           <p class="small muted" style="margin:8px 0 0">You will see their overall percentage, their subject percentages${p.st ? ' and their best streak' : ''}. They will not see yours unless you send yours back.</p>
@@ -1338,9 +1363,9 @@ export function mount(root, storage, opts = {}) {
       ${ui.cmpQr ? `<div class="sa-qr-wrap" style="margin-top:12px">${qrSvg(cmpLink())}</div><p class="small muted">They scan this, or you paste the same link into a chat.</p>` : ''}
     </section>`;
 
-    if (!peer) return wrap(`${hero(null)}${invite}`);
+    if (!peer) return wrap(`${hero()}${invite}`);
 
-    if (peer.dir === 'out') return wrap(`${hero(null)}
+    if (peer.dir === 'out') return wrap(`${hero()}
       <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px"><div class="sa-row-top"><div class="sa-row-title">Waiting for ${esc(peer.name)}<div class="sa-row-sub">Sent ${dmy(new Date(peer.at).toISOString().slice(0, 10))}</div></div><span class="sa-chip dash">Waiting</span></div>
       <p class="small muted" style="margin:8px 0 0">Their line appears when they send theirs back.</p>
       <div class="sa-wrapchips" style="margin-top:12px">${canShare() ? `<button class="sa-btn" data-act="cmpShare">${ic('share', 18)}Share again</button>` : ''}<button class="sa-btn" data-act="cmpQr">${ic('qr', 18)}Show QR</button></div></section>
@@ -1374,7 +1399,7 @@ export function mount(root, storage, opts = {}) {
         ${gap(theirs === null ? null : p - theirs, true)}</div>
         ${wave(p, 'sm', true)}</div>`);
     }
-    return wrap(`${hero(peer.o)}
+    return wrap(`${hero(cmpVerdict())}
       <p class="small muted" style="margin:8px 0 0">${esc(peer.name)} \u00b7 shared ${peer.d ? dmy(peer.d) : 'unknown date'} \u00b7 snapshot, not live${missing ? ` \u00b7 ${missing} subject${missing === 1 ? '' : 's'} not in your list` : ''}</p>
       <section class="sa-card ph-no-capture ph-mask" style="margin-top:16px">${head}${rows.join('')}</section>
       <div class="sa-wrapchips" style="margin-top:12px">${canShare() ? `<button class="sa-btn primary" data-act="cmpShare">Send mine back</button>` : ''}<button class="sa-btn" data-act="cmpCopy">Copy my link</button></div>

@@ -870,6 +870,15 @@ dialog.sa-sheet.sa-confirm { width: calc(100% - var(--s6)); max-width: 270px; ba
 .sa-cmp-you { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
 .sa-cmp-streak { flex: none; gap: 5px; padding-left: 9px; }
 .sa-cmp-streak svg { flex: none; color: var(--accent); }
+/* The verdict, one line inside the hero: the only place the comparison says who is ahead. Teal
+   marks a lead; a level result and a deficit take the neutral chip, so the accent never celebrates
+   a loss. The numbers use the app's tabular serif so they line up with the table below. */
+.sa-cmp-verdict { display: flex; align-items: flex-start; gap: 7px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.sa-cmp-verdict b { font-weight: 600; color: var(--ink); }
+.sa-cmp-verdict b.num { font-weight: 500; }
+.sa-cmp-vic { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; background: var(--teal-soft); color: var(--teal-ink); margin-top: 1px; }
+.sa-cmp-vic.flat { background: var(--surface-2); color: var(--ink-2); }
+.sa-cmp-vic svg { display: block; }
 .sa-track { position: relative; height: 6px; border-radius: 3px; background: var(--line); margin-top: 10px; }
 .sa-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--present-fill); }
 .sa-track em { position: absolute; top: -3px; width: 2px; height: 12px; border-radius: 1px; background: var(--ink); opacity: .6; }
